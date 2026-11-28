@@ -1,0 +1,1061 @@
+import { T } from "./i18n.js";
+import { estimate, defaultScope, geometry, TIERS, RESERVES } from "./estimate.js";
+import { priceTableHTML, sampleHTML, faqHTML, short } from "./price-table.js";
+
+const $ = (s) => document.querySelector(s);
+const ROOMS = ["bedroom", "living", "kitchen", "bathroom", "hallway", "kids", "office", "other"];
+const CONDS = ["bare", "needs_full", "needs_cosmetic", "good"];
+const SITE = "asemface.com";
+// Боевой сайт — asemface.com: статика на GitHub Pages, API — воркер на workers.dev (CORS разрешён для asemface.com).
+// На самом воркере и при локальном запуске API — свой же адрес.
+const API = /(\.workers\.dev|^localhost|^127\.0\.0\.1)$/.test(location.hostname) ? "" : "https://remont-ai.protemir.workers.dev";
+// В браузере отправка событий через sendBeacon: на другой домен — только «простым» типом text/plain (без предзапроса)
+const beacon = (data) => { try { navigator.sendBeacon?.(API + "/api/event", new Blob([JSON.stringify(data)], { type: "text/plain;charset=UTF-8" })); } catch {} };
+
+const STYLES = ["scandi", "neoclassic", "minimal"];
+const SCOPES = ["floor", "walls", "ceiling", "doors", "electric", "screed", "apron"];
+
+const S = {
+  lang: pickLang(),
+  prices: null,
+  photo: null,          // { blob, url, w, h }
+  inp: { city: "astana", room: "bedroom", width: 3.2, length: 4.2, height: 2.7, windows: 1, doors: 1, condition: "needs_full", scope: null },
+  tier: "mid",
+  style: "scandi",
+  renders: {},          // "стиль:комната" → dataURL
+  gen: 0,               // номер фото: ответы API для прошлого фото отбрасываем
+  pending: null,        // рендер, который ждёт окончания текущего
+  flat: [],             // комнаты квартиры: [{ id, inp }]
+  roomId: null,         // id текущего фото в квартире (чтобы не добавлять дважды)
+  rendering: false,
+  issues: [],
+  results: null,
+};
+
+function pickLang() {
+  try { const s = localStorage.getItem("lang"); if (s === "ru" || s === "kk") return s; } catch {}
+  return /^kk/i.test(navigator.language || "") ? "kk" : "ru";
+}
+const t = () => T[S.lang];
+// неразрывные пробелы: сумма не должна переноситься посреди числа
+const fmt = (n) => Math.round(n).toLocaleString("ru-RU").replace(/\s/g, " ") + " ₸";
+const fmtNum = (n) => (Math.round(n * 10) / 10).toLocaleString("ru-RU");
+
+function track(e) {
+  beacon({ e });
+}
+
+// ---------- язык ----------
+function applyLang() {
+  const L = t();
+  document.documentElement.lang = S.lang === "kk" ? "kk" : "ru";
+  for (const el of document.querySelectorAll("[data-t]")) {
+    const v = L[el.dataset.t];
+    if (typeof v === "string") el.textContent = v;
+  }
+  for (const b of document.querySelectorAll(".lang button")) b.setAttribute("aria-pressed", String(b.dataset.lang === S.lang));
+  document.title = `${L.title} — ${S.lang === "kk" ? "Астана мен Алматы бағасымен смета" : "смета по ценам Астаны и Алматы"}`;
+  $("#room").innerHTML = ROOMS.map((r) => `<option value="${r}">${L.rooms[r]}</option>`).join("");
+  $("#room").value = S.inp.room;
+  $("#condSeg").innerHTML = CONDS.map((c) => `<button type="button" role="radio" data-v="${c}">${L.conds[c]}</button>`).join("");
+  $("#styles").innerHTML = STYLES.map((s) => `<button type="button" role="tab" data-v="${s}">${L.styles[s]}</button>`).join("");
+  $("#leadWhen").innerHTML = L.whens.map((w) => `<option>${w}</option>`).join("");
+  $("#presets").innerHTML = L.presets.map(([room, w, l]) => `<button type="button" class="chip-btn" data-room="${room}" data-w="${w}" data-l="${l}">${L.rooms[room]} ${fmtNum(w * l)} м²</button>`).join("");
+  buildScope();
+  syncForm();
+  if (S.results) renderBudget();
+  // тексты, которые зависят от состояния, а не только от языка
+  $("#toggleDetails").textContent = $("#details").hidden ? L.showDetails : L.hideDetails;
+  if (!$("#busy").hidden) $("#busyText").textContent = S.rendering || S.pending ? L.rendering : L.analyzing;
+  showIssues();
+  setHint();
+  // вопросы-ответы от цен не зависят — перерисовываем сразу; открытые вопросы остаются открытыми
+  const open = [...document.querySelectorAll("#faq details")].map((d) => d.open);
+  $("#faq").innerHTML = faqHTML(L);
+  document.querySelectorAll("#faq details").forEach((d, i) => (d.open = !!open[i]));
+  renderFb();
+  if (curRender()) { $("#imgAfter").alt = L.afterAlt(L.styles[S.style]); setSlider(+$("#slider").value); }
+  renderDemo();
+}
+function renderFb() { if (S.fbDone) $("#fb").textContent = t().fbThanks; }
+// подсказка над размерами: из фото или из присланной сметы
+const setHint = () => {
+  const L = t();
+  const ex = S.shared && S.example, own = S.shared && S.ownLink;
+  $("#checkHint").textContent = ex || own ? L.checkHintManual : S.shared ? L.checkHintShared : S.manualMode || S.manual ? L.checkHintManual : L.checkHint;
+  $("#boxTitle").textContent = ex ? L.exampleTitle : own ? L.ownTitle : S.shared ? L.sharedTitle : L.manualTitle;
+  $("#boxText").textContent = ex ? L.exampleText : own ? L.ownText : S.shared ? L.sharedText : L.manualText;
+  $("#presets").hidden = !S.manualMode;
+  $("#shareBtn").textContent = S.photo ? L.share : L.shareEstimate;
+};
+
+function buildScope() {
+  const L = t();
+  const sc = S.inp.scope || defaultScope(S.inp);
+  const full = { ...defaultScope(S.inp), ...sc };
+  $("#scope").innerHTML = SCOPES.filter((k) => k !== "apron" || S.inp.room === "kitchen")
+    .map((k) => `<label><input type="checkbox" data-k="${k}" ${full[k] ? "checked" : ""}>${L.scopes[k]}</label>`).join("");
+}
+
+// ---------- форма ----------
+function syncForm() {
+  const i = S.inp;
+  $("#room").value = i.room;
+  $("#width").value = i.width; $("#length").value = i.length; $("#height").value = i.height;
+  for (const st of document.querySelectorAll(".stepper")) st.querySelector("output").textContent = i[st.dataset.id];
+  setSeg("#citySeg", i.city); setSeg("#condSeg", i.condition);
+  const sc = { ...defaultScope(i), ...(i.scope || {}) };
+  setSeg("#wallSeg", sc.wallFinish);
+  setSeg("#ceilSeg", sc.ceilingType);
+  $("#ceilField").hidden = !sc.ceiling;
+  setSeg("#floorSeg", sc.floorType);
+  $("#floorField").hidden = !sc.floor || i.room === "bathroom"; // в санузле пол — всегда плитка
+  $("#laborOnly").checked = !!i.laborOnly;
+  setSeg("#reserveSeg", String(RESERVES.includes(+i.reserve) ? +i.reserve : 0.1));
+  for (const b of document.querySelectorAll("#styles button")) b.setAttribute("aria-selected", String(b.dataset.v === S.style));
+  $("#wallFinishField").hidden = i.room === "bathroom";
+  const g = geometry(i);
+  $("#area").innerHTML = `${t().area}: <b>${fmtNum(g.floor)} м²</b> · ${t().wallsArea} ${fmtNum(g.walls)} м²`;
+}
+function setSeg(sel, v) {
+  for (const b of document.querySelectorAll(sel + " button")) b.setAttribute("aria-checked", String(b.dataset.v === v));
+}
+
+function readForm() {
+  const n = (id, lo, hi, d) => { const v = parseFloat(String($(id).value).replace(",", ".")); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; };
+  S.inp.room = $("#room").value;
+  S.inp.width = n("#width", 1, 15, S.inp.width);
+  S.inp.length = n("#length", 1, 15, S.inp.length);
+  S.inp.height = n("#height", 2.2, 4.5, S.inp.height);
+}
+
+function recalc() {
+  if (!S.prices) return;
+  S.results = Object.fromEntries(TIERS.map((tr) => [tr, estimate(S.inp, tr, S.prices)]));
+  renderBudget();
+  save();
+  const g = geometry(S.inp);
+  $("#area").innerHTML = `${t().area}: <b>${fmtNum(g.floor)} м²</b> · ${t().wallsArea} ${fmtNum(g.walls)} м²`;
+}
+
+function renderBudget() {
+  const L = t();
+  $("#tiers").innerHTML = TIERS.map((tr) => {
+    const r = S.results[tr];
+    return `<button type="button" class="tier" data-tier="${tr}" aria-pressed="${tr === S.tier}">
+      <span class="n">${L.tiers[tr]}</span><span class="p">${fmt(r.total)}</span>
+      <span class="h">${L.tierHint[tr]}</span><span class="d">${L.days(r.days)} · ${untilText(r.days)}</span><span class="pm">${fmt(r.perM2)} ${L.perM2}</span></button>`;
+  }).join("");
+  if (!$("#details").hidden) renderDetails();
+  renderDiff();
+  renderStages();
+  if (!$("#quoteOut").hidden) checkQuote(); // цена бригады сверяется с новой сметой
+  const d = S.prices?.checked ? new Date(S.prices.checked).toLocaleDateString(S.lang === "kk" ? "kk-KZ" : "ru-RU", { day: "numeric", month: "long", year: "numeric" }) : "";
+  $("#checked").textContent = L.pricesChecked(d);
+  {
+    const other = S.inp.city === "almaty" ? "astana" : "almaty";
+    const o = estimate({ ...S.inp, city: other }, S.tier, S.prices), cur = S.results[S.tier];
+    const p = cur.total ? Math.round((o.total / cur.total - 1) * 100) : 0;
+    $("#cityCmp").textContent = L.cityCmp(L.cityIn[other], fmt(o.total), p);
+    $("#liveTotal").textContent = L.liveTotal(L.tiers[S.tier], fmt(cur.total));
+  }
+  $("#printHead").textContent = L.printHead(new Date().toLocaleDateString(S.lang === "kk" ? "kk-KZ" : "ru-RU", { day: "numeric", month: "long", year: "numeric" }), shareLink());
+  $("#leadSum").textContent = `${L.rooms[S.inp.room]} · ${fmtNum(geometry(S.inp).floor)} м² · ${L[S.inp.city]} · ${L.tiers[S.tier]} ${fmt(S.results[S.tier].total)}${S.results[S.tier].laborOnly ? ` (${L.laborShort})` : ""}`
+    + (S.flat.length ? ` · ${L.flatLead(L.flatRooms(S.flat.length), fmt(flatTotals()[S.tier]))}` : "");
+  renderFlat();
+  updateDock();
+  scheduleCard();
+}
+
+// названия и единицы строк сметы на языке интерфейса (в базе цен они по-русски и длинные)
+const matName = (m) => (t().mat[m.id] || m.name) + (m.note ? ` (${t().notes[m.note] || m.note})` : "");
+const workName = (w) => t().work[w.id] || w.name;
+const unitText = (u) => t().units[u] || u;
+const matUnit = (m) => (m.packWord ? `${unitText(m.packWord)} ${m.packLabel}` : unitText(m.unit || ""));
+
+function renderDetails() {
+  const L = t(), r = S.results[S.tier];
+  const mat = r.materials.map((m) => `<li><span>${esc(matName(m))}<br>
+      ${m.url ? `<a href="${esc(m.url)}" target="_blank" rel="noopener nofollow">${esc(m.product || "")} ↗</a>` : `<span class="q">${esc(m.product || "")}</span>`}
+      <span class="badge ${m.verified ? "" : "est"}">${m.verified ? L.inStore : L.estimated}</span>
+      <br><span class="q">${fmtNum(m.qty)} ${esc(matUnit(m))} × <button type="button" class="own-btn" data-own="${m.id}" aria-label="${esc(L.ownEdit)}: ${esc(matName(m))}">${fmt(m.price)}</button>${m.custom ? ` <span class="badge own">${L.ownPrice}</span><button type="button" class="own-reset" data-reset="${m.id}">${L.ownReset}</button>` : ""}</span></span><span class="s">${fmt(m.sum)}</span></li>`).join("");
+  const lab = r.labor.map((w) => `<li><span>${esc(workName(w))}<br><span class="q">${fmtNum(w.qty)} ${esc(unitText(w.unit || ""))} × ${w.ownable
+      ? `<button type="button" class="own-btn" data-own="${w.id}" aria-label="${esc(L.ownEdit)}: ${esc(workName(w))}">${fmt(w.rate)}</button>${w.custom ? ` <span class="badge own">${L.ownPrice}</span><button type="button" class="own-reset" data-reset="${w.id}">${L.ownReset}</button>` : ""}`
+      : fmt(w.rate)}</span></span><span class="s">${fmt(w.sum)}</span></li>`).join("");
+  const ex = r.extras.map((e) => `<li><span>${(e.id === "reserve" ? L.reserveName(e.pct ?? 10) : L.extrasNames[e.id])}</span><span class="s">${fmt(e.sum)}</span></li>`).join("");
+  $("#details").innerHTML = `
+    <h3><span>${L.materials}${r.laborOnly ? ` — ${L.laborOnlyNote}` : ""}</span><span>${r.laborOnly ? "" : fmt(r.matSum)}</span></h3><ul class="lines${r.laborOnly ? " ref" : ""}">${mat}</ul>
+    <h3><span>${L.labor}</span><span>${fmt(r.laborSum)}</span></h3><ul class="lines">${lab}</ul>
+    ${r.extras.length ? `<h3><span>${L.extras}</span></h3><ul class="lines">${ex}</ul>` : ""}
+    <div class="grand"><span>${L.total} · ${L.tiers[S.tier]}</span><span>${fmt(r.total)}</span></div>
+    <button type="button" class="chip-btn csv-btn" id="csvEstimate">${L.csvBtn}</button>`;
+}
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+// ---------- фото ----------
+// средняя яркость по уменьшенной копии; маленькое — короткая сторона меньше 480 px
+function photoWarn(c, sw, sh) {
+  try {
+    const m = document.createElement("canvas"); m.width = m.height = 24;
+    const x = m.getContext("2d"); x.drawImage(c, 0, 0, 24, 24);
+    const d = x.getImageData(0, 0, 24, 24).data;
+    let sum = 0; for (let i = 0; i < d.length; i += 4) sum += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+    const avg = sum / (d.length / 4);
+    if (avg < 45) setTimeout(() => toast(t().photoDark), 1200);
+    else if (Math.min(sw, sh) < 480) setTimeout(() => toast(t().photoSmall), 1200);
+  } catch {}
+}
+
+async function loadPhoto(file) {
+  if (!file) return;
+  if (!navigator.onLine) return toast(t().offline);
+  if (file.type && !/^image\//.test(file.type)) return toast(t().tooBig);
+  let bmp;
+  try { bmp = await createImageBitmap(file, { imageOrientation: "from-image" }); }
+  catch {
+    try { bmp = await new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = URL.createObjectURL(file); }); }
+    catch { return toast(/hei[cf]/i.test(file.type + " " + file.name) ? t().heic : t().tooBig); }
+  }
+  // длинная сторона 1024, кратно 16 — под модель
+  const sw = bmp.width, sh = bmp.height, k = 1024 / Math.max(sw, sh);
+  const w = Math.round((sw * k) / 16) * 16, h = Math.round((sh * k) / 16) * 16;
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  c.getContext("2d").drawImage(bmp, 0, 0, w, h);
+  photoWarn(c, sw, sh);
+  const blob = await new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.88));
+  setPhoto({ blob, w, h });
+  // новое фото: старые картинки и очередь рендера больше не относятся к нему
+  S.gen++; S.renders = {}; S.layout = ""; S.issues = []; S.pending = null; S.noAI = false; S.manual = false; S.roomId = null;
+  resetRoomExtras();
+  track("photo");
+  $("#issues").hidden = true;
+  busy(t().analyzing);
+  const gen = S.gen;
+  // пока идёт анализ, выбор стиля только запоминается: рендер до анализа ушёл бы с неверной комнатой и потратил лимит
+  S.analyzing = true;
+  // форму на время анализа выключаем: ответ модели перезаписал бы то, что человек успел ввести сам
+  setFormWait(true);
+  await analyze();
+  if (gen !== S.gen) return; // пока смотрели, человек выбрал другое фото (у него свой анализ)
+  S.analyzing = false;
+  setFormWait(false);
+  recalc();
+  track("estimate");
+  save();
+  render(S.style);
+}
+
+function setFormWait(on) {
+  $("#check").inert = on;
+  $("#check").classList.toggle("wait", on);
+}
+
+function setPhoto(p) {
+  // своё фото — уходим из режима «смета по ссылке»
+  if (S.shared) { S.shared = false; history.replaceState(null, "", location.pathname); }
+  S.manualMode = false;
+  $(".visual").classList.remove("no-photo");
+  setHint();
+  if (S.photo?.url) URL.revokeObjectURL(S.photo.url);
+  S.photo = { ...p, url: URL.createObjectURL(p.blob) };
+  $("#hero").hidden = true; $("#work").hidden = false;
+  window.scrollTo({ top: 0 });
+  $("#imgBefore").src = S.photo.url;
+  $("#imgAfter").removeAttribute("src");
+  $("#compare").classList.add("single");
+}
+
+async function analyze() {
+  const fd = new FormData(); fd.append("photo", S.photo.blob, "room.jpg");
+  fd.append("lang", S.lang); // дефекты на фото — на языке интерфейса
+  const gen = S.gen;
+  try {
+    const r = await fetch(API + "/api/analyze", { method: "POST", body: fd });
+    if (r.status === 429) throw new Error("limit");
+    const a = await r.json();
+    if (gen !== S.gen) return;
+    if (a.error) throw new Error(a.error);
+    Object.assign(S.inp, { room: a.room, condition: a.condition, width: a.width, length: a.length, height: a.height, windows: a.windows, doors: a.doors });
+    S.inp.scope = defaultScope(S.inp);
+    S.issues = a.issues || [];
+    S.layout = a.layout || "";
+    if (!a.is_room) toast(t().notRoom);
+    showIssues();
+  } catch (e) {
+    if (gen !== S.gen) return;
+    // без анализа смета всё равно считается — по размерам, которые введёт человек
+    S.inp.scope = defaultScope(S.inp);
+    S.noAI = e.message === "limit";
+    S.manual = true;
+    showIssues();
+  }
+  buildScope(); syncForm(); setHint();
+}
+function showIssues() {
+  const el = $("#issues");
+  el.textContent = S.manual ? t().manual : S.issues.length ? `${t().issues}: ${S.issues.join(" · ")}` : "";
+  el.hidden = !el.textContent;
+}
+
+// Картинка «после» зависит от стиля и типа комнаты (мебель) — ключ из обоих
+const renderKey = (style = S.style) => `${style}:${S.inp.room}`;
+const curRender = () => S.renders[renderKey()];
+
+// Один рендер за раз. Пока идёт — последний запрос ждёт в S.pending и запустится следом.
+async function render(style, again = false) {
+  if (!S.photo) return;
+  S.style = style; syncForm();
+  if (S.analyzing) return; // нарисуем выбранный стиль сразу после анализа
+  const key = renderKey(style);
+  // готовая картинка: показываем, отменяем стиль из очереди (человек уже передумал) и снимаем «Рисую…»
+  if (S.renders[key] && !again) { S.pending = null; showAfter(S.renders[key]); busy(null); return; }
+  if (S.noAI) { busy(null); toast(t().limit); return; } // «Ещё вариант» без квоты: старая картинка остаётся
+  // нет картинки этого стиля — не показываем чужую; «Ещё вариант» — старая видна под оверлеем, пока рисуется новая
+  if (!S.renders[key]) $("#compare").classList.add("single");
+  if (S.rendering) { S.pending = { style, again }; busy(t().rendering); return; }
+  S.rendering = true;
+  busy(t().rendering);
+  const gen = S.gen, room = S.inp.room;
+  const fd = new FormData();
+  fd.append("photo", S.photo.blob, "room.jpg");
+  fd.append("style", style); fd.append("room", room); fd.append("layout", S.layout || "");
+  fd.append("w", S.photo.w); fd.append("h", S.photo.h);
+  try {
+    const r = await fetch(API + "/api/render", { method: "POST", body: fd });
+    if (r.status === 429) { if (gen === S.gen) { S.noAI = true; toast(t().limit); } return; }
+    const j = await r.json();
+    if (!j.image) throw new Error(j.error || "no image");
+    if (gen !== S.gen) return; // картинка для прошлого фото
+    S.renders[`${style}:${room}`] = j.image;
+    if (S.style === style && S.inp.room === room) showAfter(j.image);
+    save();
+  } catch (e) {
+    if (gen === S.gen) toast(t().renderFail);
+  } finally {
+    // не получилось — если для текущего стиля уже есть картинка, возвращаем её
+    if (gen === S.gen && !S.pending && curRender()) showAfter(curRender());
+    S.rendering = false;
+    const p = S.pending; S.pending = null;
+    if (p) render(p.style, p.again);
+    else if (gen === S.gen) busy(null); // у нового фото свой оверлей «смотрю на комнату» — не трогаем
+  }
+}
+
+function showAfter(src) {
+  $("#imgAfter").src = src;
+  $("#imgAfter").alt = t().afterAlt(t().styles[S.style]);
+  $("#compare").classList.remove("single");
+  setSlider(50);
+  scheduleCard();
+}
+function busy(text) {
+  $("#busy").hidden = !text;
+  if (text) $("#busyText").textContent = text;
+}
+function setSlider(v) {
+  $("#slider").value = v;
+  $("#afterWrap").style.clipPath = `inset(0 0 0 ${v}%)`;
+  $("#handle").style.left = v + "%";
+  $("#slider").setAttribute("aria-valuetext", t().sliderText(100 - Math.round(v)));
+}
+
+// ---------- карточка «до/после» ----------
+async function makeCard() {
+  const L = t(), r = S.results[S.tier];
+  const W = 1080, H = 1920, c = document.createElement("canvas"); c.width = W; c.height = H;
+  const x = c.getContext("2d");
+  await document.fonts?.ready;
+  x.fillStyle = "#1f1c18"; x.fillRect(0, 0, W, H);
+  x.fillStyle = "#fff"; x.font = "800 46px Inter, sans-serif"; x.textBaseline = "alphabetic";
+  x.fillText(L.title, 60, 108);
+  x.fillStyle = "#c9603f"; roundRect(x, W - 60 - 64, 66, 64, 64, 14); x.fill();
+  x.fillStyle = "#1f6b57"; x.beginPath(); x.moveTo(W - 124, 66); x.lineTo(W - 60, 66); x.lineTo(W - 124, 130); x.closePath(); x.fill();
+  const before = await img(S.photo.url);
+  const after = curRender() ? await img(curRender()) : null;
+  const box = (im, y, h, label, color) => {
+    x.save(); roundRect(x, 60, y, 960, h, 28); x.clip();
+    if (im) { const k = Math.max(960 / im.width, h / im.height); const iw = im.width * k, ih = im.height * k; x.drawImage(im, 60 + (960 - iw) / 2, y + (h - ih) / 2, iw, ih); }
+    else { x.fillStyle = "#3a352f"; x.fillRect(60, y, 960, h); }
+    x.restore();
+    x.font = "700 34px Inter, sans-serif";
+    const tw = x.measureText(label).width + 40;
+    x.fillStyle = color; roundRect(x, 84, y + 24, tw, 56, 28); x.fill();
+    x.fillStyle = "#fff"; x.fillText(label, 104, y + 64);
+  };
+  // без картинки «после» (кончилась квота) — одно большое фото и смета, без пустого блока
+  if (after) {
+    box(before, 160, 680, L.before.toUpperCase(), "rgba(0,0,0,.6)");
+    box(after, 870, 680, `${L.after.toUpperCase()} · ${L.styles[S.style]}`, "#1f6b57");
+  } else {
+    box(before, 160, 1390, L.now.toUpperCase(), "rgba(0,0,0,.6)");
+  }
+  x.fillStyle = "#bdb4a7"; x.font = "500 36px Inter, sans-serif";
+  x.fillText(`${L.rooms[S.inp.room]} · ${fmtNum(r.geo.floor)} м² · ${L[S.inp.city]}`, 60, 1622);
+  x.fillStyle = "#fff"; x.font = "800 96px Inter, sans-serif";
+  x.fillText("≈ " + fmt(r.total), 60, 1726);
+  x.fillStyle = "#e8b49f"; x.font = "600 36px Inter, sans-serif";
+  x.fillText(`${L.tiers[S.tier]} · ${L.days(r.days).replace("≈ ", "")}${r.laborOnly ? ` · ${L.laborShort}` : ""}`, 60, 1786);
+  x.fillStyle = "#8f877b"; x.font = "500 32px Inter, sans-serif";
+  x.fillText(isLocal() ? SITE : location.host, 60, 1870);
+  return new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.9));
+}
+function roundRect(x, X, Y, w, h, r) { x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + w, Y, X + w, Y + h, r); x.arcTo(X + w, Y + h, X, Y + h, r); x.arcTo(X, Y + h, X, Y, r); x.arcTo(X, Y, X + w, Y, r); x.closePath(); }
+const img = (src) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
+
+// Safari на iOS открывает «Поделиться» только сразу после нажатия: если перед share() долго ждать сборку карточки,
+// он отвечает NotAllowedError. Поэтому карточку собираем заранее и по нажатию берём готовую.
+// всё, что напечатано на карточке: сумма округлена до тысячи, поэтому площадь — отдельно
+const cardKey = () => JSON.stringify([S.gen, S.lang, S.tier, S.style, S.inp.room, S.inp.city, S.results?.[S.tier]?.total, S.results?.[S.tier]?.days, S.results?.[S.tier]?.geo.floor, !!curRender()]);
+let cardTimer = 0;
+function scheduleCard() {
+  clearTimeout(cardTimer);
+  if (!S.photo || !S.results || !navigator.canShare) return;
+  cardTimer = setTimeout(async () => {
+    const key = cardKey();
+    try { const blob = await makeCard(); if (key === cardKey()) S.card = { key, blob }; } catch {}
+  }, 900);
+}
+
+async function share() {
+  if (!S.results) return;
+  if (!S.photo) return sendEstimate(); // смета по ссылке — фото нет, делимся текстом
+  track("share");
+  const blob = S.card?.key === cardKey() ? S.card.blob : await makeCard();
+  const file = new File([blob], "remont-do-posle.jpg", { type: "image/jpeg" });
+  const L = t(), text = L.shareText(fmt(S.results[S.tier].total) + (S.results[S.tier].laborOnly ? ` (${L.laborShort})` : ""), L.rooms[S.inp.room].toLowerCase()) + " " + siteOrigin();
+  if (navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file], text }); return; } catch (e) { if (e.name === "AbortError") return; }
+  }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = file.name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  toast(L.download + " ✓");
+}
+
+// ---------- смета текстом (WhatsApp, мастеру) и печать ----------
+function estimateText() {
+  const L = t(), r = S.results[S.tier], g = r.geo;
+  const line = (name, q, u, p, sum, url) => `• ${name} — ${fmtNum(q)} ${u} × ${fmt(p)} = ${fmt(sum)}${url ? `\n  ${url}` : ""}`;
+  return [
+    `${L.estimateHead}: ${L.rooms[S.inp.room]} ${fmtNum(g.floor)} м² · ${L[S.inp.city]}`,
+    `${L.tiers[S.tier]} · ≈ ${fmt(r.total)} · ${L.days(r.days)}`,
+    "",
+    r.laborOnly ? `${L.materials} (${L.laborOnlyNote}):` : `${L.materials} — ${fmt(r.matSum)}:`,
+    ...r.materials.map((m) => {
+      // «Ламинат: Ламинат Swiss Krono…» — не повторяем категорию, если товар с неё начинается
+      const n = matName(m), p = m.product || "";
+      const label = !p ? n : p.toLowerCase().startsWith(n.split(" ")[0].toLowerCase()) ? p : `${n}: ${p}`;
+      return line(label, m.qty, matUnit(m), m.price, m.sum, m.url);
+    }),
+    "",
+    `${L.labor} — ${fmt(r.laborSum)}:`,
+    ...r.labor.map((w) => line(workName(w), w.qty, unitText(w.unit || ""), w.rate, w.sum)),
+    "",
+    ...r.extras.map((e) => `• ${(e.id === "reserve" ? L.reserveName(e.pct ?? 10) : L.extrasNames[e.id])} — ${fmt(e.sum)}`),
+    "",
+    `${L.total}: ${fmt(r.total)}`,
+    ...(S.flat.length ? ["", `${L.flatTitle} (${L.flatRooms(S.flat.length)}, ${fmtNum(flatArea())} м²):`, ...S.flat.map((f) => `• ${L.rooms[f.inp.room]} ${fmtNum(geometry(f.inp).floor)} м² — ${fmt(estimate(f.inp, S.tier, S.prices).total)}`), `${L.total} · ${L.tiers[S.tier]}: ${fmt(flatTotals()[S.tier])}`] : []),
+    "",
+    `${L.openLink} ${shareLink()}`,
+  ].join("\n");
+}
+
+async function sendEstimate() {
+  if (!S.results) return;
+  track("send_estimate");
+  const text = estimateText();
+  if (navigator.share && matchMedia("(pointer: coarse)").matches) {
+    try { await navigator.share({ text }); return; } catch (e) { if (e.name === "AbortError") return; }
+  }
+  try { await navigator.clipboard.writeText(text); toast(t().copied); }
+  catch { toast(t().copyFail); }
+}
+
+function printEstimate() {
+  if (!S.results) return;
+  const d = $("#details");
+  if (d.hidden) { d.hidden = false; renderDetails(); $("#toggleDetails").textContent = t().hideDetails; }
+  window.print();
+}
+
+// ---------- последний расчёт: переживает перезагрузку и не тратит квоту на повтор ----------
+const SAVE_KEY = "remont:last";
+let saveTimer = 0;
+function save() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(async () => {
+    // смета без фото тоже переживает перезагрузку (только поля, без картинок)
+    if (!S.photo && S.manualMode) { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, at: Date.now(), manualMode: true, inp: S.inp, tier: S.tier })); } catch {} return; }
+    if (!S.photo) return;
+    try {
+      const photo = await blobToData(S.photo.blob);
+      const base = { v: 1, at: Date.now(), photo, w: S.photo.w, h: S.photo.h, inp: S.inp, tier: S.tier, style: S.style, layout: S.layout, issues: S.issues, manual: !!S.manual, roomId: S.roomId };
+      // картинки тяжёлые (~0,5 МБ): если в хранилище не влезают все — оставляем только текущую, потом без них
+      for (const renders of [S.renders, curRender() ? { [renderKey()]: curRender() } : {}, {}]) {
+        try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...base, renders })); return; } catch {}
+      }
+      // не влезло даже фото — стираем прошлый расчёт, иначе после перезагрузки откроется чужая комната
+      localStorage.removeItem(SAVE_KEY);
+    } catch {}
+  }, 400);
+}
+const blobToData = (b) => new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = no; fr.readAsDataURL(b); });
+
+async function restore() {
+  let d;
+  try { d = JSON.parse(localStorage.getItem(SAVE_KEY) || "null"); } catch { return false; }
+  if (!d || d.v !== 1 || Date.now() - d.at > 14 * 864e5) return false;
+  if (d.manualMode && d.inp) {
+    Object.assign(S, { inp: { ...S.inp, ...d.inp }, tier: TIERS.includes(d.tier) ? d.tier : "mid" });
+    startManual(true);
+    return true;
+  }
+  if (!d.photo) return false;
+  try {
+    const blob = await (await fetch(d.photo)).blob();
+    S.gen++;
+    Object.assign(S, { inp: { ...S.inp, ...d.inp }, tier: d.tier || "mid", style: d.style || "scandi", layout: d.layout || "", issues: d.issues || [], manual: !!d.manual, renders: d.renders || {}, roomId: d.roomId || null });
+    setPhoto({ blob, w: d.w, h: d.h });
+    buildScope(); syncForm(); showIssues();
+    if (curRender()) showAfter(curRender());
+    if (S.prices) recalc(); // цены могли загрузиться раньше фото
+    return true;
+  } catch { return false; }
+}
+
+// ---------- вся квартира: комнаты складываются в общий итог ----------
+const FLAT_KEY = "remont:flat";
+function loadFlat() {
+  try { const a = JSON.parse(localStorage.getItem(FLAT_KEY) || "[]"); return Array.isArray(a) ? a.filter((f) => f && f.inp).slice(0, 20) : []; } catch { return []; }
+}
+function saveFlat() { try { localStorage.setItem(FLAT_KEY, JSON.stringify(S.flat)); } catch {} }
+const flatArea = () => S.flat.reduce((a, f) => a + geometry(f.inp).floor, 0);
+function flatTotals() {
+  const out = { econ: 0, mid: 0, premium: 0 };
+  if (!S.prices) return out;
+  for (const f of S.flat) for (const tr of TIERS) out[tr] += estimate(f.inp, tr, S.prices).total;
+  return out;
+}
+// одна и та же комната (то же фото) не задваивается — обновляется
+function addRoom() {
+  if (!S.results || S.analyzing) return; // во время анализа S.inp ещё от прошлого фото
+  const inp = JSON.parse(JSON.stringify(S.inp));
+  const i = S.flat.findIndex((f) => f.id === S.roomId);
+  // с фото «та же комната» = то же фото (правки размеров обновляют её). Без фото (вручную, по ссылке) фото нет —
+  // поменяли параметры и нажали ещё раз = следующая комната, иначе вторую комнату было не добавить
+  const key = (x) => JSON.stringify({ ...x, laborOnly: undefined, reserve: undefined, prices: undefined });
+  const same = i >= 0 && (S.photo || key(S.flat[i].inp) === key(inp));
+  if (same) { S.flat[i].inp = inp; toast(t().roomUpdated); }
+  else {
+    if (S.flat.length >= 20) return;
+    S.roomId = Date.now();
+    S.flat.push({ id: S.roomId, inp });
+    toast(t().roomAdded);
+    track("flat_add");
+  }
+  saveFlat(); renderBudget();
+  $("#flat").scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+function renderFlat() {
+  const L = t();
+  $("#flat").hidden = !S.flat.length || !S.prices;
+  if ($("#flat").hidden) { $("#flatList").innerHTML = ""; $("#flatTotal").innerHTML = ""; return; }
+  $("#flatList").innerHTML = S.flat.map((f) => {
+    const g = geometry(f.inp);
+    return `<li><span>${esc(L.rooms[f.inp.room] || "")} · ${fmtNum(g.floor)} м²<br><span class="q">${esc(L.conds[f.inp.condition] || "")} · ${esc(L[f.inp.city] || "")}${f.inp.laborOnly ? ` · ${esc(L.laborShort)}` : ""}</span></span>
+      <span class="s">${fmt(estimate(f.inp, S.tier, S.prices).total)}</span><button type="button" class="rm" data-id="${f.id}" aria-label="${esc(L.remove)}" title="${esc(L.remove)}">×</button></li>`;
+  }).join("");
+  const tot = flatTotals();
+  $("#flatTotal").innerHTML = TIERS.map((tr) => `<div class="${tr === S.tier ? "sel" : ""}"><span>${L.tiers[tr]} · ${fmtNum(flatArea())} м²</span><b>${fmt(tot[tr])}</b></div>`).join("");
+}
+
+// ---------- ссылка на смету: получатель видит те же цифры (без фото) ----------
+const SCOPE_KEYS = ["floor", "walls", "ceiling", "doors", "electric", "screed", "apron"];
+function shareLink() {
+  const i = S.inp, sc = { ...defaultScope(i), ...(i.scope || {}) };
+  const bits = SCOPE_KEYS.map((k) => (sc[k] ? 1 : 0)).join("");
+  const q = [i.city === "almaty" ? "a" : "s", i.room, i.width, i.length, i.height, i.windows, i.doors, i.condition, bits, sc.wallFinish === "wallpaper" ? "w" : "p", S.tier, sc.ceilingType === "paint" ? "c" : "s", sc.floorType === "tile" ? "t" : "l", i.laborOnly ? "o" : "m",
+    String(RESERVES.includes(+i.reserve) ? Math.round(+i.reserve * 100) : 10),
+    Object.entries(i.prices || {}).filter(([k, v]) => /^[a-z_]+@(econ|mid|premium)$/.test(k) && +v > 0).map(([k, v]) => `${k}.${Math.round(v)}`).join(",")].join("~");
+  return `${siteOrigin()}/#e=${encodeURIComponent(q)}`;
+}
+function openShared() {
+  const m = location.hash.match(/^#e=([^&]+)/);
+  if (!m) return false;
+  // мессенджеры иногда обрезают ссылку посреди «%D0…» — тогда decodeURIComponent бросает и страница оставалась без цен
+  let p;
+  try { p = decodeURIComponent(m[1]).split("~"); } catch { return false; }
+  if (p.length < 11 || p.length > 16) return false; // старые ссылки короче: 11 — до потолка, 12 — до пола, 14 — до запаса и своих цен
+  const num = (v, lo, hi, d) => { const n = parseFloat(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
+  const room = ROOMS.includes(p[1]) ? p[1] : "other", cond = CONDS.includes(p[7]) ? p[7] : "needs_full";
+  const inp = { city: p[0] === "a" ? "almaty" : "astana", room, width: num(p[2], 1, 15, 3.2), length: num(p[3], 1, 15, 4.2), height: num(p[4], 2.2, 4.5, 2.7),
+    windows: Math.round(num(p[5], 0, 6, 1)), doors: Math.round(num(p[6], 1, 6, 1)), condition: cond };
+  // открыли ссылку поверх своего фото — фото к этим цифрам не относится (иначе карточка склеит чужую смету с ним)
+  if (S.photo) { URL.revokeObjectURL(S.photo.url); S.photo = null; S.renders = {}; S.gen++; S.roomId = null; }
+  inp.scope = { ...defaultScope(inp), wallFinish: p[9] === "w" ? "wallpaper" : "paint" };
+  if (/^[01]{6,7}$/.test(p[8])) SCOPE_KEYS.forEach((k, j) => { if (j < p[8].length) inp.scope[k] = p[8][j] === "1"; });
+  if (p[11] === "c") inp.scope.ceilingType = "paint";
+  if (p[12] === "t") inp.scope.floorType = "tile";
+  if (p[13] === "o") inp.laborOnly = true;
+  if (["0", "5", "10"].includes(p[14])) inp.reserve = +p[14] / 100;
+  if (p[15]) {
+    inp.prices = {};
+    for (const pair of p[15].split(",")) {
+      const [k, v] = pair.split(".");
+      if (/^[a-z_]+@(econ|mid|premium)$/.test(k) && +v > 0 && +v < 1e8) inp.prices[k] = Math.round(+v);
+    }
+  }
+  S.inp = inp;
+  S.tier = TIERS.includes(p[10]) ? p[10] : "mid";
+  S.shared = true;
+  S.example = /&ex$/.test(location.hash);
+  S.ownLink = /&own$/.test(location.hash);
+  // пример: город — тот, что определили по местоположению
+  if (S.example && S.geoCity) inp.city = S.geoCity;
+  window.scrollTo({ top: 0 });
+  resetRoomExtras();
+  // ссылку открыли посреди анализа своего фото — анализ уже не нужен, форма должна работать
+  S.analyzing = false; setFormWait(false);
+  S.manualMode = false;
+  $("#hero").hidden = true; $("#work").hidden = false;
+  $(".visual").classList.add("no-photo");
+  buildScope(); syncForm(); setHint();
+  track(S.example ? "example_open" : S.ownLink ? "own_open" : "shared_open");
+  return true;
+}
+
+// ---------- смета без фото: квота картинок кончилась или фото нет под рукой ----------
+function startManual(restored = false) {
+  S.manualMode = true;
+  S.inp.scope = S.inp.scope || defaultScope(S.inp);
+  $("#hero").hidden = true; $("#work").hidden = false;
+  $(".visual").classList.add("no-photo");
+  buildScope(); syncForm(); setHint();
+  if (S.prices) recalc();
+  if (restored) return; // после перезагрузки не считаем заново как новый заход и не прыгаем наверх
+  window.scrollTo({ top: 0 });
+  track("manual");
+}
+
+// ---------- телефон: принимаем «8 701…», «+7 (701)…», «701…» — храним +77011234567 ----------
+function normPhone(v) {
+  let d = String(v || "").replace(/\D/g, "");
+  if (d.length === 11 && (d[0] === "8" || d[0] === "7")) d = "7" + d.slice(1);
+  else if (d.length === 10) d = "7" + d;
+  return d.length === 11 && d[1] === "7" ? "+" + d : null; // все номера Казахстана: +7 7xx / +7 7172…
+}
+const prettyPhone = (p) => p.replace(/^\+7(\d{3})(\d{3})(\d{2})(\d{2})$/, "+7 $1 $2 $3 $4");
+function phoneError(show) {
+  $("#phoneErr").hidden = !show;
+  $("#phoneErr").textContent = show ? t().phoneErr : "";
+  $("#leadPhone").setAttribute("aria-invalid", String(!!show));
+}
+const CONTACT_KEY = "remont:contact";
+
+// ---------- заявка ----------
+async function sendLead(e) {
+  e.preventDefault();
+  if (S.leadDone) { $("#lead").close(); return; }
+  const f = new FormData($("#leadForm")), L = t(), r = S.results?.[S.tier];
+  if (!navigator.onLine) { $("#leadMsg").className = "lead-msg err"; $("#leadMsg").textContent = L.offline; return; }
+  const phone = normPhone(f.get("phone"));
+  if (!phone) { phoneError(true); $("#leadPhone").focus(); return; }
+  phoneError(false);
+  $("#leadPhone").value = prettyPhone(phone);
+  const msg = $("#leadMsg");
+  msg.className = "lead-msg"; msg.textContent = "";
+  $("#leadSend").disabled = true;
+  try {
+    const res = await fetch(API + "/api/lead", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: f.get("name"), phone, when: f.get("when"), comment: f.get("comment"), city: S.inp.city, tier: S.tier, total: r?.total, area: r?.geo.floor, room: S.inp.room, lang: S.lang,
+        contact: S.contact || "call", link: S.results ? shareLink() : "", laborOnly: !!r?.laborOnly,
+        // без цен (не загрузились) квартиру не считаем — заявка всё равно уходит
+        flat: S.prices ? S.flat.map((x) => ({ room: x.inp.room, area: geometry(x.inp).floor, total: estimate(x.inp, S.tier, S.prices).total })) : [] }),
+    });
+    if (!res.ok) throw new Error(String(res.status));
+    msg.className = "lead-msg ok"; msg.textContent = L.leadOk;
+    setTimeout(() => msg.scrollIntoView({ block: "nearest", behavior: "smooth" }), 50);
+    if (S.results) {
+      const p = document.createElement("p"), a = document.createElement("a");
+      p.className = "lead-next"; p.textContent = L.leadNext + " ";
+      a.href = shareLink() + "&own"; a.textContent = shareLink().replace(/^https:\/\//, "").slice(0, 48) + "…"; a.target = "_blank"; a.rel = "noopener";
+      p.append(a); msg.append(p);
+    }
+    $("#leadSend").textContent = L.leadClose; $("#leadSend").disabled = false; S.leadDone = true;
+    // в следующий раз не вводить заново (хранится только в этом браузере)
+    try { localStorage.setItem(CONTACT_KEY, JSON.stringify({ name: f.get("name") || "", phone })); } catch {}
+    // кнопка «Отправить» становится «Готово» и закрывает окно — второй заявки по ней не уйдёт
+  } catch (e) {
+    // 400 — сервер не принял телефон; остальное (лимит, сбой хранилища) — не вина человека
+    msg.className = "lead-msg err"; msg.textContent = e.message === "400" ? L.leadErr : e.message === "429" ? L.leadLimit : L.leadBusy;
+    msg.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    $("#leadSend").disabled = false;
+  }
+}
+
+function toast(s, action) {
+  const el = $("#toast"); el.textContent = s; el.hidden = false;
+  if (action) {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = action.label;
+    b.onclick = () => { el.hidden = true; action.fn(); };
+    el.append(b);
+  }
+  clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), action ? 6000 : 3200);
+}
+
+// ---------- пример на первом экране ----------
+function renderDemo() {
+  if (!S.prices) return;
+  const demo = { city: "astana", room: "bedroom", width: 3.3, length: 4.3, height: 2.7, windows: 1, doors: 1, condition: "bare" };
+  const r = estimate(demo, "mid", S.prices);
+  $(".demo-price").hidden = !(r.total > 0);
+  $("#demoTotal").textContent = "≈ " + fmt(r.total);
+  $(".demo-price span").textContent = `${t().rooms.bedroom} ${fmtNum(r.geo.floor)} м² · ${t().astana} · ${t().tiers.mid}`;
+  $("#priceTable").innerHTML = priceTableHTML(S.prices, t(), S.lang === "kk" ? "kk-KZ" : "ru-RU", S.ptCity || "astana");
+  $("#sample").innerHTML = sampleHTML(S.prices, t());
+}
+
+// ---------- демо «было/стало» на главной: ползунок + одна подсказка движением ----------
+function demoSlider() {
+  const set = (v) => { $("#demoAfter").style.clipPath = `inset(0 0 0 ${v}%)`; $("#demoHandle").style.left = v + "%"; $("#demoSlider").value = v; };
+  $("#demoSlider").oninput = (e) => { touched = true; set(+e.target.value); };
+  let touched = false;
+  set(50);
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  // показываем, что ползунок двигается: 50 → 75 → 25 → 50 за ~2,4 с, если человек сам не трогал
+  const keys = [50, 75, 25, 50], t0 = performance.now() + 900, dur = 2400;
+  const step = (now) => {
+    if (touched || $("#hero").hidden) return;
+    const p = Math.min(1, Math.max(0, (now - t0) / dur)), seg = Math.min(2, Math.floor(p * 3)), k = p * 3 - seg;
+    const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+    set(keys[seg] + (keys[seg + 1] - keys[seg]) * e);
+    if (p < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+function resetRoomExtras() {
+  $("#areaIn").value = "";
+  $("#quoteIn").value = ""; $("#quoteOut").hidden = true;
+}
+// в ссылках и на карточке — боевой адрес, даже если страница открыта локально
+const isLocal = () => /^(localhost|127\.0\.0\.1)(:|$)/.test(location.host);
+const siteOrigin = () => (isLocal() ? "https://" + SITE : location.origin);
+
+// ---------- дата окончания: рабочие дни Пн–Сб (бригады работают 6 дней), начиная с завтра ----------
+function addWorkdays(n) {
+  const d = new Date();
+  for (let left = n; left > 0; ) { d.setDate(d.getDate() + 1); if (d.getDay() !== 0) left--; }
+  return d;
+}
+const untilText = (days) => t().until(addWorkdays(days).toLocaleDateString(S.lang === "kk" ? "kk-KZ" : "ru-RU", { day: "numeric", month: "short" }));
+
+// ---------- знаю только площадь: делаем комнату в пропорции нынешних размеров ----------
+function fromArea() {
+  const a = parseFloat(String($("#areaIn").value).replace(",", "."));
+  if (!(a >= 2 && a <= 150)) return;
+  const ratio = Math.max(1, Math.min(3, S.inp.length / S.inp.width || 1.3));
+  let w = Math.min(15, Math.max(1, Math.round(Math.sqrt(a / ratio) * 10) / 10));
+  let l = Math.round((a / w) * 100) / 100;
+  if (l > 15) { l = 15; w = Math.min(15, Math.round((a / 15) * 100) / 100); }
+  l = Math.max(1, l);
+  S.inp.width = w; S.inp.length = l;
+  $("#width").value = w; $("#length").value = l;
+  recalc(); save();
+}
+
+// ---------- «за что доплата»: выбранный уровень против соседнего, крупнейшие разницы ----------
+function renderDiff() {
+  const L = t(), i = TIERS.indexOf(S.tier);
+  const hi = TIERS[i === 0 ? 1 : i], lo = TIERS[i === 0 ? 0 : i - 1];
+  const A = S.results[hi], B = S.results[lo], d = A.total - B.total;
+  if (!(d > 0)) { $("#tierDiff").textContent = ""; return; }
+  const by = {};
+  // «материалы покупаю сам» — материалов в итоге нет, разница только в работе
+  if (!A.laborOnly) {
+    for (const m of A.materials) by[m.id] = (by[m.id] || 0) + m.sum;
+    for (const m of B.materials) by[m.id] = (by[m.id] || 0) - m.sum;
+  }
+  by.__work = A.laborSum - B.laborSum;
+  const items = Object.entries(by).filter(([, v]) => v >= 1000).sort((a, b) => b[1] - a[1]).slice(0, 3)
+    .map(([id, v]) => `${id === "__work" ? L.diffWork : (L.mat[id] || id).toLowerCase()} (+${short(v, L)})`);
+  $("#tierDiff").textContent = L.diffUp(L.tiers[hi], L.tiers[lo].toLowerCase(), short(d, L), items.join(", "));
+}
+
+// ---------- из чего сумма: материалы / черновые / чистовые / прочее ----------
+const ROUGH = new Set(["demolition", "debris", "screed", "plaster_walls", "electric_point"]);
+function renderStages() {
+  const L = t(), r = S.results[S.tier];
+  const rough = r.labor.filter((l) => ROUGH.has(l.id)).reduce((a, l) => a + l.sum, 0);
+  const mat = r.laborOnly ? 0 : r.matSum;
+  const other = r.extras.reduce((a, e) => a + e.sum, 0);
+  const parts = [["mat", mat], ["rough", rough], ["fine", r.laborSum - rough], ["other", other]].filter(([, v]) => v >= 500);
+  $("#stages").innerHTML = `<div class="st-head">${esc(L.stTitle)}</div>
+    <div class="st-bar" aria-hidden="true">${parts.map(([k, v]) => `<span class="st-${k}" style="flex-grow:${v}"></span>`).join("")}</div>
+    <ul class="st-legend">${parts.map(([k, v]) => `<li><i class="st-${k}"></i>${esc(k === "other" && r.laborOnly ? L.reserveName(r.extras[0]?.pct ?? 10) : L.stages[k])}<b>${short(v, L)}</b></li>`).join("")}</ul>`;
+}
+
+// ---------- сверить цену бригады с этой сметой ----------
+function checkQuote(byUser = false) {
+  const L = t(), out = $("#quoteOut");
+  const q = +String($("#quoteIn").value).replace(/\D/g, "");
+  if (!S.results) return;
+  if (!(q >= 10000)) {
+    if (byUser) { out.hidden = false; out.className = "quote-out bad"; out.textContent = L.quoteBad; }
+    else out.hidden = true; // поле стёрли — старый вердикт про другую сумму не показываем
+    return;
+  }
+  const { econ, mid, premium } = Object.fromEntries(TIERS.map((tr) => [tr, S.results[tr].total]));
+  const pct = (a, b) => Math.round(Math.abs(a / b - 1) * 100);
+  const v = q < econ * 0.85 ? L.q.low(pct(q, econ))
+    : q <= (econ + mid) / 2 ? L.q.econ
+    : q <= mid * 1.15 ? L.q.mid
+    : q <= (mid + premium) / 2 ? L.q.high(pct(q, mid))
+    : q <= premium * 1.15 ? L.q.prem
+    : L.q.tooHigh(pct(q, premium));
+  out.hidden = false; out.className = "quote-out"; out.textContent = `${v} ${L.quoteNote}`;
+  $("#quoteIn").value = q.toLocaleString("ru-RU");
+  if (byUser) track("quote_check");
+}
+
+function downloadCsv() {
+  if (!S.results) return;
+  const L = t(), r = S.results[S.tier];
+  const cell = (v) => { let x = String(v ?? ""); if (/^[=+\-@]/.test(x)) x = "'" + x; return `"${x.replace(/"/g, '""')}"`; };
+  const num = (n) => String(Math.round(n * 100) / 100).replace(".", ",");
+  const rows = [[L.estimateHead, `${L.rooms[S.inp.room]} ${fmtNum(r.geo.floor)} м²`, L[S.inp.city], L.tiers[S.tier]], [],
+    [L.materials + (r.laborOnly ? ` (${L.laborOnlyNote})` : ""), L.qty, "", "₸", L.sum, "Kaspi"],
+    ...r.materials.map((m) => [`${matName(m)}: ${m.product || ""}`, num(m.qty), matUnit(m), m.price, m.sum, m.url || ""]),
+    [], [L.labor, L.qty, "", "₸", L.sum],
+    ...r.labor.map((w) => [workName(w), num(w.qty), unitText(w.unit || ""), w.rate, w.sum]),
+    [], ...r.extras.map((e) => [(e.id === "reserve" ? L.reserveName(e.pct ?? 10) : L.extrasNames[e.id]), "", "", "", e.sum]),
+    [L.total, "", "", "", r.total], [], [shareLink()]];
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob(["\ufeff" + rows.map((row) => row.map(cell).join(";")).join("\r\n")], { type: "text/csv;charset=utf-8" }));
+  a.download = `smeta-${S.inp.room}-${Math.round(r.geo.floor)}m2.csv`;
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  track("csv");
+}
+
+// ---------- WhatsApp: коротко + ссылка на эту смету (полный список в URL не влезет) ----------
+function waEstimate() {
+  if (!S.results) return;
+  const L = t(), r = S.results[S.tier];
+  const head = `${L.estimateHead}: ${L.rooms[S.inp.room]} ${fmtNum(r.geo.floor)} м² · ${L[S.inp.city]} · ${L.tiers[S.tier]}${r.laborOnly ? ` · ${L.laborShort}` : ""}`;
+  track("wa");
+  window.open("https://wa.me/?text=" + encodeURIComponent(L.waText(head, fmt(r.total), shareLink())), "_blank", "noopener");
+}
+
+// ---------- нижняя панель (телефон): видна, пока настоящие кнопки заявки за экраном ----------
+let actionsVisible = false;
+function updateDock() {
+  const r = S.results?.[S.tier];
+  const on = !!r && !$("#work").hidden && !actionsVisible;
+  $("#dock").hidden = !r;
+  $("#dock").classList.toggle("on", on);
+  document.body.classList.toggle("has-dock", !!r && !$("#work").hidden);
+  if (r) { $("#dockTier").textContent = `${t().tiers[S.tier]} · ${r.days} ${t().daysShort}${r.laborOnly ? ` · ${t().laborShort}` : ""}`; $("#dockTotal").textContent = "≈ " + fmt(r.total); }
+}
+function watchActions() {
+  if (!("IntersectionObserver" in window)) return;
+  new IntersectionObserver((es) => { actionsVisible = es.some((e) => e.isIntersecting); updateDock(); }).observe($(".actions"));
+}
+
+// ---------- события ----------
+function bind() {
+  for (const b of document.querySelectorAll(".lang button")) b.onclick = () => { S.lang = b.dataset.lang; try { localStorage.setItem("lang", S.lang); } catch {} applyLang(); };
+  $("#file").onchange = (e) => { loadPhoto(e.target.files[0]); e.target.value = ""; };
+  $("#file2").onchange = (e) => { loadPhoto(e.target.files[0]); e.target.value = ""; };
+  $("#file3").onchange = (e) => { loadPhoto(e.target.files[0]); e.target.value = ""; };
+  $("#addRoom").onclick = addRoom;
+  $("#flatList").onclick = (e) => {
+    const b = e.target.closest(".rm"); if (!b) return;
+    const i = S.flat.findIndex((f) => String(f.id) === b.dataset.id); if (i < 0) return;
+    const [gone] = S.flat.splice(i, 1);
+    saveFlat(); renderBudget();
+    toast(t().roomRemoved, { label: t().undo, fn: () => {
+      if (S.flat.some((f) => f.id === gone.id || JSON.stringify(f.inp) === JSON.stringify(gone.inp))) return;
+      S.flat.splice(Math.min(i, S.flat.length), 0, gone); saveFlat(); renderBudget();
+    } });
+  };
+  $("#slider").oninput = (e) => setSlider(+e.target.value);
+  $("#retry").onclick = () => render(S.style, true);
+  $("#styles").onclick = (e) => { const b = e.target.closest("button"); if (b) { track("style"); render(b.dataset.v); } };
+  $("#citySeg").onclick = (e) => { const b = e.target.closest("button"); if (b) { S.inp.city = b.dataset.v; S.cityPicked = true; syncForm(); recalc(); } };
+  $("#condSeg").onclick = (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    S.inp.condition = b.dataset.v;
+    // состояние меняет галочки «что делаем», но не выбор материалов: стены, потолок, пол остаются как выбрал человек
+    const prev = { ...defaultScope(S.inp), ...(S.inp.scope || {}) };
+    S.inp.scope = { ...defaultScope(S.inp), wallFinish: prev.wallFinish, ceilingType: prev.ceilingType, floorType: prev.floorType };
+    buildScope(); syncForm(); recalc();
+  };
+  $("#wallSeg").onclick = (e) => { const b = e.target.closest("button"); if (b) { S.inp.scope = { ...(S.inp.scope || defaultScope(S.inp)), wallFinish: b.dataset.v }; syncForm(); recalc(); } };
+  $("#scope").onchange = (e) => { const k = e.target.dataset.k; if (k) { S.inp.scope = { ...(S.inp.scope || defaultScope(S.inp)), [k]: e.target.checked }; syncForm(); recalc(); } };
+  $("#ceilSeg").onclick = (e) => { const b = e.target.closest("button"); if (b) { S.inp.scope = { ...defaultScope(S.inp), ...(S.inp.scope || {}), ceilingType: b.dataset.v }; syncForm(); recalc(); } };
+  $("#check").oninput = (e) => {
+    if (e.target.matches("#areaIn")) return fromArea();
+    if (e.target.matches("#width,#length,#height")) { if (!e.target.matches("#height")) $("#areaIn").value = ""; readForm(); recalc(); save(); }
+  };
+  $("#presets").onclick = (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    const keep = { ...defaultScope(S.inp), ...(S.inp.scope || {}) };
+    Object.assign(S.inp, { room: b.dataset.room, width: +b.dataset.w, length: +b.dataset.l, doors: 1, windows: b.dataset.room === "bathroom" ? 0 : 1 });
+    S.inp.scope = { ...defaultScope(S.inp), wallFinish: keep.wallFinish, ceilingType: keep.ceilingType, floorType: keep.floorType };
+    $("#areaIn").value = "";
+    buildScope(); syncForm(); recalc();
+  };
+  $("#waEstimate").onclick = waEstimate;
+  $("#floorSeg").onclick = (e) => { const b = e.target.closest("button"); if (b) { S.inp.scope = { ...defaultScope(S.inp), ...(S.inp.scope || {}), floorType: b.dataset.v }; syncForm(); recalc(); } };
+  $("#laborOnly").onchange = (e) => { S.inp.laborOnly = e.target.checked; recalc(); };
+  $("#reserveSeg").onclick = (e) => { const b = e.target.closest("button"); if (b) { S.inp.reserve = +b.dataset.v; syncForm(); recalc(); } };
+  // своя цена материала: нажали на цену — поле; Enter или уход из поля — применить
+  $("#details").addEventListener("click", (e) => {
+    const rs = e.target.closest("[data-reset]");
+    if (rs) { const p = { ...(S.inp.prices || {}) }; delete p[`${rs.dataset.reset}@${S.tier}`]; S.inp.prices = p; recalc(); return; }
+    if (e.target.closest("#csvEstimate")) return downloadCsv();
+    const b = e.target.closest("[data-own]"); if (!b) return;
+    const id = b.dataset.own, inp = document.createElement("input");
+    inp.className = "own-in"; inp.inputMode = "numeric"; inp.value = b.textContent.replace(/\D/g, "");
+    inp.setAttribute("aria-label", b.getAttribute("aria-label"));
+    b.replaceWith(inp); inp.focus(); inp.select();
+    let done = false;
+    const commit = (ok) => {
+      if (done) return; done = true;
+      const v = +String(inp.value).replace(/\D/g, "");
+      if (ok && v > 0 && v < 1e8) { S.inp.prices = { ...(S.inp.prices || {}), [`${id}@${S.tier}`]: v }; track("own_price"); }
+      recalc();
+    };
+    inp.addEventListener("keydown", (ev) => { if (ev.key === "Enter") commit(true); if (ev.key === "Escape") commit(false); });
+    inp.addEventListener("blur", () => commit(true));
+  });
+  // таблица цен на главной: Астана / Алматы
+  $("#priceTable").addEventListener("click", (e) => { const b = e.target.closest("[data-city]"); if (b && S.prices) { S.ptCity = b.dataset.city; renderDemo(); $(`#priceTable [data-city="${S.ptCity}"]`)?.focus(); } });
+  $("#contactSeg").onclick = (e) => { const b = e.target.closest("button"); if (b) { S.contact = b.dataset.v; setSeg("#contactSeg", S.contact); } };
+  $("#fb").onclick = (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    track(b.dataset.v === "yes" ? "fb_yes" : "fb_no");
+    S.fbDone = true; renderFb();
+  };
+  $("#restart").onclick = () => {
+    if (S.shared) { location.href = "/"; return; } // смотрели чужую/пример — свой расчёт не трогаем
+    if (!confirm(S.photo ? t().restartConfirm : t().restartConfirmManual)) return;
+    // начать заново: забываем последний расчёт (квартира остаётся) и возвращаемся на главную
+    try { localStorage.removeItem(SAVE_KEY); } catch {}
+    location.href = "/";
+  };
+  // стрелки в переключателях-«радио», как у обычных радиокнопок
+  document.addEventListener("keydown", (e) => {
+    const g = e.target.closest?.('[role="radiogroup"]');
+    if (!g || !/^Arrow(Left|Right|Up|Down)$/.test(e.key)) return;
+    const bs = [...g.querySelectorAll("button")], i = bs.indexOf(e.target.closest("button"));
+    if (i < 0) return;
+    const n = bs[(i + (/Right|Down/.test(e.key) ? 1 : bs.length - 1)) % bs.length];
+    e.preventDefault(); n.focus(); n.click();
+  });
+  $("#quote").onsubmit = (e) => { e.preventDefault(); checkQuote(true); };
+  // ушли из поля — показываем значение, по которому реально считали (0,5 м → 1 м)
+  $("#check").addEventListener("focusout", (e) => { if (e.target.matches("#width,#length,#height")) syncForm(); });
+  $("#check").onsubmit = (e) => e.preventDefault();
+  $("#room").onchange = () => {
+    const prev = S.inp.room; readForm();
+    if (prev !== S.inp.room) { S.inp.scope = { ...defaultScope(S.inp), ...(S.inp.scope || {}), apron: defaultScope(S.inp).apron }; buildScope(); }
+    syncForm(); recalc(); save();
+    // сменили тип комнаты — нужна картинка с другой мебелью (у каждой комнаты свои)
+    if (prev !== S.inp.room && S.photo) render(S.style);
+  };
+  for (const st of document.querySelectorAll(".stepper")) st.onclick = (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    const id = st.dataset.id, min = id === "doors" ? 1 : 0;
+    S.inp[id] = Math.max(min, Math.min(6, S.inp[id] + +b.dataset.d));
+    syncForm(); recalc();
+  };
+  $("#tiers").onclick = (e) => { const b = e.target.closest(".tier"); if (b) { S.tier = b.dataset.tier; renderBudget(); save(); } };
+  $("#sendEstimate").onclick = sendEstimate;
+  $("#printEstimate").onclick = printEstimate;
+  $("#toggleDetails").onclick = () => {
+    const d = $("#details"); d.hidden = !d.hidden;
+    $("#toggleDetails").textContent = d.hidden ? t().showDetails : t().hideDetails;
+    if (!d.hidden) renderDetails();
+  };
+  $("#shareBtn").onclick = share;
+  $("#leadBtn").onclick = () => {
+    clearTimeout(S.leadTimer); // старый таймер закрытия не должен закрыть заново открытое окно
+    track("lead_open"); $("#leadMsg").textContent = ""; phoneError(false); $("#leadSend").disabled = false;
+    S.leadDone = false; $("#leadSend").textContent = t().leadSend; // после прошлой заявки кнопка была «Готово»
+    try {
+      const c = JSON.parse(localStorage.getItem(CONTACT_KEY) || "null");
+      const fm = $("#leadForm");
+      if (c && !fm.phone.value) { fm.name.value = c.name || ""; fm.phone.value = c.phone ? prettyPhone(c.phone) : ""; }
+    } catch {}
+    setSeg("#contactSeg", S.contact || "call");
+    $("#lead").showModal();
+  };
+  $("#leadPhone").addEventListener("blur", () => { const p = normPhone($("#leadPhone").value); if (p) { $("#leadPhone").value = prettyPhone(p); phoneError(false); } });
+  $("#noPhotoBtn").onclick = () => startManual();
+  $("#dockLead").onclick = () => $("#leadBtn").click();
+  $("#dockSum").onclick = () => $("#budget").scrollIntoView({ behavior: "smooth", block: "start" });
+  $("#leadClose").onclick = () => $("#lead").close();
+  $("#leadForm").onsubmit = sendLead;
+}
+
+bind();
+watchActions();
+demoSlider();
+applyLang();
+track("open");
+S.flat = loadFlat();
+if (!openShared()) restore();
+loadPrices();
+fetch(API + "/api/health").then((r) => r.json()).then((h) => {
+  if (h.ai === "out") $("#aiBanner").hidden = false;
+  if (h.city === "almaty" || h.city === "astana") S.geoCity = h.city;
+  if (S.geoCity && !S.cityPicked && (!$("#hero").hidden || (S.shared && S.example))) {
+    S.inp.city = S.geoCity; S.ptCity = S.geoCity; syncForm(); renderDemo();
+    if (S.shared && S.prices) recalc();
+  }
+}).catch(() => {});
+
+// 8) ошибки JavaScript у посетителей — счётчиком в админку (не больше 3 за заход)
+// (ошибки JavaScript ловит инлайн-скрипт в <head>: так ловится и ошибка при загрузке этого модуля)
+
+// 10) пропала сеть — говорим сразу
+window.addEventListener("offline", () => toast(t().offline));
+
+// 4) на компьютере: перетащить фото или вставить из буфера (Ctrl+V)
+const pickImage = (list) => [...(list || [])].find((x) => (x.type || "").startsWith("image/"));
+document.addEventListener("dragover", (e) => { if ([...(e.dataTransfer?.types || [])].includes("Files")) { e.preventDefault(); document.body.classList.add("dragging"); } });
+document.addEventListener("dragleave", (e) => { if (!e.relatedTarget) document.body.classList.remove("dragging"); });
+document.addEventListener("drop", (e) => {
+  document.body.classList.remove("dragging");
+  if (![...(e.dataTransfer?.types || [])].includes("Files")) return;
+  e.preventDefault();
+  const f = pickImage(e.dataTransfer.files);
+  if (f) loadPhoto(f); else toast(t().tooBig);
+});
+document.addEventListener("paste", (e) => {
+  if (e.target.closest?.("input, textarea")) return; // вставка в поле — это текст
+  const it = [...(e.clipboardData?.items || [])].find((x) => x.type.startsWith("image/"));
+  const f = it?.getAsFile(); if (f) { e.preventDefault(); loadPhoto(f); }
+});
+// вторая ссылка на смету в той же вкладке меняет только #, без перезагрузки
+window.addEventListener("hashchange", () => {
+  if (openShared()) { if (S.prices) recalc(); return; }
+  if (S.shared && !/^#e=/.test(location.hash)) location.reload(); // вернулись «Назад» со сметы по ссылке
+});
+
+// без цен смета пустая — повторяем загрузку и честно говорим, если сеть не пускает
+async function loadPrices(attempt = 0) {
+  try {
+    const r = await fetch("/prices.json");
+    if (!r.ok) throw new Error(r.status);
+    S.prices = await r.json();
+    renderDemo();
+    if (S.photo || S.shared || S.manualMode) recalc(); // все режимы, где виден экран сметы
+  } catch {
+    if (attempt < 2) setTimeout(() => loadPrices(attempt + 1), 1500 * (attempt + 1));
+    else toast(t().pricesFail);
+  }
+}

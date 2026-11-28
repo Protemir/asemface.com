@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Заявки — Ремонт по фото</title>
+<style>
+  :root { --bg: #f5f1ea; --ink: #1f1c18; --muted: #6f675d; --line: #e6dfd3; --accent: #1f6b57; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1100px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 22px; margin: 4px 0 12px; }
+  h2 { font-size: 17px; margin: 22px 0 8px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  h2 select { font: inherit; font-size: 14px; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line); }
+  form { display: flex; gap: 8px; flex-wrap: wrap; }
+  input { flex: 1; min-width: 200px; min-height: 42px; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font: inherit; }
+  button { min-height: 42px; border: 0; border-radius: 10px; padding: 8px 16px; background: var(--accent); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+  .wrap { overflow-x: auto; background: #fff; border-radius: 12px; border: 1px solid var(--line); }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; white-space: nowrap; }
+  td.wrap-text { white-space: normal; min-width: 180px; }
+  th { color: var(--muted); font-weight: 600; font-size: 13px; }
+  td.n, th.n { text-align: right; }
+  .muted { color: var(--muted); }
+  .err { color: #b3261e; font-weight: 600; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Ремонт по фото — заявки и воронка</h1>
+  <form id="f"><input id="key" type="password" placeholder="Ключ из E:/PS/.secrets/remont-ai-admin.txt" autocomplete="off"><button>Показать</button><button type="button" id="csv" disabled>Скачать CSV</button></form>
+  <p id="msg" class="muted"></p>
+  <p id="ai" class="muted"></p>
+  <div id="out"></div>
+</main>
+<script>
+// Страница только читает /api/admin. Ключ хранится в этом браузере, на сервер уходит заголовком.
+const $ = (s) => document.querySelector(s);
+// на asemface.com (GitHub Pages) API — воркер на workers.dev
+const API = /(\.workers\.dev|^localhost|^127\.0\.0\.1)$/.test(location.hostname) ? "" : "https://remont-ai.protemir.workers.dev";
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const money = (n) => (Math.round(+n || 0)).toLocaleString("ru-RU") + " ₸";
+const ROOMS = { bedroom: "спальня", living: "гостиная", kitchen: "кухня", bathroom: "санузел", hallway: "прихожая", kids: "детская", office: "кабинет", other: "другое" };
+const TIERS = { econ: "эконом", mid: "средний", premium: "премиум" };
+// столбцы воронки по порядку шагов
+const FUNNEL = [["ev_open", "Открыли"], ["ev_shared_open", "По ссылке"], ["ev_example_open", "Пример"], ["ev_manual", "Без фото"], ["ev_photo", "Фото"], ["analyze_ok", "Анализ"], ["render_ok", "Картинки"], ["ev_style", "Стили"], ["ev_send_estimate", "Смета текстом"], ["ev_wa", "WhatsApp"], ["ev_quote_check", "Цена бригады"], ["ev_fb_yes", "👍"], ["ev_fb_no", "👎"], ["ev_own_price", "Своя цена"], ["ev_csv", "Excel"], ["ev_share", "Карточка"], ["ev_flat_add", "+ комната"], ["ev_lead_open", "Открыли заявку"], ["lead_ok", "Заявки"]];
+
+try { $("#key").value = localStorage.getItem("remont:admin") || ""; } catch {}
+$("#f").onsubmit = (e) => { e.preventDefault(); load(); };
+if ($("#key").value) load();
+
+async function load() {
+  const key = $("#key").value.trim();
+  if (!key) return;
+  $("#msg").className = "muted"; $("#msg").textContent = "Загружаю…";
+  try {
+    const r = await fetch(API + "/api/admin", { headers: { "x-admin-key": key } });
+    if (r.status === 403) throw new Error("Неверный ключ");
+    if (!r.ok) throw new Error("Ошибка сервера " + r.status);
+    const d = await r.json();
+    try { localStorage.setItem("remont:admin", key); } catch {}
+    render(d);
+    $("#msg").textContent = `Обновлено ${new Date().toLocaleString("ru-RU")}`;
+    fetch(API + "/api/health").then((x) => x.json()).then((h) => { $("#ai").textContent = h.ai === "out" ? "Картинки AI сегодня: квота исчерпана (сброс в 05:00 по Астане)" : "Картинки AI сегодня: доступны"; }).catch(() => {});
+  } catch (e) {
+    $("#msg").className = "err"; $("#msg").textContent = e.message;
+  }
+}
+
+// CSV для Excel: «;» как разделитель и BOM, чтобы кириллица открылась без перекодировки
+let lastLeads = [];
+$("#csv").onclick = () => {
+  const cols = ["at", "status", "name", "phone", "contact", "city", "room", "area", "tier", "total", "laborOnly", "flat", "when", "comment", "lang", "link"];
+  const val = (l, c) => c === "flat" ? (l.flat || []).map((f) => `${ROOMS[f.room] || f.room} ${f.area} м² ${f.total}`).join("; ") : c === "laborOnly" ? (l.laborOnly ? "только работа" : "") : c === "status" ? STATUS[l.status || "new"] : l[c];
+  // имя и комментарий пишет посетитель: «=…», «+…», «@…» Excel выполнит как формулу — гасим апострофом
+  // телефон воркер уже привёл к +7XXXXXXXXXX — его не трогаем, иначе Excel покажет «'+7…»
+  const cell = (v, c) => { let x = String(v ?? ""); if (c !== "phone" && /^[=+\-@\t\r]/.test(x)) x = "'" + x; return `"${x.replace(/"/g, '""')}"`; };
+  const rows = [cols.join(";"), ...lastLeads.map((l) => cols.map((c) => cell(val(l, c), c)).join(";"))];
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob(["\ufeff" + rows.join("\r\n")], { type: "text/csv;charset=utf-8" }));
+  a.download = `remont-leads-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+};
+const STATUS = { new: "новая", work: "в работе", done: "закрыта" };
+// смена статуса заявки — сразу на сервер
+document.addEventListener("change", async (e) => {
+  const s = e.target.closest("select.st"); if (!s || !s.dataset.id) return;
+  const lead = lastLeads.find((l) => l.id === s.dataset.id), was = lead?.status || "new";
+  s.disabled = true;
+  try {
+    const r = await fetch(API + "/api/admin/lead", { method: "POST", headers: { "content-type": "application/json", "x-admin-key": $("#key").value.trim() }, body: JSON.stringify({ id: s.dataset.id, status: s.value }) });
+    if (!r.ok) throw new Error(r.status);
+    if (lead) lead.status = s.value; // для выгрузки в Excel
+  } catch (err) { s.value = was; alert("Статус не сохранился: " + err.message); }
+  s.disabled = false;
+});
+let lastData = null;
+function render(d) {
+  lastData = d;
+  lastLeads = d.leads || [];
+  $("#csv").disabled = !lastLeads.length;
+  // stats: { "2026-11-28:ev_open": 3, ... } → по дням
+  const days = {};
+  for (const [k, v] of Object.entries(d.stats || {})) {
+    const [day, name] = [k.slice(0, 10), k.slice(11)];
+    (days[day] ||= {})[name] = v;
+  }
+  const dayRows = Object.keys(days).sort().reverse().map((day) =>
+    `<tr><td>${esc(day)}</td>${FUNNEL.map(([k]) => `<td class="n">${days[day][k] || ""}</td>`).join("")}</tr>`).join("");
+  const tot = {};
+  for (const v of Object.values(days)) for (const [k, n] of Object.entries(v)) tot[k] = (tot[k] || 0) + n;
+  const opens = tot.ev_open || 0;
+  const totalRow = dayRows ? `<tr class="tot"><td><b>Всего</b></td>${FUNNEL.map(([k]) => `<td class="n"><b>${tot[k] || ""}</b>${opens && tot[k] && k !== "ev_open" ? `<br><span class="muted">${Math.round((tot[k] / opens) * 100)}%</span>` : ""}</td>`).join("")}</tr>` : "";
+  const filter = $("#flt")?.value || "all";
+  const leads = (d.leads || []).filter((l) => filter === "all" || (l.status || "new") === filter).map((l) => {
+    const flat = (l.flat || []).length ? `${l.flat.length} комн.: ` + l.flat.map((f) => `${ROOMS[f.room] || f.room} ${f.area} м² ${money(f.total)}`).join("; ") : "";
+    return `<tr><td>${esc(new Date(l.at).toLocaleString("ru-RU"))}</td><td>${esc(l.name)}</td>
+      <td><a href="tel:${esc(l.phone)}">${esc(l.phone)}</a> · <a href="https://wa.me/${esc(String(l.phone).replace(/\D/g, ""))}" target="_blank" rel="noopener">WhatsApp</a>${l.contact === "wa" ? " ⭐" : ""}${l.link ? ` · <a href="${esc(l.link)}" target="_blank" rel="noopener">смета</a>` : ""}</td>
+      <td>${l.city === "almaty" ? "Алматы" : "Астана"}</td><td>${esc(ROOMS[l.room] || l.room)} ${esc(l.area)} м²</td>
+      <td>${esc(TIERS[l.tier] || l.tier)}</td><td class="n">${money(l.total)}${l.laborOnly ? '<br><span class="muted">только работа</span>' : ""}</td><td>${esc(l.when)}</td>
+      <td class="wrap-text">${esc(l.comment)}${flat ? `<br><span class="muted">${esc(flat)}</span>` : ""}</td><td>${esc(l.lang)}</td>
+      <td><select class="st" data-id="${esc(l.id || "")}" aria-label="Статус">${Object.entries(STATUS).map(([k, n]) => `<option value="${k}" ${(l.status || "new") === k ? "selected" : ""}>${n}</option>`).join("")}</select></td></tr>`;
+  }).join("");
+  const errs = Object.entries(tot).filter(([k]) => k.startsWith("err_")).sort((a, b) => b[1] - a[1]);
+  const errHtml = errs.length ? `<h2>Ошибки у посетителей</h2><div class="wrap"><table><tbody>${errs.map(([k, n]) => `<tr><td class="wrap-text">${esc(k.slice(4))}</td><td class="n">${n}</td></tr>`).join("")}</tbody></table></div>` : "";
+  $("#out").innerHTML = `
+    <h2>Заявки (${(d.leads || []).length})
+      <select id="flt" aria-label="Фильтр">${[["all", "все"], ...Object.entries(STATUS)].map(([k, n]) => `<option value="${k}" ${k === filter ? "selected" : ""}>${n}</option>`).join("")}</select></h2>
+    <div class="wrap"><table><thead><tr><th>Когда</th><th>Имя</th><th>Телефон</th><th>Город</th><th>Комната</th><th>Уровень</th><th class="n">Смета</th><th>Начать</th><th>Комментарий / квартира</th><th>Язык</th><th>Статус</th></tr></thead>
+    <tbody>${leads || `<tr><td colspan="11" class="muted">Пока нет</td></tr>`}</tbody></table></div>
+    <h2>Воронка по дням</h2>
+    <div class="wrap"><table><thead><tr><th>День (UTC)</th>${FUNNEL.map(([, n]) => `<th class="n">${n}</th>`).join("")}</tr></thead>
+    <tbody>${totalRow}${dayRows || `<tr><td colspan="${FUNNEL.length + 1}" class="muted">Пока нет</td></tr>`}</tbody></table></div>${errHtml}`;
+  $("#flt").onchange = () => render(lastData);
+}
+</script>
+</body>
+</html>

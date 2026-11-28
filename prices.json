@@ -1,0 +1,411 @@
+{
+  "checked": "2026-11-28",
+  "currency": "KZT",
+  "notes": {
+    "materials_source": "Kaspi Магазин, город Астана (c=710000000). Цена = минимальная цена продавцов на карточке товара в выдаче Kaspi на 28.11.2026. Ламинат, SPC и плитка на Kaspi продаются кратно упаковке, но цена указана за м² (price_unit = м²); pack_price = цена × м² в упаковке. Leroy Merlin KZ (leroymerlin.kz) недоступен — домен не резолвится.",
+    "verified_meaning": "verified=true — цену видел сам на странице Kaspi (карточка в выдаче Астаны или страница товара). verified=false — оценка, источник в поле source.",
+    "almaty_materials": "Цены материалов собраны для Астаны. Сверил только один товар: Kronospan Expert Choice в Алматы стоил 3500 ₸/м² против 3950 ₸/м² в Астане (−11%). Для Алматы можно брать те же цены или коэффициент ~0.9–1.0, но это не проверено по всем позициям.",
+    "labor_note": "Работы — без материалов. econ = частные мастера (нижняя граница/медиана по profi.kz и объявлениям), mid = медиана прайсов компаний, premium = верх диапазона profi.kz / прайсы компаний «под ключ». Значения округлены до 50 ₸."
+  },
+  "materials": {
+    "laminate": {
+      "name": "Ламинат / кварцвинил",
+      "unit": "м²",
+      "pack": {"m2": 2.2205},
+      "consumption": {"per_m2": 1.07, "unit": "м²", "note": "запас 5–7% на подрезку при прямой укладке"},
+      "tiers": {
+        "econ": {"product": "Ламинат Kronospan Expert Choice, дуб каньон белый, 32 класс, 8 мм (Россия)", "price": 3950, "price_unit": "м²", "pack": {"m2": 2.2205}, "pack_price": 8771, "url": "https://kaspi.kz/shop/p/laminat-kronospan-expert-choice-dub-kan-on-belyi-32-klass-tolschina-8-mm-18100111/?c=710000000", "verified": true},
+        "mid": {"product": "Ламинат Swiss Krono 4620 AQUA OUT, дуб Энтони, 33 класс, 8 мм, влагостойкий (Россия)", "price": 4490, "price_unit": "м²", "pack": {"m2": 2.109}, "pack_price": 9469, "url": "https://kaspi.kz/shop/p/laminat-swiss-krono-4620-aqua-out-dub-entoni-33-klass-tolschina-8-mm-165031720/?c=710000000", "verified": true},
+        "premium": {"product": "Кварц-виниловый ламинат SPC FirmFit ESCADA, 43 класс, 625×125×5 мм, замковый", "price": 13999, "price_unit": "м²", "pack": {"m2": 2.269}, "pack_price": 31764, "url": "https://kaspi.kz/shop/p/firmfit-kvarts-vinilovyi-laminat-escada-43-klass-625x125x5-mm-161344976/?c=710000000", "verified": true}
+      }
+    },
+    "underlay": {
+      "name": "Подложка под ламинат",
+      "unit": "рулон/упаковка",
+      "pack": {"m2": 10.5},
+      "consumption": {"per_m2": 1.05, "unit": "м²"},
+      "tiers": {
+        "econ": {"product": "Теплорд подложка фольгированная 5 мм, рулон 35 м²", "price": 6000, "price_unit": "рулон", "pack": {"m2": 35}, "url": "https://kaspi.kz/shop/p/teplord-podlozhka-fol-girovannaja-pod-laminat-5-mm-35-kv-m-118462241/?c=710000000", "verified": true},
+        "mid": {"product": "СОЛИД подложка-гармошка оранжевая 3 мм, 10.5 м²", "price": 3759, "price_unit": "упаковка", "pack": {"m2": 10.5}, "url": "https://kaspi.kz/shop/p/solid-podlozhka-garmoshka-oranzhevaja-pod-laminat-3-mm-10-5-kv-m-103388840/?c=710000000", "verified": true},
+        "premium": {"product": "СОЛИД подложка-гармошка 2 мм, 10.5 м² (тонкая, годится под SPC)", "price": 4150, "price_unit": "упаковка", "pack": {"m2": 10.5}, "url": "https://kaspi.kz/shop/p/solid-podlozhka-garmoshka-pod-laminat-2-mm-10-5-kv-m-102370023/?c=710000000", "verified": true, "note": "у многих SPC подложка уже приклеена — тогда эта позиция не нужна"}
+      }
+    },
+    "skirting": {
+      "name": "Плинтус напольный",
+      "unit": "шт",
+      "pack": {"m": 2.0},
+      "consumption": {"per_m": 1.05, "unit": "п.м. по периметру комнаты минус дверные проёмы, запас 5%"},
+      "tiers": {
+        "econ": {"product": "IDEAL Классик, пластик, 2200×22×55 мм, ясень серый", "price": 780, "price_unit": "шт (2.2 м)", "pack": {"m": 2.2}, "price_per_m": 355, "url": "https://kaspi.kz/shop/p/ideal-plintus-klassik-2-2m-55mm-jasen-seryi-253-tsvet-jasen-seryi-2200h22h55-mm-123791921/?c=710000000", "verified": true},
+        "mid": {"product": "NMC Wallstyl FL1, дюрополимер, 2000×13×80 мм, под покраску", "price": 1100, "price_unit": "шт (2 м)", "pack": {"m": 2.0}, "price_per_m": 550, "url": "https://kaspi.kz/shop/p/nmc-plintus-wallstyl-fl1-2000h13h80-mm-101308411/?c=710000000", "verified": true},
+        "premium": {"product": "Плинтус Абспласт, дюрополимер, 2000×20×80 мм, белый", "price": 1750, "price_unit": "шт (2 м)", "pack": {"m": 2.0}, "price_per_m": 875, "url": "https://kaspi.kz/shop/p/plintus-absplast-tsvet-belyi-2000h20h80-mm-131530482/?c=710000000", "verified": true}
+      }
+    },
+    "plaster": {
+      "name": "Штукатурка гипсовая стартовая",
+      "unit": "мешок",
+      "pack": {"kg": 30},
+      "consumption": {"per_m2": 8.5, "unit": "кг на 1 м² при слое 10 мм", "note": "по данным Knauf Rotband/Alinex Grender; в среднем слой 10–15 мм"},
+      "tiers": {
+        "econ": {"product": "Наши Геркулес, гипсовая, 30 кг (Казахстан)", "price": 2205, "price_unit": "мешок", "pack": {"kg": 30}, "url": "https://kaspi.kz/shop/p/nashi-gerkules-30-kg-gipsovaja-102126983/?c=710000000", "verified": true, "note": "в карточке указан расход 14 кг/м² на 10 мм — вероятно ошибка продавца; для гипсовых смесей типично 8.5–9"},
+        "mid": {"product": "ВОЛМА Слой, гипсовая, 30 кг", "price": 3500, "price_unit": "мешок", "pack": {"kg": 30}, "url": "https://kaspi.kz/shop/p/volma-sloi-30-kg-gipsovaja-100214973/?c=710000000", "verified": true},
+        "premium": {"product": "Knauf Rotband, гипсовая, 30 кг", "price": 3790, "price_unit": "мешок", "pack": {"kg": 30}, "url": "https://kaspi.kz/shop/p/knauf-rotband-30-kg-gipsovaja-14600001/?c=710000000", "verified": true}
+      }
+    },
+    "putty": {
+      "name": "Шпаклёвка финишная",
+      "unit": "мешок",
+      "pack": {"kg": 25},
+      "consumption": {"per_m2": 1.2, "unit": "кг на 1 м² при слое 1 мм (финиш в 2 слоя ≈ 1 мм)"},
+      "tiers": {
+        "econ": {"product": "Наши Кайсар, гипсовая, 25 кг (Казахстан)", "price": 3450, "price_unit": "мешок", "pack": {"kg": 25}, "url": "https://kaspi.kz/shop/p/nashi-kaisar-25-kg-gipsovaja-102138137/?c=710000000", "verified": true},
+        "mid": {"product": "AlinEX Glatt, гипсовая, 25 кг", "price": 5300, "price_unit": "мешок", "pack": {"kg": 25}, "url": "https://kaspi.kz/shop/p/alinex-glatt-25-kg-gipsovaja-1480000/?c=710000000", "verified": true},
+        "premium": {"product": "AlinEX FINISH, полимерная, 25 кг", "price": 6921, "price_unit": "мешок", "pack": {"kg": 25}, "url": "https://kaspi.kz/shop/p/alinex-finish-25-kg-polimernaja-104832959/?c=710000000", "verified": true}
+      }
+    },
+    "primer": {
+      "name": "Грунтовка глубокого проникновения",
+      "unit": "канистра",
+      "pack": {"l": 10},
+      "consumption": {"per_m2": 0.15, "unit": "л на 1 м² за 1 слой", "note": "Ceresit CT 17: 0.1–0.2 л/м²; грунтуют перед штукатуркой, шпаклёвкой и покраской"},
+      "tiers": {
+        "econ": {"product": "MUSTANG FARBE Tiefgrund, 10 л", "price": 2550, "price_unit": "канистра", "pack": {"l": 10}, "url": "https://kaspi.kz/shop/p/gruntovka-mustang-farbe-tiefgrund-10-l-belyi-105087411/?c=710000000", "verified": true},
+        "mid": {"product": "Ceresit CT 17 Профи, 10 л", "price": 6600, "price_unit": "канистра", "pack": {"l": 10}, "url": "https://kaspi.kz/shop/p/gruntovka-ceresit-ct-17-profi-10-l-svetlo-zheltyi-100201728/?c=710000000", "verified": true},
+        "premium": {"product": "Bergauf TIEFGrunt, 10 л", "price": 7700, "price_unit": "канистра", "pack": {"l": 10}, "url": "https://kaspi.kz/shop/p/bergauf-tiefgrunt-10-l-101496054/?c=710000000", "verified": true}
+      }
+    },
+    "paint": {
+      "name": "Краска интерьерная для стен",
+      "unit": "ведро",
+      "pack": {"l": 9},
+      "consumption": {"per_m2": 0.1, "unit": "л на 1 м² за 1 слой (красят в 2 слоя)"},
+      "tiers": {
+        "econ": {"product": "NORMA Arctic водоэмульсионная, белая, 15 кг (≈10 л, Казахстан)", "price": 9695, "price_unit": "ведро", "pack": {"kg": 15, "l": 10}, "consumption_per_m2": 0.145, "consumption_unit": "кг на 1 слой (данные карточки)", "url": "https://kaspi.kz/shop/p/norma-vodoemul-sionnaja-arctic-15-kg-belyi-tsvet-100333795/?c=710000000", "verified": true},
+        "mid": {"product": "Tikkurila Euro Power 7, база A, 7.5 л (моющаяся, матовая)", "price": 36383, "price_unit": "ведро", "pack": {"l": 7.5}, "consumption_per_m2": 0.11, "consumption_unit": "л на 1 слой (7–12 м²/л по карточке)", "url": "https://kaspi.kz/shop/p/tikkurila-vodno-dispersionnaja-euro-power-7-7-5-l-belyi-tsvet-144515852/?c=710000000", "verified": true},
+        "premium": {"product": "Dulux Bindo 7 BW, моющаяся, 4.5 л", "price": 30530, "price_unit": "ведро", "pack": {"l": 4.5}, "consumption_per_m2": 0.08, "consumption_unit": "л на 1 слой (до 14 м²/л по карточке)", "url": "https://kaspi.kz/shop/p/dulux-vodoemul-sionnaja-bindo-7-bw-4-5-l-belyi-100333815/?c=710000000", "verified": true}
+      }
+    },
+    "wallpaper": {
+      "name": "Обои флизелиновые метровые",
+      "unit": "рулон",
+      "pack": {"m2": 10.65, "w_m": 1.06, "l_m": 10.05},
+      "consumption": {"per_m2": 1.15, "unit": "м² обоев на 1 м² стены (запас на подгонку рисунка)"},
+      "tiers": {
+        "econ": {"product": "БелВинил Нарзан 08140020-21, винил на флизелине, 10.05×1.06 м (Беларусь)", "price": 4995, "price_unit": "рулон", "pack": {"m2": 10.65}, "url": "https://kaspi.kz/shop/p/oboi-vinilovye-metrovye-belvinil-narzan-08140020-21-osnova-flizelin-10-05x1-06-m--152778068/?c=710000000", "verified": true},
+        "mid": {"product": "Erismann Silk 60731-04, винил на флизелине, 10.05×1.06 м (Россия)", "price": 7995, "price_unit": "рулон", "pack": {"m2": 10.65}, "url": "https://kaspi.kz/shop/p/oboi-vinilovye-metrovye-erismann-silk-60731-04-osnova-flizelin-10-05x1-06-m--117639615/?c=710000000", "verified": true},
+        "premium": {"product": "MARBURG Art Deco 31971, флизелин, 10.05×1.06 м (Германия)", "price": 18880, "price_unit": "рулон", "pack": {"m2": 10.65}, "url": "https://kaspi.kz/shop/p/oboi-marburg-art-deco-31971-osnova-flizelin-10-05x1-06-m--105900732/?c=710000000", "verified": true}
+      },
+      "alt_paintable": {"product": "Deco style малярный флизелин под покраску 122 г/м², 25×1.06 м (26.5 м²)", "price": 11000, "price_unit": "рулон", "url": "https://kaspi.kz/shop/p/oboi-deco-style-maljarnyi-fliz-pod-pokrasku-122gr-m2-bz8019-130an-osnova-flizelin-25x1-06-m--147076794/?c=710000000", "verified": true}
+    },
+    "stretch_ceiling": {
+      "name": "Натяжной потолок матовый с монтажом (полотно + стеновой багет + монтаж, без светильников)",
+      "unit": "м²",
+      "pack": null,
+      "consumption": {"per_m2": 1.0, "unit": "м² площади потолка"},
+      "tiers": {
+        "econ": {"product": "ПВХ-полотно MSD Classic, ПВХ-багет", "price": 2500, "astana": 2300, "almaty": 2800, "price_unit": "м²", "url": "https://www.alma-potolok.kz/price.html", "verified": false, "source": "Алматы: alma-potolok.kz — MSD Classic 1800 ₸/м² + ПВХ-багет 1000 ₸/п.м. (≈1 п.м. периметра на 1 м² в комнате 15–18 м²). Астана: astanapotolki.kz — матовые от 1275 ₸/м² + багет. Ainn.kz (по выдаче поиска): гостиная 28 м² MSD Evolution — 69 300 ₸ (≈2 475 ₸/м²)."},
+        "mid": {"product": "Полотно BAUF / Pongs, алюминиевый багет", "price": 4000, "astana": 3700, "almaty": 4300, "price_unit": "м²", "url": "https://www.alma-potolok.kz/price.html", "verified": false, "source": "alma-potolok.kz: BAUF 2800 ₸/м², алюминиевый багет 1500 ₸/п.м.; elite-ceiling.kz (Астана, по выдаче поиска): от 1999–2000 ₸/м², кухня 12 м² PONGS — 41 500 ₸ с установкой."},
+        "premium": {"product": "Полотно Teqtum/Descor/BAUF, теневой (EuroKraab) профиль по периметру", "price": 10000, "astana": 11000, "almaty": 9500, "price_unit": "м²", "url": "https://astanapotolki.kz/matovye-natyazhnye-potolki-astana", "verified": false, "source": "alma-potolok.kz: теневой профиль ПВХ от 5000 ₸/п.м., алюминиевый от 8000 ₸/п.м.; astanapotolki.kz кейсы: Богенбай батыра 47.7 м² — 687 000 ₸, Бухар Жырау 108 м² — 1 605 000 ₸ (≈14–15 тыс. ₸/м² со всей подсветкой и карнизами)."}
+      }
+    },
+    "door": {
+      "name": "Дверь межкомнатная в сборе (полотно + коробка + наличники), 800×2000",
+      "unit": "шт",
+      "pack": null,
+      "tiers": {
+        "econ": {"product": "ДВЕРИ.РУ Орион, МДФ ламинированный, глухая, 800×2000; комплект 2.5 коробки + 2.5 наличника (Россия)", "price": 23999, "price_unit": "шт", "url": "https://kaspi.kz/shop/p/dveri-ru-orion-2000x800-mm-gluhaja-klassicheskaja-117087806/?c=710000000", "verified": true},
+        "mid": {"product": "ДВЕРИ.РУ Соло, МДФ ламинированный, глухая, 800×2000; комплект короба и наличников (Россия)", "price": 33979, "price_unit": "шт", "url": "https://kaspi.kz/shop/p/dveri-ru-solo-800-2000x800-mm-gluhaja-klassicheskaja-106754307/?c=710000000", "verified": true},
+        "premium": {"product": "Маркеев Соло эмаль, МДФ эмаль, 800×2000; полотно + короб + наличник с одной стороны (Россия)", "price": 65999, "price_unit": "шт", "url": "https://kaspi.kz/shop/p/markeev-solo-emal-2000x800-mm-gluhaja-majatnikovaja-112965703/?c=710000000", "verified": true, "note": "наличник только с одной стороны — для второй стороны добавить ~5–8 тыс. ₸; фурнитура (ручка, петли, замок) во всех уровнях отдельно"}
+      }
+    },
+    "socket": {
+      "name": "Розетка с заземлением / выключатель (механизм + рамка)",
+      "unit": "шт",
+      "pack": null,
+      "tiers": {
+        "econ": {"product": "Schneider Electric Asfora, розетка, белая", "price": 849, "price_unit": "шт", "url": "https://kaspi.kz/shop/p/schneider-electric-vstraivaemaja-asfora-elektricheskii-109658579/?c=710000000", "verified": true},
+        "mid": {"product": "Systeme Electric (Schneider) AtlasDesign ATN000144, розетка с заземлением в сборе, белая", "price": 1983, "price_unit": "шт", "url": "https://kaspi.kz/shop/p/rozetka-systeme-electric-rozetka-odinarnaja-s-zazemleniem-belaja-v-sbore-atlas-design-1-sht-schneider-electric-systeme-electric-atn000144-elektricheskii--151931541/?c=710000000", "verified": true},
+        "premium": {"product": "Legrand Valena Life 753616, розетка, алюминий", "price": 3498, "price_unit": "шт", "url": "https://kaspi.kz/shop/p/rozetka-legrand-valena-life-art-753616-elektricheskii--166200458/?c=710000000", "verified": true, "note": "рамка Valena Life продаётся отдельно"}
+      }
+    },
+    "cable": {
+      "name": "Кабель ВВГ 3×2.5 (медь)",
+      "unit": "м",
+      "pack": {"m": 100},
+      "consumption": {"per_point": 8, "unit": "м кабеля на 1 электроточку (типовая оценка для квартиры)"},
+      "tiers": {
+        "econ": {"product": "Пром-Кабель ВВГ-Пнг(А)-LS 3×2.5, бухта 100 м", "price": 440, "price_unit": "м", "pack_price": 43999, "pack": {"m": 100}, "url": "https://kaspi.kz/shop/p/prom-kabel-kabel-vvg-png-a--ls-3x2-5-100-m-165165566/?c=710000000", "verified": true},
+        "mid": {"product": "Энергокабель ВВГ/ВВГнг 3×2.5, бухта 100 м", "price": 486, "price_unit": "м", "pack_price": 48597, "pack": {"m": 100}, "url": "https://kaspi.kz/shop/p/energokabel-kabel-vvg-vvgng-3x2-5-100-m-118222629/?c=710000000", "verified": true},
+        "premium": {"product": "НКЗ ВВГ-Пнг(А)-LS 3×2.5, бухта 100 м", "price": 877, "price_unit": "м", "pack_price": 87700, "pack": {"m": 100}, "url": "https://kaspi.kz/shop/p/nkz-kabel-vvg-png-a--ls-3x2-5-100-m-139690228/?c=710000000", "verified": true}
+      }
+    },
+    "spotlight": {
+      "name": "Точечный светильник встраиваемый LED",
+      "unit": "шт",
+      "pack": null,
+      "consumption": {"per_m2": 0.4, "unit": "шт на 1 м² потолка (при освещении только спотами)"},
+      "tiers": {
+        "econ": {"product": "SAT 102-077-009, встраиваемый LED 9 Вт, 4400K, белый", "price": 900, "price_unit": "шт", "url": "https://kaspi.kz/shop/p/svetil-nik-sat-neitral-nyi-svet-102-077-009-vstraivaemyi-svetil-nik-9w-4400k-led-belyi-178014589/?c=710000000", "verified": true},
+        "mid": {"product": "Feron 29479, встраиваемый LED 7 Вт, 4000K", "price": 2790, "price_unit": "шт", "url": "https://kaspi.kz/shop/p/feron-29479-led-103416730/?c=710000000", "verified": true},
+        "premium": {"product": "Maytoni DL2001-L12W4K, встраиваемый LED 12 Вт, 4000K", "price": 11000, "price_unit": "шт", "url": "https://kaspi.kz/shop/p/maytoni-dl2001-l12w4k-led-133905917/?c=710000000", "verified": true}
+      }
+    },
+    "lamp": {
+      "name": "Люстра / основной потолочный светильник",
+      "unit": "шт",
+      "pack": null,
+      "tiers": {
+        "econ": {"product": "Империя света 5020-5, светодиодная потолочная люстра, 5 плафонов", "price": 14500, "price_unit": "шт", "url": "https://kaspi.kz/shop/p/ljustra-imperija-sveta-ljustra-svetodiodnaja-imperija-sveta-5020-5-belaja-led-kol-vo-lamp-5-sht-104789873/?c=710000000", "verified": true},
+        "mid": {"product": "EGLO 39973, подвесной светильник E27", "price": 25350, "price_unit": "шт", "url": "https://kaspi.kz/shop/p/ljustra-eglo-39973-e27-kol-vo-lamp-1-sht-105186529/?c=710000000", "verified": true, "note": "лампа E27 отдельно"},
+        "premium": {"product": "Maytoni C046CL-03GG, потолочная люстра, 3×E14", "price": 89700, "price_unit": "шт", "url": "https://kaspi.kz/shop/p/ljustra-maytoni-c046cl-03gg-e14-kol-vo-lamp-3-sht-128174823/?c=710000000", "verified": true, "note": "лампы E14 отдельно"}
+      }
+    },
+    "tile": {
+      "name": "Плитка керамическая настенная (фартук, санузел)",
+      "unit": "м²",
+      "pack": {"m2": 1.5},
+      "consumption": {"per_m2": 1.1, "unit": "м² плитки на 1 м² (запас 10% на подрезку)"},
+      "tiers": {
+        "econ": {"product": "Cersanit Hammam HAG051D, 44×20 см", "price": 2990, "price_unit": "м²", "pack": {"m2": 1.05}, "pack_price": 3140, "url": "https://kaspi.kz/shop/p/cersanit-hammam-hag051d-44x20-sm-103934616/?c=710000000", "verified": true},
+        "mid": {"product": "KERAMA MARAZZI Белое солнце, 30×20 см", "price": 4900, "price_unit": "м²", "pack": {"m2": 1.5}, "pack_price": 7350, "url": "https://kaspi.kz/shop/p/kerama-marazzi-plitka-beloe-solntse-30x20-sm-141520019/?c=710000000", "verified": true},
+        "premium": {"product": "Geotiles RLV.ZERO Perla, настенная 60×31.6 см (Испания)", "price": 22990, "price_unit": "м²", "pack": {"m2": 1.14}, "pack_price": 26209, "url": "https://kaspi.kz/shop/p/geotiles-plitka-rlv-zero-perla-nastennaja-60x31-6-sm-186028515/?c=710000000", "verified": true}
+      }
+    },
+    "floor_tile": {
+      "name": "Керамогранит напольный",
+      "unit": "м²",
+      "pack": {"m2": 1.08},
+      "consumption": {"per_m2": 1.1, "unit": "м² на 1 м² (запас 10% на подрезку)"},
+      "tiers": {
+        "econ": {"product": "LASSELSBERGER НЕВА Tech, серо-бежевый, 30×30 см (Россия)", "price": 5790, "price_unit": "м²", "pack": {"m2": 0.9}, "pack_price": 5211, "url": "https://kaspi.kz/shop/p/lasselsberger-plitka-neva-tech-keramogranit-30x30-sm-ton-sero-bezhevyi-168936321/?c=710000000", "verified": true},
+        "mid": {"product": "ALMA CERAMICA Bottichino GFU04BOT07R, светло-серый, 60×60 см (Россия)", "price": 8390, "price_unit": "м²", "pack": {"m2": 1.08}, "pack_price": 9061, "url": "https://kaspi.kz/shop/p/alma-ceramica-plitka-gfu04bot07r-bottichino-keramogranit-60x60-sm-ton-svetlo-seryi-185664718/?c=710000000", "verified": true},
+        "premium": {"product": "Geotiles LAVICA Blanco, матовый, 120×60 см (Испания)", "price": 19990, "price_unit": "м²", "pack": {"m2": 1.44}, "pack_price": 28786, "url": "https://kaspi.kz/shop/p/geotiles-plitka-lavica-keramogranit-120x60-sm-114098945/?c=710000000", "verified": true}
+      }
+    },
+    "tile_glue": {
+      "name": "Клей для плитки",
+      "unit": "мешок",
+      "pack": {"kg": 25},
+      "consumption": {"per_m2": 4.2, "unit": "кг на 1 м² (Ceresit: 2–4.2 кг/м², гребёнка 6–8 мм)"},
+      "tiers": {
+        "econ": {"product": "Ceresit CM 9, 25 кг", "price": 3250, "price_unit": "мешок", "pack": {"kg": 25}, "url": "https://kaspi.kz/shop/p/ceresit-cm-9-klei-dlja-plitki-25-kg-100762824/?c=710000000", "verified": true},
+        "mid": {"product": "Ceresit CM 11 Plus, 25 кг", "price": 4000, "price_unit": "мешок", "pack": {"kg": 25}, "url": "https://kaspi.kz/shop/p/ceresit-sm11-plus-klei-dlja-plitki-25-kg-101371964/?c=710000000", "verified": true},
+        "premium": {"product": "Ceresit CM 14, 25 кг (для крупного формата и керамогранита)", "price": 5290, "price_unit": "мешок", "pack": {"kg": 25}, "url": "https://kaspi.kz/shop/p/ceresit-klei-cm-14-25-kg-179278094/?c=710000000", "verified": true}
+      }
+    },
+    "grout": {
+      "name": "Затирка для швов",
+      "unit": "упаковка",
+      "pack": {"kg": 2},
+      "consumption": {"per_m2": 0.4, "unit": "кг на 1 м² (Ceresit CE 40: 0.4–0.7 кг/м², зависит от формата и ширины шва)"},
+      "tiers": {
+        "econ": {"product": "AlinEX FIXLINE, белая, 2 кг", "price": 1575, "price_unit": "упаковка", "pack": {"kg": 2}, "url": "https://kaspi.kz/shop/p/alinex-fixline-2-kg-tsvet-belyi-113555270/?c=710000000", "verified": true},
+        "mid": {"product": "Ceresit CE 33 Comfort, белая 01, 2 кг", "price": 2250, "price_unit": "упаковка", "pack": {"kg": 2}, "url": "https://kaspi.kz/shop/p/ceresit-se-33-comfort-2-tsvet-belyi-01-100602276/?c=710000000", "verified": true},
+        "premium": {"product": "Ceresit CE 40 Aquastatic, белая 01, 2 кг", "price": 3000, "price_unit": "упаковка", "pack": {"kg": 2}, "url": "https://kaspi.kz/shop/p/ceresit-se-40-aquastatic-silicaactive-2-kg-tsvet-belyi-01-56000000/?c=710000000", "verified": true}
+      }
+    }
+  },
+  "labor": {
+    "demolition": {
+      "name": "Демонтаж старых покрытий (ламинат/линолеум, обои, плитка — в среднем)",
+      "unit": "м²",
+      "astana": {"econ": 500, "mid": 700, "premium": 1200},
+      "almaty": {"econ": 600, "mid": 900, "premium": 1500},
+      "sources": [
+        "https://astana.proff-remont.kz/ceny/ (демонтаж ламината 625, очистка обоев 515, плитка со стен 855 ₸/м²)",
+        "https://profi.kz/remont/pol/price/ (Астана: демонтаж ламината 500–2500, старых полов от 600 ₸/м²)",
+        "https://profi.kz/geo-alm/remont/pol/price/ (Алматы: демонтаж ламината от 800, полов 1000–5000 ₸/м²)",
+        "https://profi.kz/geo-alm/remont/professionalnaya-ukladka-plitki/price/ (Алматы: демонтаж плитки 1000–4000 ₸/м²)"
+      ]
+    },
+    "debris": {
+      "name": "Вынос и вывоз строительного мусора",
+      "unit": "комната",
+      "astana": {"econ": 3000, "mid": 8000, "premium": 15000},
+      "almaty": {"econ": 3500, "mid": 9000, "premium": 17000},
+      "sources": [
+        "https://profi.kz/remont/price/ (Астана: вывоз мусора 2530–20 000 ₸ за услугу)",
+        "https://profi.kz/geo-alm/remont/price/ (Алматы: 3250–22 000 ₸ за услугу)"
+      ],
+      "verified": false,
+      "note": "прайсы дают цену за услугу (рейс), а не за комнату; принято: 1 комната ≈ 1 вынос мешками + доля рейса. Оценка."
+    },
+    "screed": {
+      "name": "Стяжка пола (цементно-песчаная/полусухая, до 5 см)",
+      "unit": "м²",
+      "astana": {"econ": 1900, "mid": 2500, "premium": 3500},
+      "almaty": {"econ": 1800, "mid": 2500, "premium": 3500},
+      "sources": [
+        "https://astana.proff-remont.kz/ceny/ (мокрая 2450, полусухая 2550 ₸/м²)",
+        "https://astana.expertremonta.kz/price (стяжка ПЦР 1851 ₸/м²)",
+        "https://profi.kz/remont/pol/price/ (Астана 2500–5500 ₸/м²)",
+        "https://expertremonta.kz/price (Алматы 1851 ₸/м²)",
+        "https://remont-profi.kz/otdelochnye-raboty (Алматы полусухая от 2500 ₸/м²)",
+        "https://profi.kz/geo-alm/remont/pol/price/ (Алматы 1500–5000, по маякам 2500–5000 ₸/м²)"
+      ]
+    },
+    "laminate_lay": {
+      "name": "Укладка ламината с подложкой (прямая)",
+      "unit": "м²",
+      "astana": {"econ": 1100, "mid": 1800, "premium": 3000},
+      "almaty": {"econ": 1000, "mid": 1500, "premium": 2500},
+      "sources": [
+        "https://astana.proff-remont.kz/ceny/ (1150 ₸/м²)",
+        "https://astana.expertremonta.kz/price (804 ₸/м²)",
+        "https://profi.kz/remont/pol/price/ (Астана 1500–5000 ₸/м²)",
+        "https://expertremonta.kz/price (Алматы 1013 ₸/м²)",
+        "https://remont-profi.kz/otdelochnye-raboty (Алматы от 1200 ₸/м²)",
+        "https://profi.kz/geo-alm/remont/pol/price/ (Алматы 1500–3600 ₸/м²)"
+      ]
+    },
+    "skirting_mount": {
+      "name": "Монтаж напольного плинтуса",
+      "unit": "п.м.",
+      "astana": {"econ": 450, "mid": 800, "premium": 2000},
+      "almaty": {"econ": 450, "mid": 700, "premium": 1800},
+      "sources": [
+        "https://astana.proff-remont.kz/ceny/ (пластиковый 455, дюрополимерный 2950 ₸/п.м.)",
+        "https://profi.kz/remont/pol/price/ (Астана 800–2500 ₸/п.м.)",
+        "https://profi.kz/geo-alm/remont/pol/price/ (Алматы от 500 ₸/п.м.)"
+      ],
+      "note": "premium — дюрополимер/МДФ под покраску с клеем и заделкой стыков"
+    },
+    "plaster_walls": {
+      "name": "Штукатурка стен по маякам (гипсовая)",
+      "unit": "м²",
+      "astana": {"econ": 1250, "mid": 1750, "premium": 2500},
+      "almaty": {"econ": 1500, "mid": 2000, "premium": 3000},
+      "sources": [
+        "https://astana.proff-remont.kz/ceny/ (2050 ₸/м²)",
+        "https://astana.expertremonta.kz/price (1085 ₸/м²)",
+        "https://kromvel.kz/shtukaturka-sten (Астана 1250–1750 ₸/м²)",
+        "https://profi.kz/remont/malyarnye-shtukaturnye-raboty/price/ (Астана 1000–4000 ₸/м²)",
+        "https://expertremonta.kz/price (Алматы 1061–1736 ₸/м²)",
+        "https://remont-profi.kz/otdelochnye-raboty (Алматы от 1500 ₸/м²)",
+        "https://profi.kz/geo-alm/remont/malyarnye-shtukaturnye-raboty/price/ (Алматы 2000–4000 ₸/м²)"
+      ]
+    },
+    "putty_walls": {
+      "name": "Шпаклёвка финишная в 2 слоя + шлифовка",
+      "unit": "м²",
+      "astana": {"econ": 700, "mid": 1200, "premium": 1800},
+      "almaty": {"econ": 900, "mid": 1400, "premium": 2200},
+      "sources": [
+        "https://astana.proff-remont.kz/ceny/ (шпатлёвка и шлифовка 1500 ₸/м²)",
+        "https://astana.expertremonta.kz/price (290 ₸/м² за 1 слой)",
+        "https://profi.kz/remont/malyarnye-shtukaturnye-raboty/price/ (Астана 500–2000 ₸/м²)",
+        "https://expertremonta.kz/price (Алматы 574 ₸/м² за 1 слой)",
+        "https://remont-profi.kz/otdelochnye-raboty (Алматы финишная от 700 ₸/м²)",
+        "https://profi.kz/geo-alm/remont/malyarnye-shtukaturnye-raboty/price/ (Алматы 1000–2500 + шлифовка от 500 ₸/м²)"
+      ]
+    },
+    "paint_walls": {
+      "name": "Покраска стен в 2 слоя",
+      "unit": "м²",
+      "astana": {"econ": 600, "mid": 1000, "premium": 1500},
+      "almaty": {"econ": 600, "mid": 900, "premium": 1500},
+      "sources": [
+        "https://astana.proff-remont.kz/ceny/ (окраска в 2 слоя 1250 ₸/м²)",
+        "https://astana.expertremonta.kz/price (268 ₸/м², слойность не указана)",
+        "https://profi.kz/remont/malyarnye-shtukaturnye-raboty/price/ (Астана от 1000 ₸/м²)",
+        "https://expertremonta.kz/price (Алматы 270 ₸/м² за 1 слой)",
+        "https://remont-profi.kz/otdelochnye-raboty (Алматы от 800 ₸/м²)",
+        "https://profi.kz/geo-alm/remont/malyarnye-shtukaturnye-raboty/price/ (Алматы 600–2000 ₸/м²)"
+      ]
+    },
+    "wallpaper_hang": {
+      "name": "Поклейка обоев (флизелин/винил, метровые)",
+      "unit": "м²",
+      "astana": {"econ": 800, "mid": 1300, "premium": 2000},
+      "almaty": {"econ": 800, "mid": 1200, "premium": 2200},
+      "sources": [
+        "https://astana.proff-remont.kz/ceny/ (виниловые 1450 ₸/м²)",
+        "https://astana.expertremonta.kz/price (обои под покраску 642 ₸/м²)",
+        "https://profi.kz/remont/price/ (Астана 1000–2000 ₸/м²)",
+        "https://expertremonta.kz/price (Алматы флизелиновые 709 ₸/м²)",
+        "https://profi.kz/geo-alm/remont/price/ (Алматы 1000–2600 ₸/м²)"
+      ]
+    },
+    "tile_lay": {
+      "name": "Укладка керамической плитки (стены/пол, формат до 60×30)",
+      "unit": "м²",
+      "astana": {"econ": 4000, "mid": 6000, "premium": 9000},
+      "almaty": {"econ": 3500, "mid": 5000, "premium": 8000},
+      "sources": [
+        "https://astana.expertremonta.kz/price (пол 1959, стены 3102 ₸/м²)",
+        "https://profi.kz/remont/price/ (Астана 5000–15 000 ₸/м²)",
+        "https://expertremonta.kz/price (Алматы пол 1959, стены 3102 ₸/м²)",
+        "https://remont-profi.kz/otdelochnye-raboty (Алматы стены от 4000, пол от 3500 ₸/м²)",
+        "https://profi.kz/geo-alm/remont/professionalnaya-ukladka-plitki/price/ (Алматы кафель от 5000, стены от 6000 ₸/м²)"
+      ],
+      "note": "крупный формат/керамогранит 60×120 — ×1.5–2"
+    },
+    "door_install": {
+      "name": "Установка межкомнатной двери в сборе (коробка, полотно, наличники)",
+      "unit": "шт",
+      "astana": {"econ": 8000, "mid": 15000, "premium": 25000},
+      "almaty": {"econ": 8000, "mid": 12000, "premium": 22000},
+      "sources": [
+        "https://astana.expertremonta.kz/price (7200 ₸/шт)",
+        "https://astana.proff-remont.kz/ceny/ (2-створчатая 22 000 ₸/шт)",
+        "https://profi.kz/remont/price/ (Астана 15 000–45 000 ₸/шт)",
+        "https://expertremonta.kz/price (Алматы дверной блок без фурнитуры 3919 ₸/шт)",
+        "https://remont-profi.kz/otdelochnye-raboty (Алматы от 12 000 ₸/шт)",
+        "https://profi.kz/geo-alm/remont/price/ (Алматы 15 000–40 000 ₸/шт)"
+      ]
+    },
+    "electric_point": {
+      "name": "Электроточка: установка розетки/выключателя (подрозетник, подключение)",
+      "unit": "шт",
+      "astana": {"econ": 1000, "mid": 1500, "premium": 3000},
+      "almaty": {"econ": 1000, "mid": 1500, "premium": 3000},
+      "sources": [
+        "https://astana.proff-remont.kz/ceny/ (розетка 1150, выключатель 1650 ₸)",
+        "https://profi.kz/remont/electromontajnye-raboty/price/ (Астана 800–5000 ₸/шт)",
+        "https://profi.kz/geo-alm/remont/electromontajnye-raboty/price/ (Алматы розетки/выключатели 1000–5000 ₸/шт)"
+      ],
+      "note": "без штробления и прокладки кабеля; новая точка «с нуля» (штроба + кабель + подрозетник) у бригад обычно 3000–6000 ₸ — это оценка, прямых прайсов не нашёл"
+    },
+    "light_install": {
+      "name": "Установка светильника (точечный / люстра — в среднем)",
+      "unit": "шт",
+      "astana": {"econ": 1500, "mid": 3000, "premium": 6000},
+      "almaty": {"econ": 1500, "mid": 2500, "premium": 5000},
+      "sources": [
+        "https://astana.proff-remont.kz/ceny/ (светильник 625, стандартная люстра 3350, конструкция под точечный 1200 ₸)",
+        "https://profi.kz/remont/electromontajnye-raboty/price/ (Астана люстры 3000–20 000, светильники 2500–15 000 ₸)",
+        "https://www.alma-potolok.kz/price.html (Алматы: люстра от 2000, спот в натяжной потолок от 3000 ₸)",
+        "https://profi.kz/geo-alm/remont/electromontajnye-raboty/price/ (Алматы люстры 1000–10 000, светильники 2500–10 000 ₸)"
+      ]
+    }
+  },
+  "ai_pricing": {
+    "source": "https://developers.cloudflare.com/workers-ai/platform/pricing/",
+    "checked": "2026-11-28",
+    "free_neurons_per_day": 10000,
+    "paid_usd_per_1000_neurons": 0.011,
+    "models": {
+      "@cf/black-forest-labs/flux-2-klein-9b": {
+        "pricing_unit": "мегапиксель (MP) выходного изображения",
+        "usd_first_mp": 0.015,
+        "usd_subsequent_mp": 0.002,
+        "usd_input_image_mp": 0.002,
+        "neurons_first_mp": 1363.64,
+        "neurons_subsequent_mp": 181.82,
+        "neurons_input_image_mp": 181.82,
+        "image_768x1024": {
+          "megapixels": 0.786,
+          "usd": 0.015,
+          "neurons": 1363.64,
+          "note": "768×1024 меньше 1 MP — по таблице это «первый MP» (1024×1024), значит $0.015. Если подаётся фото комнаты как входное изображение (img2img) — плюс $0.002 (181.82 нейрона) за каждый MP входа. Бесплатно ≈7 картинок/день (10000 / 1363.64)."
+        }
+      },
+      "@cf/mistralai/mistral-small-3.1-24b-instruct": {
+        "usd_per_m_input_tokens": 0.351,
+        "usd_per_m_output_tokens": 0.555,
+        "neurons_per_m_input_tokens": 31876,
+        "neurons_per_m_output_tokens": 50488
+      }
+    }
+  }
+}

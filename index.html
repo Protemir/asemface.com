@@ -1,41 +1,258 @@
 <!doctype html>
 <html lang="ru">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Әсем Жол переехала на gamemetric.dev/asem/</title>
-<meta name="robots" content="noindex">
-<link rel="canonical" href="https://gamemetric.dev/asem/">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23ff8a3d'/%3E%3C/svg%3E">
 <script>
-  // Әсем Жол now lives at gamemetric.dev/asem/. The saves of this browser go along in the address
-  // (#move=<base64url of {key: value}>), the game puts them back into its own storage once.
+  // asemface.com раньше был игрой «Әсем Жол» (теперь gamemetric.dev/asem/): приглашения ?group= и сохранения asem.* — туда
+  // (по сохранениям asem.* не перекидываем: у владельца они есть, и он не увидел бы сайт; для игроков — ссылка в подвале)
+  if (/[?&]group=/.test(location.search)) location.replace("https://gamemetric.dev/asem/" + location.search);
+</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ремонт по фото — смета по ценам Астаны и Алматы</title>
+<meta name="description" content="Сфоткайте комнату — увидите её после ремонта и получите смету с реальными ценами магазинов и бригад Астаны и Алматы.">
+<meta property="og:title" content="Ремонт по фото">
+<meta property="og:description" content="Фото комнаты → как будет после ремонта + смета в тенге по ценам Астаны и Алматы">
+<meta property="og:image" content="https://asemface.com/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:url" content="https://asemface.com/">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#f5f1ea" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#151311" media="(prefers-color-scheme: dark)">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script>
+  // ошибки JavaScript у посетителей — счётчиком в админку (до 3 за заход; адрес API как в app.js)
   (function () {
-    var to = 'https://gamemetric.dev/asem/' + location.search;
-    try {
-      var data = {};
-      var n = 0;
-      for (var i = 0; i < localStorage.length; i++) {
-        var k = localStorage.key(i);
-        if (k && k.indexOf('asem.') === 0) {
-          data[k] = localStorage.getItem(k);
-          n++;
-        }
-      }
-      if (n) to += '#move=' + btoa(unescape(encodeURIComponent(JSON.stringify(data)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-    } catch (e) {}
-    location.replace(to);
+    var n = 0, api = /(\.workers\.dev|^localhost|^127\.0\.0\.1)$/.test(location.hostname) ? "" : "https://remont-ai.protemir.workers.dev";
+    function rep(m) { if (++n > 3) return; try { navigator.sendBeacon && navigator.sendBeacon(api + "/api/event", new Blob([JSON.stringify({ e: "js_error", m: String(m || "").slice(0, 120) })], { type: "text/plain;charset=UTF-8" })); } catch (e) {} }
+    addEventListener("error", function (e) { rep(e.message); });
+    addEventListener("unhandledrejection", function (e) { rep(e.reason && e.reason.message || e.reason); });
   })();
 </script>
-<noscript><meta http-equiv="refresh" content="0; url=https://gamemetric.dev/asem/"></noscript>
-<style>
-  :root { color-scheme: dark; }
-  body { margin: 0; min-height: 100dvh; display: grid; place-items: center; background: #070b1a; color: #f3eef6;
-         font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; text-align: center; padding: 24px; }
-  a { color: #ffb547; }
-</style>
+<link rel="stylesheet" href="/style.css">
+<!--faqld:start--><script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Насколько точная смета?","acceptedAnswer":{"@type":"Answer","text":"Материалы — реальные цены Kaspi на дату проверки, количество считается по площади стен и пола с запасом на подрезку. Работы — медиана прайсов бригад Астаны и Алматы. Обычно итог отличается от цены бригады в пределах ±15%; точнее скажет замерщик на месте."}},{"@type":"Question","name":"Чем это лучше, чем спросить ChatGPT?","acceptedAnswer":{"@type":"Answer","text":"Чат-бот называет цифры «из головы». Здесь смета считается по формулам из базы цен: у каждой позиции есть товар, количество, цена и ссылка, а итог сразу в трёх бюджетах."}},{"@type":"Question","name":"Картинка — это готовый дизайн-проект?","acceptedAnswer":{"@type":"Answer","text":"Нет, это пример, как комната может выглядеть в выбранном стиле. Окна, двери и стены модель старается оставить на местах, но иногда ошибается — особенно с панорамным остеклением."}},{"@type":"Question","name":"Что не входит в смету?","acceptedAnswer":{"@type":"Answer","text":"Мебель, бытовая техника, сантехника и вывоз старой мебели. Санузел и кухню считайте отдельными комнатами — для них своя плитка и работы."}},{"@type":"Question","name":"Куда уходит моё фото?","acceptedAnswer":{"@type":"Answer","text":"Фото отправляется на обработку модели и на нашем сервере не сохраняется. Последний расчёт хранится только в вашем браузере, чтобы не пропал при перезагрузке."}},{"@type":"Question","name":"Это бесплатно?","acceptedAnswer":{"@type":"Answer","text":"Да: смета, картинки и заявка бригадам бесплатны. Картинок в день ограниченное число — если они закончились, смета всё равно считается."}}]}</script><!--faqld:end-->
+<link rel="canonical" href="https://asemface.com/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Ремонт по фото","url":"https://asemface.com/","applicationCategory":"LifestyleApplication","operatingSystem":"Any","inLanguage":["ru","kk"],"description":"Фото комнаты → как она будет выглядеть после ремонта и смета в тенге по ценам Kaspi и бригад Астаны и Алматы.","offers":{"@type":"Offer","price":"0","priceCurrency":"KZT"},"areaServed":["Астана","Алматы"]}</script>
 </head>
 <body>
-<p>Әсем Жол теперь здесь: <a href="https://gamemetric.dev/asem/">gamemetric.dev/asem/</a></p>
+<header class="top">
+  <a class="brand" href="/"><span class="logo" aria-hidden="true"></span><span data-t="title">Ремонт по фото</span></a>
+  <div class="lang" role="group" aria-label="Язык">
+    <button type="button" data-lang="ru" aria-pressed="true">RU</button>
+    <button type="button" data-lang="kk" aria-pressed="false">KZ</button>
+  </div>
+</header>
+
+<main>
+  <noscript><p class="card noscript">Для фото и сметы нужен JavaScript — включите его в настройках браузера. Ниже — примерные цены ремонта.</p></noscript>
+  <section id="hero" class="hero">
+    <h1 data-t="tagline">Сфоткайте комнату — увидите её после ремонта и смету по реальным ценам Астаны и Алматы</h1>
+    <p class="ai-banner" id="aiBanner" role="status" hidden data-t="aiOutBanner"></p>
+    <label class="upload">
+      <input id="file" type="file" accept="image/*">
+      <span class="upload-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/></svg><span data-t="upload">Сфотографировать комнату</span></span>
+      <span class="upload-hint" data-t="uploadHint">или выбрать фото из галереи · JPG, PNG</span>
+    </label>
+    <p class="drop-hint" data-t="dropHint">Можно перетащить фото сюда или вставить Ctrl+V</p>
+    <ul class="tips">
+      <li data-t="tip1">Снимайте из угла — чтобы попали окна и двери</li>
+      <li data-t="tip2">Днём или при свете: по тёмному фото модель ошибается</li>
+      <li data-t="tip3">Уберите из кадра людей и животных</li>
+    </ul>
+    <button type="button" class="link no-photo-btn" id="noPhotoBtn" data-t="noPhoto">Нет фото под рукой? Посчитать без фото</button>
+    <a class="link example-link" id="exampleLink" href="#e=s~bedroom~3.3~4.3~2.7~1~1~bare~1111110~p~mid~s~l~m~10~&amp;ex" data-t="example">Посмотреть пример сметы</a>
+    <ul class="trust" aria-label="Коротко">
+      <li data-t="trust1">Бесплатно</li><li data-t="trust2">Без регистрации</li><li data-t="trust3">Цены Kaspi и бригад</li>
+    </ul>
+    <div class="demo compare" id="demo">
+      <picture><source type="image/webp" srcset="/demo-before.webp"><img src="/demo-before.jpg" alt="Комната до ремонта: голые стены" width="768" height="1024"></picture>
+      <div class="after-wrap" id="demoAfter"><picture><source type="image/webp" srcset="/demo-after.webp"><img src="/demo-after.jpg" alt="Та же комната после ремонта" width="768" height="1024" loading="lazy"></picture></div>
+      <input type="range" id="demoSlider" min="0" max="100" value="50" aria-label="До / после">
+      <div class="handle" id="demoHandle"><span></span></div>
+      <b class="tag tag-l" data-t="before">Было</b>
+      <b class="tag tag-r" data-t="after">Стало</b>
+      <div class="demo-price"><span>Спальня 14 м² · Астана</span><strong id="demoTotal">—</strong></div>
+    </div>
+    <section class="how" aria-labelledby="howTitle">
+      <h2 id="howTitle" data-t="howTitle">Как это работает</h2>
+      <ol>
+        <li><span class="num">1</span><div><b data-t="how1t">Сфоткайте комнату</b><span data-t="how1">С угла, чтобы были видны окна и двери. Подойдёт и голый бетон, и старый ремонт.</span></div></li>
+        <li><span class="num">2</span><div><b data-t="how2t">Проверьте размеры</b><span data-t="how2">Модель оценит площадь и состояние по фото — поправьте, если знаете точнее.</span></div></li>
+        <li><span class="num">3</span><div><b data-t="how3t">Смета и картинка</b><span data-t="how3">Три бюджета со сроком и ссылками на товары. Отправьте мастеру или сравните с его ценой.</span></div></li>
+      </ol>
+    </section>
+    <ul class="why">
+      <li><b data-t="why1t">Цены из магазинов, а не из головы ИИ</b><span data-t="why1">Каждая позиция — реальный товар со ссылкой на Kaspi. Работы — по расценкам бригад Астаны и Алматы.</span></li>
+      <li><b data-t="why2t">Ваша комната, а не картинка из интернета</b><span data-t="why2">Окна, двери и стены остаются на своих местах — меняется только отделка и мебель.</span></li>
+      <li><b data-t="why3t">Три бюджета сразу</b><span data-t="why3">Эконом, средний и премиум: итог в тенге, срок и цена за м².</span></li>
+    </ul>
+    <section class="prices card" id="priceTable"><!--prices:start--><h2>Сколько стоит ремонт комнаты в Астане</h2>
+<p class="muted">Под ключ: материалы с Kaspi + работа бригады + 10% запаса. Мебель и техника не входят.</p>
+<div class="seg pt-city" role="radiogroup" aria-label="Город"><button type="button" role="radio" data-city="astana" aria-checked="true">Астана</button><button type="button" role="radio" data-city="almaty" aria-checked="false">Алматы</button></div>
+<div class="pt-wrap"><table class="pt">
+<thead><tr><th scope="col">Комната</th><th scope="col">Эконом</th><th scope="col">Средний</th><th scope="col">Премиум</th></tr></thead>
+<tbody><tr><th scope="row">Спальня 14 м², голые стены</th><td data-label="Эконом">431 тыс. ₸</td><td data-label="Средний">735 тыс. ₸</td><td data-label="Премиум">1,41 млн ₸</td></tr><tr><th scope="row">Гостиная 20 м², старый ремонт</th><td data-label="Эконом">462 тыс. ₸</td><td data-label="Средний">882 тыс. ₸</td><td data-label="Премиум">1,78 млн ₸</td></tr><tr><th scope="row">Кухня 9 м², старый ремонт</th><td data-label="Эконом">345 тыс. ₸</td><td data-label="Средний">596 тыс. ₸</td><td data-label="Премиум">1,22 млн ₸</td></tr><tr><th scope="row">Санузел 4 м², голые стены</th><td data-label="Эконом">363 тыс. ₸</td><td data-label="Средний">546 тыс. ₸</td><td data-label="Премиум">1,3 млн ₸</td></tr><tr><th scope="row">Спальня 12 м², освежить</th><td data-label="Эконом">173 тыс. ₸</td><td data-label="Средний">353 тыс. ₸</td><td data-label="Премиум">576 тыс. ₸</td></tr></tbody></table></div>
+<p class="muted small">В Алматы — примерно так же. Цены материалов — Kaspi на 28 ноября 2026 г.; работы — медиана прайсов бригад. Итог ±15%: точнее скажет замерщик.</p><!--prices:end--></section>
+    <section class="sample card" id="sample"><!--sample:start--><h2>Пример: из чего складывается смета</h2>
+<p class="muted">Спальня 14 м², голые стены, Астана, средний уровень. Каждая строка — товар на Kaspi с ценой.</p>
+<ul class="lines"><li><span><b>Ламинат</b><br><a href="https://kaspi.kz/shop/p/laminat-swiss-krono-4620-aqua-out-dub-entoni-33-klass-tolschina-8-mm-165031720/?c=710000000" target="_blank" rel="noopener nofollow">Ламинат Swiss Krono 4620 AQUA OUT, дуб Энтони, 33 класс, 8 мм, влагостойкий (Россия)</a><br><span class="q">8 уп. 2,11 м² × 9 469 ₸</span></span><span class="s">75 752 ₸</span></li><li><span><b>Краска для стен</b><br><a href="https://kaspi.kz/shop/p/tikkurila-vodno-dispersionnaja-euro-power-7-7-5-l-belyi-tsvet-144515852/?c=710000000" target="_blank" rel="noopener nofollow">Tikkurila Euro Power 7, база A, 7.5 л (моющаяся, матовая)</a><br><span class="q">2 вед. 7,5 л × 36 383 ₸</span></span><span class="s">72 766 ₸</span></li><li><span><b>Натяжной потолок с монтажом</b><br><a href="https://www.alma-potolok.kz/price.html" target="_blank" rel="noopener nofollow">Полотно BAUF / Pongs, алюминиевый багет</a><br><span class="q">14,2 м² × 3 700 ₸</span></span><span class="s">52 540 ₸</span></li><li><span><b>Штукатурка гипсовая</b><br><a href="https://kaspi.kz/shop/p/volma-sloi-30-kg-gipsovaja-100214973/?c=710000000" target="_blank" rel="noopener nofollow">ВОЛМА Слой, гипсовая, 30 кг</a><br><span class="q">11 меш. 30 кг × 3 500 ₸</span></span><span class="s">38 500 ₸</span></li><li><span><b>Межкомнатная дверь в сборе</b><br><a href="https://kaspi.kz/shop/p/dveri-ru-solo-800-2000x800-mm-gluhaja-klassicheskaja-106754307/?c=710000000" target="_blank" rel="noopener nofollow">ДВЕРИ.РУ Соло, МДФ ламинированный, глухая, 800×2000; комплект короба и наличников (Россия)</a><br><span class="q">1 шт × 33 979 ₸</span></span><span class="s">33 979 ₸</span></li></ul>
+<p class="muted small">…и ещё 8 позиций в полной смете</p>
+<div class="sample-sum"><span>Материалы</span><b>379 520 ₸</b><span>Работы</span><b>257 895 ₸</b><span>Прочее</span><b>97 140 ₸</b><i class="sep"></i><span class="tot">Итого</span><b class="tot">735 000 ₸</b></div><!--sample:end--></section>
+    <label class="link sample-cta" for="file" data-t="sampleCta">Посчитать свою комнату</label>
+    <section class="faq" id="faq"><!--faq:start--><h2>Вопросы</h2><details><summary>Насколько точная смета?</summary><p>Материалы — реальные цены Kaspi на дату проверки, количество считается по площади стен и пола с запасом на подрезку. Работы — медиана прайсов бригад Астаны и Алматы. Обычно итог отличается от цены бригады в пределах ±15%; точнее скажет замерщик на месте.</p></details><details><summary>Чем это лучше, чем спросить ChatGPT?</summary><p>Чат-бот называет цифры «из головы». Здесь смета считается по формулам из базы цен: у каждой позиции есть товар, количество, цена и ссылка, а итог сразу в трёх бюджетах.</p></details><details><summary>Картинка — это готовый дизайн-проект?</summary><p>Нет, это пример, как комната может выглядеть в выбранном стиле. Окна, двери и стены модель старается оставить на местах, но иногда ошибается — особенно с панорамным остеклением.</p></details><details><summary>Что не входит в смету?</summary><p>Мебель, бытовая техника, сантехника и вывоз старой мебели. Санузел и кухню считайте отдельными комнатами — для них своя плитка и работы.</p></details><details><summary>Куда уходит моё фото?</summary><p>Фото отправляется на обработку модели и на нашем сервере не сохраняется. Последний расчёт хранится только в вашем браузере, чтобы не пропал при перезагрузке.</p></details><details><summary>Это бесплатно?</summary><p>Да: смета, картинки и заявка бригадам бесплатны. Картинок в день ограниченное число — если они закончились, смета всё равно считается.</p></details><!--faq:end--></section>
+    <section class="final card">
+      <h2 data-t="finalTitle">Посчитайте свою комнату за минуту</h2>
+      <p class="muted" data-t="finalSub">Фото с телефона — и сразу смета в тенге по ценам вашего города.</p>
+      <label class="upload" for="file"><span class="upload-btn"><span data-t="upload">Сфотографировать комнату</span></span></label>
+    </section>
+  </section>
+
+  <section id="work" class="work" hidden>
+    <div class="visual">
+      <div class="card shared" id="sharedBox">
+        <h2 id="boxTitle">С вами поделились сметой</h2>
+        <p class="muted" id="boxText"></p>
+        <div class="presets" id="presets" hidden></div>
+        <label class="upload">
+          <input id="file3" type="file" accept="image/*">
+          <span class="upload-btn"><span data-t="upload">Сфотографировать комнату</span></span>
+        </label>
+      </div>
+      <div class="chips" id="styles" role="tablist"></div>
+      <div class="compare" id="compare">
+        <img id="imgBefore" alt="">
+        <div class="after-wrap" id="afterWrap"><img id="imgAfter" alt=""></div>
+        <input type="range" id="slider" min="0" max="100" value="50" aria-label="До / после">
+        <div class="handle" id="handle"><span></span></div>
+        <b class="tag tag-l" data-t="before">Было</b>
+        <b class="tag tag-r" data-t="after">Стало</b>
+        <div class="busy" id="busy" hidden><div class="spin"></div><span id="busyText"></span></div>
+      </div>
+      <div class="row-btns">
+        <button type="button" class="ghost" id="retry" data-t="retry">Ещё вариант</button>
+        <label class="ghost"><input id="file2" type="file" accept="image/*" hidden><span data-t="newPhoto">Другое фото</span></label>
+      </div>
+      <p class="issues" id="issues" hidden></p>
+    </div>
+
+    <div class="panel">
+      <form id="check" class="card" autocomplete="off">
+        <h2 data-t="checkTitle">Проверьте, всё ли верно</h2>
+        <p class="muted" id="checkHint"></p>
+        <div class="seg" id="citySeg" role="radiogroup">
+          <button type="button" data-v="astana" data-t="astana">Астана</button>
+          <button type="button" data-v="almaty" data-t="almaty">Алматы</button>
+        </div>
+        <label class="field"><span data-t="room">Комната</span><select id="room"></select></label>
+        <div class="grid3">
+          <label class="field"><span data-t="width">Ширина, м</span><input id="width" type="number" inputmode="decimal" step="0.1" min="1" max="15"></label>
+          <label class="field"><span data-t="length">Длина, м</span><input id="length" type="number" inputmode="decimal" step="0.1" min="1" max="15"></label>
+          <label class="field"><span data-t="height">Потолок, м</span><input id="height" type="number" inputmode="decimal" step="0.05" min="2.2" max="4.5"></label>
+        </div>
+        <label class="field area-in"><span data-t="areaIn">…или площадь пола, м²</span><input id="areaIn" type="number" inputmode="decimal" step="0.5" min="2" max="150" placeholder="12"></label>
+        <div class="grid2">
+          <div class="field"><span data-t="windows">Окна</span><div class="stepper" data-id="windows"><button type="button" data-d="-1" aria-label="−">−</button><output>1</output><button type="button" data-d="1" aria-label="+">+</button></div></div>
+          <div class="field"><span data-t="doors">Двери</span><div class="stepper" data-id="doors"><button type="button" data-d="-1" aria-label="−">−</button><output>1</output><button type="button" data-d="1" aria-label="+">+</button></div></div>
+        </div>
+        <p class="area" id="area"></p>
+        <div class="field"><span data-t="condition">Состояние</span><div class="seg seg4" id="condSeg" role="radiogroup" aria-label="Состояние"></div></div>
+        <div class="field"><span data-t="scope">Что делаем</span><div class="checks" id="scope"></div></div>
+        <div class="field" id="floorField"><span data-t="floorType">Пол</span><div class="seg" id="floorSeg" role="radiogroup" aria-label="Пол">
+          <button type="button" role="radio" data-v="laminate" data-t="floorLam">Ламинат</button>
+          <button type="button" role="radio" data-v="tile" data-t="floorTile">Плитка</button>
+        </div></div>
+        <div class="field" id="wallFinishField"><span data-t="wallFinish">Стены</span><div class="seg" id="wallSeg" role="radiogroup" aria-label="Стены">
+          <button type="button" role="radio" data-v="paint" data-t="paint">Покраска</button>
+          <button type="button" role="radio" data-v="wallpaper" data-t="wallpaper">Обои</button>
+        </div></div>
+        <div class="field" id="ceilField"><span data-t="ceilingType">Потолок</span><div class="seg" id="ceilSeg" role="radiogroup" aria-label="Потолок">
+          <button type="button" role="radio" data-v="stretch" data-t="ceilStretch">Натяжной</button>
+          <button type="button" role="radio" data-v="paint" data-t="ceilPaint">Шпаклёвка и покраска</button>
+        </div></div>
+      </form>
+
+      <section class="card" id="budget">
+        <p class="print-head" id="printHead"></p>
+        <h2 data-t="budgetTitle">Смета</h2>
+        <div class="tiers" id="tiers"></div>
+        <p class="sr-only" id="liveTotal" aria-live="polite"></p>
+        <p class="tier-diff" id="tierDiff"></p>
+        <p class="tier-diff" id="cityCmp"></p>
+        <div class="stages" id="stages"></div>
+        <label class="labor-only"><input type="checkbox" id="laborOnly"><span data-t="laborOnly">Материалы покупаю сам — посчитать только работу</span></label>
+        <div class="field reserve" id="reserveField"><span data-t="reserveLabel">Запас на непредвиденное</span><div class="seg" id="reserveSeg" role="radiogroup" aria-label="Запас">
+          <button type="button" role="radio" data-v="0" data-t="reserveNone">Без запаса</button>
+          <button type="button" role="radio" data-v="0.05">5%</button>
+          <button type="button" role="radio" data-v="0.1">10%</button>
+        </div></div>
+        <div class="est-tools">
+          <button type="button" class="link" id="toggleDetails" data-t="showDetails">Подробная смета</button>
+          <button type="button" class="chip-btn" id="sendEstimate" data-t="sendShort">Отправить</button>
+          <button type="button" class="chip-btn wa" id="waEstimate">WhatsApp</button>
+          <button type="button" class="chip-btn" id="printEstimate" data-t="printShort">PDF</button>
+          <button type="button" class="chip-btn add" id="addRoom" data-t="addRoom">＋ Добавить комнату в квартиру</button>
+        </div>
+        <div id="details" hidden></div>
+        <form class="quote" id="quote" autocomplete="off">
+          <label for="quoteIn" data-t="quoteLabel">Бригада назвала свою цену? Сверим с рынком</label>
+          <div class="quote-row"><input id="quoteIn" inputmode="numeric" placeholder="900 000" aria-describedby="quoteOut"><button type="submit" class="chip-btn" data-t="quoteBtn">Сверить</button></div>
+          <p class="quote-out" id="quoteOut" role="status" hidden></p>
+        </form>
+        <p class="muted small" id="checked"></p>
+        <p class="muted small" data-t="notIncluded"></p>
+        <div class="fb" id="fb"><span data-t="fbQ">Смета похожа на правду?</span><button type="button" class="chip-btn" data-v="yes" aria-label="Да">👍</button><button type="button" class="chip-btn" data-v="no" aria-label="Нет">👎</button></div>
+      </section>
+
+      <section class="card" id="flat" hidden>
+        <h2 data-t="flatTitle">Вся квартира</h2>
+        <p class="muted" data-t="flatHint"></p>
+        <ul class="flat-list" id="flatList"></ul>
+        <div class="flat-total" id="flatTotal"></div>
+      </section>
+
+      <div class="actions">
+        <button type="button" class="primary" id="leadBtn"><span data-t="leadBtn">Получить предложения от бригад</span><small data-t="leadSub"></small></button>
+        <button type="button" class="secondary" id="shareBtn" data-t="share">Поделиться «до/после»</button>
+      </div>
+      <button type="button" class="link restart" id="restart" data-t="restart">Начать заново</button>
+    </div>
+    <div class="dock" id="dock" hidden>
+      <button type="button" class="dock-sum" id="dockSum"><span id="dockTier"></span><b id="dockTotal"></b></button>
+      <button type="button" class="dock-cta" id="dockLead" data-t="dockLead">Предложения бригад</button>
+    </div>
+  </section>
+</main>
+
+<footer class="foot"><span data-t="footer"></span><br><a href="https://gamemetric.dev/asem/">Игра «Әсем Жол» переехала сюда → gamemetric.dev/asem</a></footer>
+
+<dialog id="lead">
+  <form id="leadForm" method="dialog">
+    <button type="button" class="x" id="leadClose" aria-label="Закрыть">×</button>
+    <h2 data-t="leadTitle">Предложения от бригад</h2>
+    <p class="lead-sum" id="leadSum"></p>
+    <label class="field"><span data-t="leadName">Имя</span><input name="name" autocomplete="name" maxlength="60"></label>
+    <label class="field"><span data-t="leadPhone">Телефон</span><input name="phone" id="leadPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+7 7__ ___ __ __" required aria-describedby="phoneErr"></label>
+    <p class="field-err" id="phoneErr" hidden></p>
+    <div class="field"><span data-t="leadContact">Как удобнее связаться</span><div class="seg" id="contactSeg" role="radiogroup" aria-label="Связь">
+      <button type="button" role="radio" data-v="call" data-t="contactCall">Звонок</button>
+      <button type="button" role="radio" data-v="wa">WhatsApp</button>
+    </div></div>
+    <label class="field"><span data-t="leadWhen">Когда начать</span><select name="when" id="leadWhen"></select></label>
+    <label class="field"><span data-t="leadComment">Комментарий</span><textarea name="comment" rows="2" maxlength="400"></textarea></label>
+    <button type="submit" class="primary" id="leadSend" data-t="leadSend">Отправить заявку</button>
+    <p class="muted small" data-t="leadConsent"></p>
+    <p class="lead-msg" id="leadMsg" role="status"></p>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" role="status" hidden></div>
+<script type="module" src="/app.js"></script>
 </body>
 </html>
