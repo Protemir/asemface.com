@@ -741,9 +741,9 @@ async function choosePack(pack) {
   S.payPack = pack; renderPay();
   const step = $("#payStep"); step.hidden = false; step.textContent = "…";
   let r = { mode: "soon" };
-  try { r = await (await fetch(API + "/api/pay/intent", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ device: deviceId(), pack }) })).json(); } catch {}
+  try { r = await (await fetch(API + "/api/pay/intent", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ device: deviceId(), pack, lang: S.lang }) })).json(); } catch {}
   if (S.payPack !== pack) return; // пока ждали — выбрали другой пакет
-  if (r.mode === "kaspi") renderKaspi(r); else renderSoon(pack);
+  if (r.mode === "card") renderCard(r); else if (r.mode === "kaspi") renderKaspi(r); else renderSoon(pack);
   step.scrollIntoView({ block: "nearest", behavior: "smooth" });
 }
 // оплата ещё не включена: лист ожидания (проверка спроса)
@@ -761,6 +761,31 @@ function renderSoon(pack) {
       msg.className = "pay-ok"; msg.textContent = L.payWaitOk;
     } catch { msg.className = "field-err"; msg.textContent = L.leadBusy; $("#payWaitBtn").disabled = false; }
   };
+}
+// оплата картой (Tiptop Pay): платёжная страница в новой вкладке — фото и смета здесь не теряются.
+// Пока окно открыто, раз в 4 с спрашиваем баланс: как только Tiptop подтвердит оплату, картинки появятся сами.
+function renderCard(r) {
+  const L = t(), step = $("#payStep");
+  step.innerHTML = `<a class="primary pay-card" id="payCard" href="${esc(r.url)}" target="_blank" rel="noopener">${esc(L.payCardBtn)}</a>
+    <p class="muted small">${esc(L.payCardHint)}</p><p class="pay-ok" id="payMsg" role="status"></p>
+    ${r.kaspi ? `<button type="button" class="link" id="payKaspiAlt">${esc(L.payKaspiAlt)}</button>` : ""}`;
+  $("#payCard").onclick = () => { track("pay_card_open"); $("#payMsg").textContent = L.payCardWait; waitPaid(); };
+  if (r.kaspi) $("#payKaspiAlt").onclick = () => renderKaspi(r.kaspi);
+}
+function waitPaid() {
+  clearInterval(S.payPoll);
+  const start = S.credit?.credits || 0, t0 = Date.now();
+  S.payPoll = setInterval(async () => {
+    if (!$("#pay").open || Date.now() - t0 > 15 * 60e3) { clearInterval(S.payPoll); return; }
+    await refreshCredits();
+    const now = S.credit?.credits || 0;
+    if (now > start) {
+      clearInterval(S.payPoll); track("pay_card_back");
+      const L = t(); toast(L.payAutoOk(now - start));
+      if ($("#payMsg")) $("#payMsg").textContent = L.payAutoOk(now - start);
+      setTimeout(() => { if ($("#pay").open) $("#pay").close(); }, 1800);
+    }
+  }, 4000);
 }
 // перевод на Kaspi по номеру: номер, код для комментария, «Я оплатил» → заявка владельцу на начисление
 function renderKaspi(r) {
@@ -1153,6 +1178,15 @@ bind();
 watchActions();
 demoSlider();
 applyLang();
+{
+  // вернулись с платёжной страницы Tiptop Pay
+  const q = new URLSearchParams(location.search).get("paid");
+  if (q === "1" || q === "0") {
+    history.replaceState(null, "", location.pathname + location.hash);
+    setTimeout(() => toast(q === "1" ? t().payReturnOk : t().payReturnFail), 300);
+    if (q === "1") refreshCredits();
+  }
+}
 track("open");
 S.flat = loadFlat();
 if (!openShared()) restore();
