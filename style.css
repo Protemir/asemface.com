@@ -473,3 +473,21 @@ body.dragging .upload-btn { outline: 3px dashed var(--warm); outline-offset: 4px
 /* кнопка фото в карточке «без фото / по ссылке» — отступ от типовых комнат */
 .shared .upload { margin-top: 14px; }
 .labor-only { margin-top: 14px; }
+
+/* ---------- оплата картинок ---------- */
+.buy { display: block; margin: 8px auto 0; font-size: 14px; }
+#pay { background: var(--card); color: var(--ink); border: 0; border-radius: 20px; padding: 0; width: min(440px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); box-shadow: 0 20px 60px rgba(0,0,0,.3); }
+#pay::backdrop { background: rgba(31, 28, 24, .5); }
+.pay-in { padding: 20px 18px 18px; position: relative; }
+.pay-in h2 { margin: 0 44px 6px 0; font-size: 21px; }
+.packs { display: grid; gap: 8px; margin-top: 12px; }
+.packs button { min-height: 52px; border-radius: 14px; border: 2px solid var(--line); background: var(--surface); color: var(--ink); font-size: 17px; font-weight: 700; cursor: pointer; }
+.packs button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.pay-step { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 15px; }
+.pay-step .phone { font-size: 22px; font-weight: 800; letter-spacing: .02em; margin: 6px 0; }
+.pay-step .code { font-family: ui-monospace, Consolas, monospace; font-size: 22px; font-weight: 800; letter-spacing: .08em; background: var(--soft); border-radius: 10px; padding: 6px 10px; display: inline-block; margin: 4px 0 10px; }
+.pay-step .row { display: flex; gap: 8px; margin-top: 10px; }
+.pay-step .row > * { flex: 1; }
+.pay-step input { min-height: 46px; border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; font-size: 16px; background: var(--field); color: var(--ink); width: 100%; }
+.pay-step .primary { min-height: 48px; font-size: 16px; }
+.pay-ok { color: var(--accent); font-weight: 600; margin: 10px 0 0; }

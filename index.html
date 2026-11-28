@@ -139,6 +139,7 @@
         <button type="button" class="ghost" id="retry" data-t="retry">Ещё вариант</button>
         <label class="ghost"><input id="file2" type="file" accept="image/*" hidden><span data-t="newPhoto">Другое фото</span></label>
       </div>
+      <button type="button" class="link buy" id="buyBtn" hidden></button>
       <p class="issues" id="issues" hidden></p>
     </div>
 
@@ -250,6 +251,17 @@
     <p class="muted small" data-t="leadConsent"></p>
     <p class="lead-msg" id="leadMsg" role="status"></p>
   </form>
+</dialog>
+
+<dialog id="pay" aria-labelledby="payTitle">
+  <div class="pay-in">
+    <button type="button" class="x" id="payClose" aria-label="Закрыть">×</button>
+    <h2 id="payTitle" data-t="payTitle">Ещё картинки «после ремонта»</h2>
+    <p class="muted" id="payLead"></p>
+    <div class="packs" id="packs"></div>
+    <div class="pay-step" id="payStep" hidden></div>
+    <p class="muted small" id="payCode"></p>
+  </div>
 </dialog>
 
 <div class="toast" id="toast" role="status" hidden></div>

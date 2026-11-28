@@ -25,6 +25,9 @@
   .muted { color: var(--muted); }
   .err { color: #b3261e; font-weight: 600; }
   a { color: var(--accent); }
+  .grant-form { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .grant-form input { flex: 1; min-width: 120px; }
+  button.grant { min-height: 34px; padding: 4px 12px; }
 </style>
 </head>
 <body>
@@ -42,10 +45,13 @@ const $ = (s) => document.querySelector(s);
 const API = /(\.workers\.dev|^localhost|^127\.0\.0\.1)$/.test(location.hostname) ? "" : "https://remont-ai.protemir.workers.dev";
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const money = (n) => (Math.round(+n || 0)).toLocaleString("ru-RU") + " ₸";
+
 const ROOMS = { bedroom: "спальня", living: "гостиная", kitchen: "кухня", bathroom: "санузел", hallway: "прихожая", kids: "детская", office: "кабинет", other: "другое" };
 const TIERS = { econ: "эконом", mid: "средний", premium: "премиум" };
 // столбцы воронки по порядку шагов
-const FUNNEL = [["ev_open", "Открыли"], ["ev_shared_open", "По ссылке"], ["ev_example_open", "Пример"], ["ev_manual", "Без фото"], ["ev_photo", "Фото"], ["analyze_ok", "Анализ"], ["render_ok", "Картинки"], ["ev_style", "Стили"], ["ev_send_estimate", "Смета текстом"], ["ev_wa", "WhatsApp"], ["ev_quote_check", "Цена бригады"], ["ev_fb_yes", "👍"], ["ev_fb_no", "👎"], ["ev_own_price", "Своя цена"], ["ev_csv", "Excel"], ["ev_share", "Карточка"], ["ev_flat_add", "+ комната"], ["ev_lead_open", "Открыли заявку"], ["lead_ok", "Заявки"]];
+const FUNNEL = [["ev_open", "Открыли"], ["ev_shared_open", "По ссылке"], ["ev_example_open", "Пример"], ["ev_manual", "Без фото"], ["ev_photo", "Фото"], ["analyze_ok", "Анализ"], ["render_ok", "Картинки"], ["ev_style", "Стили"], ["ev_send_estimate", "Смета текстом"], ["ev_wa", "WhatsApp"], ["ev_quote_check", "Цена бригады"], ["ev_fb_yes", "👍"], ["ev_fb_no", "👎"], ["ev_own_price", "Своя цена"], ["ev_csv", "Excel"], ["ev_share", "Карточка"], ["ev_flat_add", "+ комната"], ["ev_lead_open", "Открыли заявку"], ["lead_ok", "Заявки"],
+  ["render_free", "Картинки беспл."], ["render_paid", "Картинки платн."], ["ev_pay_open", "Окно оплаты"], ["pay_click_p3", "Нажали 3 шт"], ["pay_click_p10", "Нажали 10 шт"], ["pay_wait", "Ждут оплату"], ["pay_claim", "«Я оплатил»"], ["grant", "Начислено"]];
+const COST = 0.017; // $ за картинку на платном тарифе Cloudflare (вход + выход FLUX.2 klein)
 
 try { $("#key").value = localStorage.getItem("remont:admin") || ""; } catch {}
 $("#f").onsubmit = (e) => { e.preventDefault(); load(); };
@@ -125,7 +131,20 @@ function render(d) {
   }).join("");
   const errs = Object.entries(tot).filter(([k]) => k.startsWith("err_")).sort((a, b) => b[1] - a[1]);
   const errHtml = errs.length ? `<h2>Ошибки у посетителей</h2><div class="wrap"><table><tbody>${errs.map(([k, n]) => `<tr><td class="wrap-text">${esc(k.slice(4))}</td><td class="n">${n}</td></tr>`).join("")}</tbody></table></div>` : "";
-  $("#out").innerHTML = `
+  const todayKey = new Date().toISOString().slice(0, 10), td = days[todayKey] || {};
+  const rendersToday = (td.render_free || 0) + (td.render_paid || 0);
+  const claims = (d.claims || []).filter((c) => c.status !== "done");
+  const moneyHtml = `<h2>Деньги</h2>
+    <p class="muted">Бесплатных картинок в сутки на весь сайт: <b>${d.freeCap ?? "—"}</b> · оплата переводом на Kaspi: <b>${d.kaspi ? "включена" : "выключена (нет файла с номером)"}</b></p>
+    <p>Сегодня картинок: <b>${rendersToday}</b> (бесплатных ${td.render_free || 0}, платных ${td.render_paid || 0}) · расход на платном тарифе ≈ <b>${(rendersToday * COST).toFixed(2)}</b> · нажатий на пакеты: <b>${(td.pay_click_p3 || 0) + (td.pay_click_p10 || 0)}</b></p>
+    <h2>«Я оплатил» — проверить перевод в Kaspi и начислить (${claims.length})</h2>
+    <div class="wrap"><table><thead><tr><th>Когда</th><th>Код устройства</th><th>Пакет</th><th class="n">Сумма</th><th></th></tr></thead><tbody>${claims.map((c) => `<tr><td>${esc(new Date(c.at).toLocaleString("ru-RU"))}</td><td><b>${esc(c.device.slice(0, 5) + "-" + c.device.slice(5))}</b></td><td>${esc(c.n)} картинок</td><td class="n">${money(c.price)}</td>
+      <td><button type="button" class="grant" data-device="${esc(c.device)}" data-n="${esc(c.n)}" data-claim="${esc(c.id)}">Начислить ${esc(c.n)}</button></td></tr>`).join("") || `<tr><td colspan="5" class="muted">Нет</td></tr>`}</tbody></table></div>
+    <form id="grantForm" class="grant-form"><input name="device" placeholder="Код устройства ABCDE-FGHJK" required><input name="n" type="number" value="3" min="-100" max="100" required><input name="note" placeholder="Заметка (за что)"><button>Начислить вручную</button></form>
+    <p class="muted">Начисления: ${(d.grants || []).slice(0, 10).map((g) => `${esc(new Date(g.at).toLocaleDateString("ru-RU"))} ${esc(g.device)} ${g.n > 0 ? "+" : ""}${esc(g.n)} (баланс ${esc(g.balance)})${g.note ? " — " + esc(g.note) : ""}`).join(" · ") || "пока нет"}</p>
+    <h2>Ждут оплату (${(d.waits || []).length})</h2>
+    <p class="muted">${(d.waits || []).slice(0, 30).map((w) => `<a href="tel:${esc(w.phone)}">${esc(w.phone)}</a> (${esc(w.pack || "—")}, ${esc(new Date(w.at).toLocaleDateString("ru-RU"))})`).join(" · ") || "пока никого"}</p>`;
+  $("#out").innerHTML = moneyHtml + `
     <h2>Заявки (${(d.leads || []).length})
       <select id="flt" aria-label="Фильтр">${[["all", "все"], ...Object.entries(STATUS)].map(([k, n]) => `<option value="${k}" ${k === filter ? "selected" : ""}>${n}</option>`).join("")}</select></h2>
     <div class="wrap"><table><thead><tr><th>Когда</th><th>Имя</th><th>Телефон</th><th>Город</th><th>Комната</th><th>Уровень</th><th class="n">Смета</th><th>Начать</th><th>Комментарий / квартира</th><th>Язык</th><th>Статус</th></tr></thead>
@@ -134,6 +153,25 @@ function render(d) {
     <div class="wrap"><table><thead><tr><th>День (UTC)</th>${FUNNEL.map(([, n]) => `<th class="n">${n}</th>`).join("")}</tr></thead>
     <tbody>${totalRow}${dayRows || `<tr><td colspan="${FUNNEL.length + 1}" class="muted">Пока нет</td></tr>`}</tbody></table></div>${errHtml}`;
   $("#flt").onchange = () => render(lastData);
+  // начислить по заявке «я оплатил» или вручную по коду
+  const grant = async (device, n, note, claim) => {
+    const r = await fetch(API + "/api/admin/credits", { method: "POST", headers: { "content-type": "application/json", "x-admin-key": $("#key").value.trim() }, body: JSON.stringify({ device, n, note, claim }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || r.status);
+    return j.balance;
+  };
+  $("#out").querySelectorAll("button.grant").forEach((b) => b.onclick = async () => {
+    if (!confirm(`Перевод ${b.dataset.n === "3" ? "490" : "990"} ₸ с кодом ${b.dataset.device} пришёл? Начислить ${b.dataset.n} картинок?`)) return;
+    b.disabled = true;
+    try { const bal = await grant(b.dataset.device, +b.dataset.n, "перевод Kaspi", b.dataset.claim); b.textContent = "Начислено, баланс " + bal; }
+    catch (e) { alert("Не начислилось: " + e.message); b.disabled = false; }
+  });
+  $("#grantForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    try { const bal = await grant(String(fd.get("device")), +fd.get("n"), String(fd.get("note") || "")); alert("Готово, баланс " + bal); load(); }
+    catch (err) { alert("Не начислилось: " + err.message + " (код — 10 знаков, например ABCDE-FGHJK)"); }
+  };
 }
 </script>
 </body>

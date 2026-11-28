@@ -74,6 +74,8 @@ function applyLang() {
   $("#faq").innerHTML = faqHTML(L);
   document.querySelectorAll("#faq details").forEach((d, i) => (d.open = !!open[i]));
   renderFb();
+  renderBuy();
+  if ($("#pay").open) renderPay();
   if (curRender()) { $("#imgAfter").alt = L.afterAlt(L.styles[S.style]); setSlider(+$("#slider").value); }
   renderDemo();
 }
@@ -263,6 +265,7 @@ function setPhoto(p) {
   $("#imgBefore").src = S.photo.url;
   $("#imgAfter").removeAttribute("src");
   $("#compare").classList.add("single");
+  refreshCredits();
 }
 
 async function analyze() {
@@ -320,13 +323,16 @@ async function render(style, again = false) {
   fd.append("photo", S.photo.blob, "room.jpg");
   fd.append("style", style); fd.append("room", room); fd.append("layout", S.layout || "");
   fd.append("w", S.photo.w); fd.append("h", S.photo.h);
+  fd.append("device", deviceId()); // бесплатная картинка дня и купленные — по коду устройства
   try {
     const r = await fetch(API + "/api/render", { method: "POST", body: fd });
     if (r.status === 429) { if (gen === S.gen) { S.noAI = true; toast(t().limit); } return; }
+    if (r.status === 402) { if (gen === S.gen) openPay("limit"); return; } // бесплатные на сегодня кончились, купленных нет
     const j = await r.json();
     if (!j.image) throw new Error(j.error || "no image");
     if (gen !== S.gen) return; // картинка для прошлого фото
     S.renders[`${style}:${room}`] = j.image;
+    refreshCredits(); // могла списаться купленная картинка
     if (S.style === style && S.inp.room === room) showAfter(j.image);
     save();
   } catch (e) {
@@ -651,6 +657,88 @@ function phoneError(show) {
   $("#leadPhone").setAttribute("aria-invalid", String(!!show));
 }
 const CONTACT_KEY = "remont:contact";
+
+// ---------- оплата картинок: код устройства, баланс, окно пакетов, перевод на Kaspi ----------
+const DEV_KEY = "remont:device", DEV_ABC = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // без 0/O и 1/I — код диктуют голосом
+function deviceId() {
+  if (S.device) return S.device;
+  try { const d = localStorage.getItem(DEV_KEY); if (/^[A-HJ-NP-Z2-9]{10}$/.test(d || "")) return (S.device = d); } catch {}
+  const r = crypto.getRandomValues(new Uint8Array(10));
+  S.device = [...r].map((x) => DEV_ABC[x % DEV_ABC.length]).join("");
+  try { localStorage.setItem(DEV_KEY, S.device); } catch {}
+  return S.device;
+}
+const codeText = (d) => d.slice(0, 5) + "-" + d.slice(5);
+const DEFAULT_PACKS = { p3: { n: 3, price: 490 }, p10: { n: 10, price: 990 } };
+
+async function refreshCredits() {
+  try { S.credit = await (await fetch(API + "/api/credits?device=" + deviceId())).json(); } catch {}
+  renderBuy();
+  if ($("#pay").open) renderPayCode();
+}
+function renderBuy() {
+  const b = $("#buyBtn");
+  b.hidden = !S.photo || !S.credit;
+  if (!b.hidden) b.textContent = t().buyMore(S.credit.credits || 0);
+}
+function openPay(reason) {
+  track("pay_open");
+  S.payReason = reason; S.payPack = null;
+  renderPay();
+  if (!$("#pay").open) $("#pay").showModal();
+  refreshCredits();
+}
+function renderPay() {
+  const L = t(), packs = S.credit?.packs || DEFAULT_PACKS;
+  $("#payLead").textContent = S.payReason === "limit" ? L.payLeadLimit : L.payLeadMore;
+  $("#packs").innerHTML = Object.entries(packs).map(([id, p]) => `<button type="button" data-pack="${esc(id)}" aria-pressed="${S.payPack === id}">${esc(L.packLabel(p.n, p.price))}</button>`).join("");
+  if (!S.payPack) { $("#payStep").hidden = true; $("#payStep").innerHTML = ""; }
+  renderPayCode();
+}
+function renderPayCode() { $("#payCode").textContent = t().payCode(codeText(deviceId()), S.credit?.credits || 0); }
+
+async function choosePack(pack) {
+  S.payPack = pack; renderPay();
+  const step = $("#payStep"); step.hidden = false; step.textContent = "…";
+  let r = { mode: "soon" };
+  try { r = await (await fetch(API + "/api/pay/intent", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ device: deviceId(), pack }) })).json(); } catch {}
+  if (S.payPack !== pack) return; // пока ждали — выбрали другой пакет
+  if (r.mode === "kaspi") renderKaspi(r); else renderSoon(pack);
+  step.scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+// оплата ещё не включена: лист ожидания (проверка спроса)
+function renderSoon(pack) {
+  const L = t(), step = $("#payStep");
+  step.innerHTML = `<p>${esc(L.paySoon)}</p><div class="row"><input type="tel" inputmode="tel" id="payPhone" autocomplete="tel" placeholder="+7 7__ ___ __ __" aria-label="${esc(L.leadPhone)}"><button type="button" class="primary" id="payWaitBtn">${esc(L.payWaitBtn)}</button></div><p class="pay-ok" id="payMsg" role="status"></p>`;
+  try { const c = JSON.parse(localStorage.getItem(CONTACT_KEY) || "null"); if (c?.phone) $("#payPhone").value = prettyPhone(c.phone); } catch {}
+  $("#payWaitBtn").onclick = async () => {
+    const phone = normPhone($("#payPhone").value), msg = $("#payMsg");
+    if (!phone) { msg.className = "field-err"; msg.textContent = L.phoneErr; return; }
+    $("#payWaitBtn").disabled = true;
+    try {
+      const res = await fetch(API + "/api/pay/wait", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ phone, pack, device: deviceId(), lang: S.lang }) });
+      if (!res.ok) throw new Error(res.status);
+      msg.className = "pay-ok"; msg.textContent = L.payWaitOk;
+    } catch { msg.className = "field-err"; msg.textContent = L.leadBusy; $("#payWaitBtn").disabled = false; }
+  };
+}
+// перевод на Kaspi по номеру: номер, код для комментария, «Я оплатил» → заявка владельцу на начисление
+function renderKaspi(r) {
+  const L = t(), step = $("#payStep"), code = codeText(deviceId());
+  step.innerHTML = `<p>${esc(L.payKaspi(r.amount, r.phone))}</p><div class="phone">${esc(r.phone)}</div>
+    <button type="button" class="chip-btn" id="payCopy">${esc(L.payCopy)}</button>
+    <p>${esc(L.payCodeBig)}<br><span class="code">${esc(code)}</span></p>
+    <button type="button" class="primary" id="payClaim">${esc(L.payClaimBtn)}</button><p class="pay-ok" id="payMsg" role="status"></p>`;
+  $("#payCopy").onclick = async () => { try { await navigator.clipboard.writeText(String(r.phone).replace(/[^\d+]/g, "")); toast(L.payCopied); } catch {} };
+  $("#payClaim").onclick = async () => {
+    const msg = $("#payMsg"); $("#payClaim").disabled = true;
+    try {
+      const res = await fetch(API + "/api/pay/claim", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ device: deviceId(), pack: S.payPack, lang: S.lang }) });
+      if (!res.ok) throw new Error(res.status);
+      msg.className = "pay-ok"; msg.textContent = L.payClaimOk(code);
+    } catch { msg.className = "field-err"; msg.textContent = L.leadBusy; $("#payClaim").disabled = false; }
+  };
+}
 
 // ---------- заявка ----------
 async function sendLead(e) {
@@ -995,6 +1083,9 @@ function bind() {
   };
   $("#leadPhone").addEventListener("blur", () => { const p = normPhone($("#leadPhone").value); if (p) { $("#leadPhone").value = prettyPhone(p); phoneError(false); } });
   $("#noPhotoBtn").onclick = () => startManual();
+  $("#buyBtn").onclick = () => openPay("more");
+  $("#payClose").onclick = () => $("#pay").close();
+  $("#packs").onclick = (e) => { const b = e.target.closest("[data-pack]"); if (b) choosePack(b.dataset.pack); };
   $("#dockLead").onclick = () => $("#leadBtn").click();
   $("#dockSum").onclick = () => $("#budget").scrollIntoView({ behavior: "smooth", block: "start" });
   $("#leadClose").onclick = () => $("#lead").close();
