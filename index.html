@@ -208,6 +208,16 @@
         </form>
         <p class="muted small" id="checked"></p>
         <p class="muted small" data-t="notIncluded"></p>
+        <details class="brand" id="brand">
+          <summary data-t="brandLink">Я мастер — смета клиенту от моего имени</summary>
+          <p class="muted small" data-t="brandHint">Ваше имя и телефон появятся в печати, в Excel, в тексте и по ссылке, которую вы отправите клиенту. Хранятся только в этом браузере.</p>
+          <form id="brandForm" autocomplete="on">
+            <label class="field"><span data-t="brandName">Имя или бригада</span><input name="name" maxlength="40" autocomplete="organization"></label>
+            <label class="field"><span data-t="leadPhone">Телефон</span><input name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+7 7__ ___ __ __"></label>
+            <div class="row-btns"><button type="submit" class="ghost" data-t="brandSave">Сохранить</button><button type="button" class="ghost" id="brandOff" data-t="brandOff">Убрать</button></div>
+          </form>
+          <p class="pay-ok" id="brandNow" role="status"></p>
+        </details>
         <div class="fb" id="fb"><span data-t="fbQ">Смета похожа на правду?</span><button type="button" class="chip-btn" data-v="yes" aria-label="Да">👍</button><button type="button" class="chip-btn" data-v="no" aria-label="Нет">👎</button></div>
       </section>
 

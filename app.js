@@ -75,6 +75,7 @@ function applyLang() {
   document.querySelectorAll("#faq details").forEach((d, i) => (d.open = !!open[i]));
   renderFb();
   renderBuy();
+  renderBrand();
   if ($("#pay").open) renderPay();
   if (curRender()) { $("#imgAfter").alt = L.afterAlt(L.styles[S.style]); setSlider(+$("#slider").value); }
   renderDemo();
@@ -85,8 +86,9 @@ const setHint = () => {
   const L = t();
   const ex = S.shared && S.example, own = S.shared && S.ownLink;
   $("#checkHint").textContent = ex || own ? L.checkHintManual : S.shared ? L.checkHintShared : S.manualMode || S.manual ? L.checkHintManual : L.checkHint;
-  $("#boxTitle").textContent = ex ? L.exampleTitle : own ? L.ownTitle : S.shared ? L.sharedTitle : L.manualTitle;
-  $("#boxText").textContent = ex ? L.exampleText : own ? L.ownText : S.shared ? L.sharedText : L.manualText;
+  const sb = S.shared && !ex && !own && S.sharedBrand;
+  $("#boxTitle").textContent = ex ? L.exampleTitle : own ? L.ownTitle : sb ? L.brandShared(sb.name) : S.shared ? L.sharedTitle : L.manualTitle;
+  $("#boxText").textContent = ex ? L.exampleText : own ? L.ownText : sb ? L.brandSharedText(sb.phone ? prettyPhone(sb.phone) : "") : S.shared ? L.sharedText : L.manualText;
   $("#presets").hidden = !S.manualMode;
   $("#shareBtn").textContent = S.photo ? L.share : L.shareEstimate;
 };
@@ -161,7 +163,11 @@ function renderBudget() {
     $("#cityCmp").textContent = L.cityCmp(L.cityIn[other], fmt(o.total), p);
     $("#liveTotal").textContent = L.liveTotal(L.tiers[S.tier], fmt(cur.total));
   }
-  $("#printHead").textContent = L.printHead(new Date().toLocaleDateString(S.lang === "kk" ? "kk-KZ" : "ru-RU", { day: "numeric", month: "long", year: "numeric" }), shareLink());
+  {
+    const dt = new Date().toLocaleDateString(S.lang === "kk" ? "kk-KZ" : "ru-RU", { day: "numeric", month: "long", year: "numeric" });
+    $("#printHead").textContent = S.brand ? `${L.brandFrom(S.brand.name, S.brand.phone ? prettyPhone(S.brand.phone) : "")} · ${dt} · ${shareLink()}` : L.printHead(dt, shareLink());
+  }
+  renderLeadCta();
   $("#leadSum").textContent = `${L.rooms[S.inp.room]} · ${fmtNum(geometry(S.inp).floor)} м² · ${L[S.inp.city]} · ${L.tiers[S.tier]} ${fmt(S.results[S.tier].total)}${S.results[S.tier].laborOnly ? ` (${L.laborShort})` : ""}`
     + (S.flat.length ? ` · ${L.flatLead(L.flatRooms(S.flat.length), fmt(flatTotals()[S.tier]))}` : "");
   renderFlat();
@@ -444,6 +450,7 @@ function estimateText() {
   const line = (name, q, u, p, sum, url) => `• ${name} — ${fmtNum(q)} ${u} × ${fmt(p)} = ${fmt(sum)}${url ? `\n  ${url}` : ""}`;
   return [
     `${L.estimateHead}: ${L.rooms[S.inp.room]} ${fmtNum(g.floor)} м² · ${L[S.inp.city]}`,
+    ...(S.brand ? [L.brandFrom(S.brand.name, S.brand.phone ? prettyPhone(S.brand.phone) : "")] : []),
     `${L.tiers[S.tier]} · ≈ ${fmt(r.total)} · ${L.days(r.days)}`,
     "",
     r.laborOnly ? `${L.materials} (${L.laborOnlyNote}):` : `${L.materials} — ${fmt(r.matSum)}:`,
@@ -582,7 +589,8 @@ function shareLink() {
   const bits = SCOPE_KEYS.map((k) => (sc[k] ? 1 : 0)).join("");
   const q = [i.city === "almaty" ? "a" : "s", i.room, i.width, i.length, i.height, i.windows, i.doors, i.condition, bits, sc.wallFinish === "wallpaper" ? "w" : "p", S.tier, sc.ceilingType === "paint" ? "c" : "s", sc.floorType === "tile" ? "t" : "l", i.laborOnly ? "o" : "m",
     String(RESERVES.includes(+i.reserve) ? Math.round(+i.reserve * 100) : 10),
-    Object.entries(i.prices || {}).filter(([k, v]) => /^[a-z_]+@(econ|mid|premium)$/.test(k) && +v > 0).map(([k, v]) => `${k}.${Math.round(v)}`).join(",")].join("~");
+    Object.entries(i.prices || {}).filter(([k, v]) => /^[a-z_]+@(econ|mid|premium)$/.test(k) && +v > 0).map(([k, v]) => `${k}.${Math.round(v)}`).join(","),
+    S.brand ? `${S.brand.name}|${(S.brand.phone || "").replace(/[^\d+]/g, "")}` : ""].join("~").replace(/~+$/, "");
   return `${siteOrigin()}/#e=${encodeURIComponent(q)}`;
 }
 function openShared() {
@@ -591,7 +599,7 @@ function openShared() {
   // мессенджеры иногда обрезают ссылку посреди «%D0…» — тогда decodeURIComponent бросает и страница оставалась без цен
   let p;
   try { p = decodeURIComponent(m[1]).split("~"); } catch { return false; }
-  if (p.length < 11 || p.length > 16) return false; // старые ссылки короче: 11 — до потолка, 12 — до пола, 14 — до запаса и своих цен
+  if (p.length < 11 || p.length > 17) return false; // старые ссылки короче: 11 — до потолка, 12 — до пола, 14 — до запаса и своих цен
   const num = (v, lo, hi, d) => { const n = parseFloat(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
   const room = ROOMS.includes(p[1]) ? p[1] : "other", cond = CONDS.includes(p[7]) ? p[7] : "needs_full";
   const inp = { city: p[0] === "a" ? "almaty" : "astana", room, width: num(p[2], 1, 15, 3.2), length: num(p[3], 1, 15, 4.2), height: num(p[4], 2.2, 4.5, 2.7),
@@ -610,6 +618,13 @@ function openShared() {
       const [k, v] = pair.split(".");
       if (/^[a-z_]+@(econ|mid|premium)$/.test(k) && +v > 0 && +v < 1e8) inp.prices[k] = Math.round(+v);
     }
+  }
+  // мастер, приславший смету: имя (без служебных знаков) и телефон
+  S.sharedBrand = null;
+  if (p[16]) {
+    const [name, phone] = p[16].split("|");
+    const nm = String(name || "").replace(/[<>~|]/g, "").trim().slice(0, 40);
+    if (nm) S.sharedBrand = { name: nm, phone: normPhone(phone || "") || "" };
   }
   S.inp = inp;
   S.tier = TIERS.includes(p[10]) ? p[10] : "mid";
@@ -657,6 +672,31 @@ function phoneError(show) {
   $("#leadPhone").setAttribute("aria-invalid", String(!!show));
 }
 const CONTACT_KEY = "remont:contact";
+// Смету прислал мастер (по ссылке) — клиент связывается с ним, а не уходит к нам в заявку: иначе мастер не станет пользоваться сервисом
+function brandContact() {
+  const sb = S.shared && !S.example && !S.ownLink && S.sharedBrand;
+  if (!sb) return null;
+  const d = (sb.phone || "").replace(/\D/g, "");
+  return { name: sb.name, href: d ? `https://wa.me/${d}` : "" };
+}
+function renderLeadCta() {
+  const L = t(), sb = brandContact();
+  const big = $("#leadBtn span"), small = $("#leadBtn small");
+  if (sb && sb.href) { big.textContent = L.brandContactBtn(sb.name); small.textContent = L.brandContactSub; $("#dockLead").textContent = L.brandContactShort; }
+  else { big.textContent = L.leadBtn; small.textContent = L.leadSub; $("#dockLead").textContent = L.dockLead; }
+  $("#leadBtn").hidden = !!(sb && !sb.href); // мастер без телефона — кнопку прячем
+}
+// режим мастера: имя и телефон на смете (только в этом браузере)
+const BRAND_KEY = "remont:brand";
+try { const b = JSON.parse(localStorage.getItem(BRAND_KEY) || "null"); if (b?.name) S.brand = { name: String(b.name).slice(0, 40), phone: String(b.phone || "") }; } catch {}
+function renderBrand() {
+  const L = t(), f = $("#brandForm");
+  f.name.value = S.brand?.name || ""; f.phone.value = S.brand?.phone ? prettyPhone(S.brand.phone) : "";
+  $("#brandNow").className = "pay-ok";
+  $("#brandNow").textContent = S.brand ? L.brandFrom(S.brand.name, S.brand.phone ? prettyPhone(S.brand.phone) : "") : "";
+  $("#brandOff").hidden = !S.brand;
+  if (S.brand) $("#brand").open = true;
+}
 
 // ---------- оплата картинок: код устройства, баланс, окно пакетов, перевод на Kaspi ----------
 const DEV_KEY = "remont:device", DEV_ABC = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // без 0/O и 1/I — код диктуют голосом
@@ -913,7 +953,7 @@ function downloadCsv() {
   const L = t(), r = S.results[S.tier];
   const cell = (v) => { let x = String(v ?? ""); if (/^[=+\-@]/.test(x)) x = "'" + x; return `"${x.replace(/"/g, '""')}"`; };
   const num = (n) => String(Math.round(n * 100) / 100).replace(".", ",");
-  const rows = [[L.estimateHead, `${L.rooms[S.inp.room]} ${fmtNum(r.geo.floor)} м²`, L[S.inp.city], L.tiers[S.tier]], [],
+  const rows = [...(S.brand ? [[L.brandFrom(S.brand.name, S.brand.phone ? prettyPhone(S.brand.phone) : "")]] : []), [L.estimateHead, `${L.rooms[S.inp.room]} ${fmtNum(r.geo.floor)} м²`, L[S.inp.city], L.tiers[S.tier]], [],
     [L.materials + (r.laborOnly ? ` (${L.laborOnlyNote})` : ""), L.qty, "", "₸", L.sum, "Kaspi"],
     ...r.materials.map((m) => [`${matName(m)}: ${m.product || ""}`, num(m.qty), matUnit(m), m.price, m.sum, m.url || ""]),
     [], [L.labor, L.qty, "", "₸", L.sum],
@@ -931,7 +971,7 @@ function downloadCsv() {
 function waEstimate() {
   if (!S.results) return;
   const L = t(), r = S.results[S.tier];
-  const head = `${L.estimateHead}: ${L.rooms[S.inp.room]} ${fmtNum(r.geo.floor)} м² · ${L[S.inp.city]} · ${L.tiers[S.tier]}${r.laborOnly ? ` · ${L.laborShort}` : ""}`;
+  const head = (S.brand ? L.brandFrom(S.brand.name, S.brand.phone ? prettyPhone(S.brand.phone) : "") + ". " : "") + `${L.estimateHead}: ${L.rooms[S.inp.room]} ${fmtNum(r.geo.floor)} м² · ${L[S.inp.city]} · ${L.tiers[S.tier]}${r.laborOnly ? ` · ${L.laborShort}` : ""}`;
   track("wa");
   window.open("https://wa.me/?text=" + encodeURIComponent(L.waText(head, fmt(r.total), shareLink())), "_blank", "noopener");
 }
@@ -1070,6 +1110,8 @@ function bind() {
   };
   $("#shareBtn").onclick = share;
   $("#leadBtn").onclick = () => {
+    const sb = brandContact();
+    if (sb) { track("brand_contact"); window.open(sb.href, "_blank", "noopener"); return; }
     clearTimeout(S.leadTimer); // старый таймер закрытия не должен закрыть заново открытое окно
     track("lead_open"); $("#leadMsg").textContent = ""; phoneError(false); $("#leadSend").disabled = false;
     S.leadDone = false; $("#leadSend").textContent = t().leadSend; // после прошлой заявки кнопка была «Готово»
@@ -1084,6 +1126,17 @@ function bind() {
   $("#leadPhone").addEventListener("blur", () => { const p = normPhone($("#leadPhone").value); if (p) { $("#leadPhone").value = prettyPhone(p); phoneError(false); } });
   $("#noPhotoBtn").onclick = () => startManual();
   $("#buyBtn").onclick = () => openPay("more");
+  $("#brandForm").onsubmit = (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target), L = t();
+    const name = String(fd.get("name") || "").replace(/[<>~|]/g, "").trim().slice(0, 40);
+    if (!name) { $("#brandNow").className = "field-err"; $("#brandNow").textContent = L.brandNeedName; return; }
+    const phone = normPhone(fd.get("phone")) || "";
+    S.brand = { name, phone };
+    try { localStorage.setItem(BRAND_KEY, JSON.stringify(S.brand)); } catch {}
+    track("brand_on"); renderBrand(); if (S.results) renderBudget();
+  };
+  $("#brandOff").onclick = () => { S.brand = null; try { localStorage.removeItem(BRAND_KEY); } catch {} renderBrand(); if (S.results) renderBudget(); };
   $("#payClose").onclick = () => $("#pay").close();
   $("#packs").onclick = (e) => { const b = e.target.closest("[data-pack]"); if (b) choosePack(b.dataset.pack); };
   $("#dockLead").onclick = () => $("#leadBtn").click();

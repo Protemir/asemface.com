@@ -491,3 +491,12 @@ body.dragging .upload-btn { outline: 3px dashed var(--warm); outline-offset: 4px
 .pay-step input { min-height: 46px; border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; font-size: 16px; background: var(--field); color: var(--ink); width: 100%; }
 .pay-step .primary { min-height: 48px; font-size: 16px; }
 .pay-ok { color: var(--accent); font-weight: 600; margin: 10px 0 0; }
+
+/* режим мастера */
+.brand { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); }
+.brand summary { cursor: pointer; font-weight: 700; color: var(--accent); list-style: none; }
+.brand summary::-webkit-details-marker { display: none; }
+.brand summary::after { content: " ▾"; }
+.brand[open] summary::after { content: " ▴"; }
+.brand .row-btns { margin-top: 10px; }
+@media print { .brand { display: none !important; } }

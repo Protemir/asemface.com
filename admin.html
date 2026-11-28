@@ -50,7 +50,7 @@ const ROOMS = { bedroom: "спальня", living: "гостиная", kitchen: 
 const TIERS = { econ: "эконом", mid: "средний", premium: "премиум" };
 // столбцы воронки по порядку шагов
 const FUNNEL = [["ev_open", "Открыли"], ["ev_shared_open", "По ссылке"], ["ev_example_open", "Пример"], ["ev_manual", "Без фото"], ["ev_photo", "Фото"], ["analyze_ok", "Анализ"], ["render_ok", "Картинки"], ["ev_style", "Стили"], ["ev_send_estimate", "Смета текстом"], ["ev_wa", "WhatsApp"], ["ev_quote_check", "Цена бригады"], ["ev_fb_yes", "👍"], ["ev_fb_no", "👎"], ["ev_own_price", "Своя цена"], ["ev_csv", "Excel"], ["ev_share", "Карточка"], ["ev_flat_add", "+ комната"], ["ev_lead_open", "Открыли заявку"], ["lead_ok", "Заявки"],
-  ["render_free", "Картинки беспл."], ["render_paid", "Картинки платн."], ["ev_pay_open", "Окно оплаты"], ["pay_click_p3", "Нажали 3 шт"], ["pay_click_p10", "Нажали 10 шт"], ["pay_wait", "Ждут оплату"], ["pay_claim", "«Я оплатил»"], ["grant", "Начислено"]];
+  ["render_free", "Картинки беспл."], ["render_paid", "Картинки платн."], ["ev_pay_open", "Окно оплаты"], ["pay_click_p3", "Нажали 3 шт"], ["pay_click_p10", "Нажали 10 шт"], ["pay_wait", "Ждут оплату"], ["pay_claim", "«Я оплатил»"], ["grant", "Начислено"], ["ev_brand_on", "Мастер: включил"], ["ev_brand_contact", "Клиент → мастеру"]];
 const COST = 0.017; // $ за картинку на платном тарифе Cloudflare (вход + выход FLUX.2 klein)
 
 try { $("#key").value = localStorage.getItem("remont:admin") || ""; } catch {}
