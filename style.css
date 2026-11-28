@@ -48,8 +48,19 @@ img { display: block; max-width: 100%; }
 main { max-width: 1200px; margin: 0 auto; padding: 0 16px 32px; }
 
 /* ---------- первый экран ---------- */
-.hero { max-width: 720px; margin: 0 auto; padding-top: 28px; }
-.hero h1 { font-size: clamp(26px, 6.4vw, 44px); line-height: 1.12; letter-spacing: -.025em; margin: 0 0 22px; font-weight: 800; }
+.hero { max-width: 1120px; margin: 0 auto; padding-top: 24px; }
+.hero > section { max-width: 760px; margin-left: auto; margin-right: auto; }
+.hero h1 { font-size: clamp(28px, 7vw, 46px); line-height: 1.1; letter-spacing: -.03em; margin: 0 0 10px; font-weight: 800; text-wrap: balance; }
+.lede { margin: 0 0 20px; color: var(--muted); font-size: clamp(16px, 4.2vw, 19px); line-height: 1.45; text-wrap: pretty; }
+.hero-top { display: grid; gap: 4px; }
+.alt-links { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 10px; margin-top: 12px; font-size: 15px; }
+.alt-links > span { color: var(--muted); }
+@media (min-width: 1000px) {
+  .hero-top { grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 48px; align-items: center; min-height: min(620px, calc(100vh - 120px)); }
+  .hero-main .alt-links, .hero-main .trust { justify-content: flex-start; }
+  .hero-main .upload-hint { text-align: left; }
+  .hero-demo .demo { margin: 0; aspect-ratio: 4 / 4.4; }
+}
 .upload { display: block; cursor: pointer; }
 .upload input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .upload-btn {
@@ -82,10 +93,6 @@ main { max-width: 1200px; margin: 0 auto; padding: 0 16px 32px; }
 .demo-price span { font-size: 12px; color: var(--muted); }
 .demo-price strong { font-size: 20px; letter-spacing: -.01em; }
 
-.why { list-style: none; padding: 0; margin: 22px 0 0; display: grid; gap: 10px; }
-.why li { background: var(--card); border-radius: var(--radius); padding: 14px 16px; box-shadow: var(--shadow); }
-.why b { display: block; margin-bottom: 2px; }
-.why span { color: var(--muted); font-size: 15px; }
 
 /* ---------- рабочий экран ---------- */
 .work { padding-top: 16px; display: grid; gap: 16px; }
@@ -259,8 +266,6 @@ dialog::backdrop { background: rgba(31, 28, 24, .5); }
 .flat-total div.sel { border-color: var(--accent); background: var(--accent-soft); }
 @media print { #flat { break-before: page; } .flat-list .rm { display: none; } }
 
-/* «посчитать без фото» под главной кнопкой */
-.no-photo-btn { display: block; margin: 4px auto 0; text-align: center; font-size: 15px; }
 
 /* таблица «сколько стоит ремонт» на главной */
 .prices { margin-top: 22px; }
@@ -286,7 +291,7 @@ dialog::backdrop { background: rgba(31, 28, 24, .5); }
   .pt td::before { content: attr(data-label); display: block; font-size: 11px; font-weight: 600; color: var(--muted); }
   .pt-wrap { overflow: visible; margin: 0; }
 }
-@media (min-width: 720px) { .demo { aspect-ratio: 16 / 10; } }
+@media (min-width: 720px) and (max-width: 999px) { .demo { aspect-ratio: 16 / 10; } }
 .demo .demo-price { z-index: 4; pointer-events: none; }
 
 /* нижняя панель на телефоне: итог выбранного уровня и заявка всегда под пальцем */
@@ -350,15 +355,6 @@ body.has-dock .foot { padding-bottom: 96px; }
 }
 
 /* ---------- пример сметы ---------- */
-.sample { margin-top: 16px; }
-.sample h2 { font-size: 20px; }
-.sample .lines b { font-weight: 600; }
-.sample .lines a { color: var(--accent); text-decoration: none; font-size: 13px; overflow-wrap: anywhere; }
-.sample-sum { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 14px; }
-.sample-sum b { text-align: right; white-space: nowrap; }
-.sample-sum .sep { grid-column: 1 / -1; height: 2px; background: var(--ink); margin: 6px 0 2px; }
-.sample-sum .tot { font-size: 18px; font-weight: 800; }
-.sample-cta { display: block; text-align: center; margin: 4px 0 0; }
 
 /* ---------- вопросы ---------- */
 .faq { margin-top: 26px; }
@@ -500,3 +496,35 @@ body.dragging .upload-btn { outline: 3px dashed var(--warm); outline-offset: 4px
 .brand[open] summary::after { content: " ▴"; }
 .brand .row-btns { margin-top: 10px; }
 @media print { .brand { display: none !important; } }
+
+/* ---------- свёрнутые блоки: всё второстепенное — по нажатию ---------- */
+details.more { margin-top: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+details.more > summary {
+  list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  min-height: 46px; padding: 10px 14px; font-weight: 600; font-size: 15px; color: var(--ink);
+}
+details.more > summary::-webkit-details-marker { display: none; }
+details.more > summary::after {
+  content: ""; flex: none; width: 8px; height: 8px; margin-right: 4px;
+  border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg) translateY(-2px); transition: transform .15s;
+}
+details.more[open] > summary::after { transform: rotate(-135deg) translateY(-2px); }
+details.more > summary:hover { color: var(--accent); }
+details.more > :not(summary) { margin-left: 14px; margin-right: 14px; }
+details.more > :last-child { margin-bottom: 14px; }
+details.more > .field:first-of-type, details.more > summary + * { margin-top: 0; }
+details.more.mini { border: 0; background: none; margin-top: 4px; }
+details.more.mini > summary { min-height: 36px; padding: 4px 0; color: var(--accent); font-size: 14px; justify-content: flex-start; }
+details.more.mini > summary::after { border-color: var(--accent); width: 6px; height: 6px; }
+details.more.mini > :not(summary) { margin-left: 0; margin-right: 0; }
+details.more .tier-diff { margin-top: 0; }
+details.more .tier-diff + .tier-diff { margin-top: 8px; }
+details.more .quote { margin-top: 0; }
+details.brand.more { padding-top: 0; border-top: 1px solid var(--line); }
+details.brand.more > summary { color: var(--ink); }
+details.brand.more > summary::after { content: ""; }
+details.brand.more[open] > summary::after { content: ""; }
+.notes { margin-top: 14px; font-size: 12px; line-height: 1.45; color: var(--muted); }
+.notes p { display: inline; margin: 0; }
+@media print { details.more { border: 0; } details.more > summary { display: none; } details.more:not([open]) { display: none; } }
+details.more .quote { border-top: 0; padding-top: 0; }

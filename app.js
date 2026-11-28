@@ -842,7 +842,7 @@ function renderDemo() {
   $("#demoTotal").textContent = "≈ " + fmt(r.total);
   $(".demo-price span").textContent = `${t().rooms.bedroom} ${fmtNum(r.geo.floor)} м² · ${t().astana} · ${t().tiers.mid}`;
   $("#priceTable").innerHTML = priceTableHTML(S.prices, t(), S.lang === "kk" ? "kk-KZ" : "ru-RU", S.ptCity || "astana");
-  $("#sample").innerHTML = sampleHTML(S.prices, t());
+  if ($("#sample")) $("#sample").innerHTML = sampleHTML(S.prices, t());
 }
 
 // ---------- демо «было/стало» на главной: ползунок + одна подсказка движением ----------
