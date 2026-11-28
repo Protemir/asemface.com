@@ -133,13 +133,18 @@ function render(d) {
   const errHtml = errs.length ? `<h2>Ошибки у посетителей</h2><div class="wrap"><table><tbody>${errs.map(([k, n]) => `<tr><td class="wrap-text">${esc(k.slice(4))}</td><td class="n">${n}</td></tr>`).join("")}</tbody></table></div>` : "";
   const todayKey = new Date().toISOString().slice(0, 10), td = days[todayKey] || {};
   const rendersToday = (td.render_free || 0) + (td.render_paid || 0);
-  const claims = (d.claims || []).filter((c) => c.status !== "done");
+  const claims = (d.claims || []).filter((c) => c.status === "new");
+  const autos = (d.claims || []).filter((c) => c.status === "auto");
   const moneyHtml = `<h2>Деньги</h2>
     <p class="muted">Бесплатных картинок в сутки на весь сайт: <b>${d.freeCap ?? "—"}</b> · оплата переводом на Kaspi: <b>${d.kaspi ? "включена" : "выключена (нет файла с номером)"}</b></p>
     <p>Сегодня картинок: <b>${rendersToday}</b> (бесплатных ${td.render_free || 0}, платных ${td.render_paid || 0}) · расход на платном тарифе ≈ <b>${(rendersToday * COST).toFixed(2)}</b> · нажатий на пакеты: <b>${(td.pay_click_p3 || 0) + (td.pay_click_p10 || 0)}</b></p>
-    <h2>«Я оплатил» — проверить перевод в Kaspi и начислить (${claims.length})</h2>
+    <h2>«Я оплатил» — нужна проверка (${claims.length})</h2>
     <div class="wrap"><table><thead><tr><th>Когда</th><th>Код устройства</th><th>Пакет</th><th class="n">Сумма</th><th></th></tr></thead><tbody>${claims.map((c) => `<tr><td>${esc(new Date(c.at).toLocaleString("ru-RU"))}</td><td><b>${esc(c.device.slice(0, 5) + "-" + c.device.slice(5))}</b></td><td>${esc(c.n)} картинок</td><td class="n">${money(c.price)}</td>
       <td><button type="button" class="grant" data-device="${esc(c.device)}" data-n="${esc(c.n)}" data-claim="${esc(c.id)}">Начислить ${esc(c.n)}</button></td></tr>`).join("") || `<tr><td colspan="5" class="muted">Нет</td></tr>`}</tbody></table></div>
+    <h2>Начислено сразу — сверить с Kaspi, когда удобно (${autos.length})</h2>
+    <p class="muted">Картинки уже у человека. Есть перевод с этим кодом — «Пришли». Нет — «Денег нет»: картинки заберём, устройство больше не получит начисление без проверки.</p>
+    <div class="wrap"><table><thead><tr><th>Когда</th><th>Код устройства</th><th>Пакет</th><th class="n">Сумма</th><th></th></tr></thead><tbody>${autos.map((c) => `<tr><td>${esc(new Date(c.at).toLocaleString("ru-RU"))}</td><td><b>${esc(c.device.slice(0, 5) + "-" + c.device.slice(5))}</b></td><td>${esc(c.n)} картинок</td><td class="n">${money(c.price)}</td>
+      <td><button type="button" class="grant ok" data-device="${esc(c.device)}" data-claim="${esc(c.id)}">Пришли</button> <button type="button" class="grant no" data-device="${esc(c.device)}" data-n="${esc(c.n)}" data-claim="${esc(c.id)}">Денег нет</button></td></tr>`).join("") || `<tr><td colspan="5" class="muted">Нет</td></tr>`}</tbody></table></div>
     <form id="grantForm" class="grant-form"><input name="device" placeholder="Код устройства ABCDE-FGHJK" required><input name="n" type="number" value="3" min="-100" max="100" required><input name="note" placeholder="Заметка (за что)"><button>Начислить вручную</button></form>
     <p class="muted">Начисления: ${(d.grants || []).slice(0, 10).map((g) => `${esc(new Date(g.at).toLocaleDateString("ru-RU"))} ${esc(g.device)} ${g.n > 0 ? "+" : ""}${esc(g.n)} (баланс ${esc(g.balance)})${g.note ? " — " + esc(g.note) : ""}`).join(" · ") || "пока нет"}</p>
     <h2>Ждут оплату (${(d.waits || []).length})</h2>
@@ -154,13 +159,22 @@ function render(d) {
     <tbody>${totalRow}${dayRows || `<tr><td colspan="${FUNNEL.length + 1}" class="muted">Пока нет</td></tr>`}</tbody></table></div>${errHtml}`;
   $("#flt").onchange = () => render(lastData);
   // начислить по заявке «я оплатил» или вручную по коду
-  const grant = async (device, n, note, claim) => {
-    const r = await fetch(API + "/api/admin/credits", { method: "POST", headers: { "content-type": "application/json", "x-admin-key": $("#key").value.trim() }, body: JSON.stringify({ device, n, note, claim }) });
+  const grant = async (device, n, note, claim, revoke) => {
+    const r = await fetch(API + "/api/admin/credits", { method: "POST", headers: { "content-type": "application/json", "x-admin-key": $("#key").value.trim() }, body: JSON.stringify({ device, n, note, claim, revoke }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || r.status);
     return j.balance;
   };
-  $("#out").querySelectorAll("button.grant").forEach((b) => b.onclick = async () => {
+  $("#out").querySelectorAll("button.grant.ok").forEach((b) => b.onclick = async () => {
+    b.disabled = true;
+    try { await grant(b.dataset.device, 0, "перевод Kaspi пришёл", b.dataset.claim); load(); } catch (e) { alert("Не сохранилось: " + e.message); b.disabled = false; }
+  });
+  $("#out").querySelectorAll("button.grant.no").forEach((b) => b.onclick = async () => {
+    if (!confirm(`Перевода с кодом ${b.dataset.device} нет? Забрать ${b.dataset.n} картинок и больше не начислять этому устройству сразу?`)) return;
+    b.disabled = true;
+    try { await grant(b.dataset.device, -b.dataset.n, "денег нет — забрали", b.dataset.claim, true); load(); } catch (e) { alert("Не сохранилось: " + e.message); b.disabled = false; }
+  });
+  $("#out").querySelectorAll("button.grant:not(.ok):not(.no)").forEach((b) => b.onclick = async () => {
     if (!confirm(`Перевод ${b.dataset.n === "3" ? "490" : "990"} ₸ с кодом ${b.dataset.device} пришёл? Начислить ${b.dataset.n} картинок?`)) return;
     b.disabled = true;
     try { const bal = await grant(b.dataset.device, +b.dataset.n, "перевод Kaspi", b.dataset.claim); b.textContent = "Начислено, баланс " + bal; }

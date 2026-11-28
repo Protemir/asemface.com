@@ -775,7 +775,10 @@ function renderKaspi(r) {
     try {
       const res = await fetch(API + "/api/pay/claim", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ device: deviceId(), pack: S.payPack, lang: S.lang }) });
       if (!res.ok) throw new Error(res.status);
-      msg.className = "pay-ok"; msg.textContent = L.payClaimOk(code);
+      const j = await res.json().catch(() => ({}));
+      msg.className = "pay-ok";
+      if (j.credited > 0) { msg.textContent = L.payAutoOk(j.credited); toast(L.payAutoOk(j.credited)); refreshCredits(); }
+      else msg.textContent = L.payClaimOk(code);
     } catch { msg.className = "field-err"; msg.textContent = L.leadBusy; $("#payClaim").disabled = false; }
   };
 }
@@ -1035,7 +1038,6 @@ function bind() {
     $("#areaIn").value = "";
     buildScope(); syncForm(); recalc();
   };
-  $("#waEstimate").onclick = waEstimate;
   $("#floorSeg").onclick = (e) => { const b = e.target.closest("button"); if (b) { S.inp.scope = { ...defaultScope(S.inp), ...(S.inp.scope || {}), floorType: b.dataset.v }; syncForm(); recalc(); } };
   $("#laborOnly").onchange = (e) => { S.inp.laborOnly = e.target.checked; recalc(); };
   $("#reserveSeg").onclick = (e) => { const b = e.target.closest("button"); if (b) { S.inp.reserve = +b.dataset.v; syncForm(); recalc(); } };
@@ -1112,6 +1114,8 @@ function bind() {
   $("#leadBtn").onclick = () => {
     const sb = brandContact();
     if (sb) { track("brand_contact"); window.open(sb.href, "_blank", "noopener"); return; }
+    // сети бригад нет — не собираем заявки, а помогаем отправить смету своему мастеру
+    return waEstimate();
     clearTimeout(S.leadTimer); // старый таймер закрытия не должен закрыть заново открытое окно
     track("lead_open"); $("#leadMsg").textContent = ""; phoneError(false); $("#leadSend").disabled = false;
     S.leadDone = false; $("#leadSend").textContent = t().leadSend; // после прошлой заявки кнопка была «Готово»

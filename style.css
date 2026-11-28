@@ -40,7 +40,7 @@ img { display: block; max-width: 100%; }
   border-bottom: 1px solid var(--line);
 }
 .brand { display: flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; font-weight: 800; letter-spacing: -.01em; }
-.logo { width: 28px; height: 28px; border-radius: 8px; background: linear-gradient(135deg, var(--accent) 0 50%, var(--warm) 50% 100%); }
+.logo { width: 30px; height: 30px; flex: none; display: block; }
 .lang { display: flex; border: 1px solid var(--line); border-radius: 999px; padding: 2px; background: var(--surface); }
 .lang button { border: 0; background: none; padding: 4px 12px; border-radius: 999px; font-size: 14px; font-weight: 600; cursor: pointer; color: var(--muted); }
 .lang button[aria-pressed="true"] { background: var(--ink); color: var(--on-ink); }
@@ -528,3 +528,18 @@ details.brand.more[open] > summary::after { content: ""; }
 .notes p { display: inline; margin: 0; }
 @media print { details.more { border: 0; } details.more > summary { display: none; } details.more:not([open]) { display: none; } }
 details.more .quote { border-top: 0; padding-top: 0; }
+
+/* ---------- ритм главной: больше воздуха, единые заголовки разделов ---------- */
+.hero > section { margin-top: 40px; }
+.hero > section.final { margin-top: 40px; }
+.how h2, .faq h2, .prices h2 { font-size: clamp(21px, 5vw, 26px); letter-spacing: -.02em; line-height: 1.2; }
+.how li { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px; }
+.how .num { box-shadow: 0 0 0 4px var(--accent-soft); }
+@media (min-width: 720px) { .how li { gap: 10px; } }
+.final { background: var(--accent-soft); box-shadow: none; border: 1px solid color-mix(in srgb, var(--accent) 18%, transparent); padding: 28px 20px; }
+.final h2 { font-size: clamp(21px, 5vw, 26px); letter-spacing: -.02em; }
+.final .upload { max-width: 440px; margin-left: auto; margin-right: auto; }
+.foot { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 28px 16px 40px; }
+.foot .logo { width: 26px; height: 26px; opacity: .9; }
+.brand > span { font-size: 16px; }
+@media (min-width: 1000px) { .hero > section { margin-top: 56px; } }
