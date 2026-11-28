@@ -99,7 +99,7 @@
 <div class="seg pt-city" role="radiogroup" aria-label="Город"><button type="button" role="radio" data-city="astana" aria-checked="true">Астана</button><button type="button" role="radio" data-city="almaty" aria-checked="false">Алматы</button></div>
 <div class="pt-wrap"><table class="pt">
 <thead><tr><th scope="col">Комната</th><th scope="col">Эконом</th><th scope="col">Средний</th><th scope="col">Премиум</th></tr></thead>
-<tbody><tr><th scope="row">Спальня 14 м², голые стены</th><td data-label="Эконом">431 тыс. ₸</td><td data-label="Средний">735 тыс. ₸</td><td data-label="Премиум">1,41 млн ₸</td></tr><tr><th scope="row">Гостиная 20 м², старый ремонт</th><td data-label="Эконом">462 тыс. ₸</td><td data-label="Средний">882 тыс. ₸</td><td data-label="Премиум">1,78 млн ₸</td></tr><tr><th scope="row">Кухня 9 м², старый ремонт</th><td data-label="Эконом">345 тыс. ₸</td><td data-label="Средний">596 тыс. ₸</td><td data-label="Премиум">1,22 млн ₸</td></tr><tr><th scope="row">Санузел 4 м², голые стены</th><td data-label="Эконом">363 тыс. ₸</td><td data-label="Средний">546 тыс. ₸</td><td data-label="Премиум">1,3 млн ₸</td></tr><tr><th scope="row">Спальня 12 м², освежить</th><td data-label="Эконом">173 тыс. ₸</td><td data-label="Средний">353 тыс. ₸</td><td data-label="Премиум">576 тыс. ₸</td></tr></tbody></table></div>
+<tbody><tr><th scope="row">Спальня 14 м², голые стены</th><td data-label="Эконом">431 тыс. ₸</td><td data-label="Средний">735 тыс. ₸</td><td data-label="Премиум">1,41 млн ₸</td></tr><tr><th scope="row">Гостиная 20 м², старый ремонт</th><td data-label="Эконом">462 тыс. ₸</td><td data-label="Средний">882 тыс. ₸</td><td data-label="Премиум">1,78 млн ₸</td></tr><tr><th scope="row">Кухня 9 м², старый ремонт</th><td data-label="Эконом">345 тыс. ₸</td><td data-label="Средний">596 тыс. ₸</td><td data-label="Премиум">1,22 млн ₸</td></tr><tr><th scope="row">Санузел 4 м², голые стены</th><td data-label="Эконом">366 тыс. ₸</td><td data-label="Средний">554 тыс. ₸</td><td data-label="Премиум">1,31 млн ₸</td></tr><tr><th scope="row">Спальня 12 м², освежить</th><td data-label="Эконом">173 тыс. ₸</td><td data-label="Средний">353 тыс. ₸</td><td data-label="Премиум">576 тыс. ₸</td></tr></tbody></table></div>
 <p class="muted small">В Алматы — примерно так же. Цены материалов — Kaspi на 28 ноября 2026 г.; работы — медиана прайсов бригад. Итог ±15%: точнее скажет замерщик.</p><!--prices:end--></section>
 
     <section class="faq" id="faq"><!--faq:start--><h2>Вопросы</h2><details><summary>Насколько точная смета?</summary><p>Материалы — реальные цены Kaspi на дату проверки, количество считается по площади стен и пола с запасом на подрезку. Работы — медиана прайсов бригад Астаны и Алматы. Обычно итог отличается от цены бригады в пределах ±15%; точнее скажет замерщик на месте.</p></details><details><summary>Чем это лучше, чем спросить ChatGPT?</summary><p>Чат-бот называет цифры «из головы». Здесь смета считается по формулам из базы цен: у каждой позиции есть товар, количество, цена и ссылка, а итог сразу в трёх бюджетах.</p></details><details><summary>Картинка — это готовый дизайн-проект?</summary><p>Нет, это пример, как комната может выглядеть в выбранном стиле. Окна, двери и стены модель старается оставить на местах, но иногда ошибается — особенно с панорамным остеклением.</p></details><details><summary>Что не входит в смету?</summary><p>Мебель, бытовая техника, сантехника и вывоз старой мебели. Санузел и кухню считайте отдельными комнатами — для них своя плитка и работы.</p></details><details><summary>Куда уходит моё фото?</summary><p>Фото отправляется на обработку модели и на нашем сервере не сохраняется. Последний расчёт хранится только в вашем браузере, чтобы не пропал при перезагрузке.</p></details><details><summary>Это бесплатно?</summary><p>Смета и сверка цены бригады — бесплатно. Картинка «после ремонта» — одна в день бесплатно, больше — пакетом от 490 ₸ через Kaspi.</p></details><!--faq:end--></section>
@@ -215,7 +215,7 @@
         </form>
         </details>
 
-        <details class="brand more" id="brand">
+        <details class="master more" id="brand">
           <summary data-t="brandLink">Я мастер — смета клиенту от моего имени</summary>
           <p class="muted small" data-t="brandHint">Ваше имя и телефон появятся в печати, в Excel, в тексте и по ссылке, которую вы отправите клиенту. Хранятся только в этом браузере.</p>
           <form id="brandForm" autocomplete="on">
@@ -283,6 +283,6 @@
 </dialog>
 
 <div class="toast" id="toast" role="status" hidden></div>
-<script type="module" src="/app.js"></script>
+<script type="module" src="/app.js" onerror="try{navigator.sendBeacon((/(\.workers\.dev|^localhost|^127\.0\.0\.1)$/.test(location.hostname)?'':'https://remont-ai.protemir.workers.dev')+'/api/event',new Blob([JSON.stringify({e:'js_error',m:'module load'})],{type:'text/plain'}))}catch(e){}"></script>
 </body>
 </html>

@@ -39,7 +39,7 @@ export function defaultScope(inp) {
   const c = inp.condition;
   return {
     floor: c !== "good",
-    walls: true,
+    walls: !(inp.room === "bathroom" && c === "good"), // санузел в хорошем состоянии — плитку по умолчанию не перекладываем
     ceiling: c === "bare" || c === "needs_full",
     doors: c === "bare" || c === "needs_full",
     electric: c === "bare" || c === "needs_full",
@@ -115,7 +115,7 @@ export function estimate(inp, tier, P) {
   const paintPer = () => (/^кг/.test(P.materials?.paint?.tiers?.[tier]?.consumption_unit || "") ? "kg" : "l");
 
   // --- демонтаж: старая отделка снимается там, где кладём новую; вывоз мусора — только если что-то сняли ---
-  const apronArea = kitchen && s.apron ? r1(Math.min(3.6, Math.max(+inp.length, +inp.width)) * 0.65) : 0;
+  const apronArea = kitchen && s.apron ? Math.min(r1(Math.min(3.6, Math.max(+inp.length, +inp.width)) * 0.65), r1(g.walls)) : 0;
   let demo = 0;
   if (c === "needs_full") demo = (s.floor ? g.floor : 0) + (s.walls ? g.walls : apronArea); // фартук входит в площадь стен
   else if (c === "needs_cosmetic" || c === "good") demo = (s.floor ? g.floor : 0) + (s.walls && bath ? g.walls : 0) + apronArea; // старую плитку перед новой снимают
@@ -141,7 +141,7 @@ export function estimate(inp, tier, P) {
   // --- стены ---
   const wallTile = bath ? g.walls : 0;
   // фартук — по длинной стене, не больше 3,6 м
-  const apron = kitchen && s.apron ? r1(Math.min(3.6, Math.max(+inp.length, +inp.width)) * 0.65) : 0;
+  const apron = apronArea; // не больше площади стен
   const finishWalls = Math.max(0, g.walls - wallTile - apron);
   const ceilPaint = s.ceiling && s.ceilingType === "paint" ? g.floor : 0;
   let puttyArea = 0, primerArea = 0, paintArea = 0;
@@ -172,6 +172,8 @@ export function estimate(inp, tier, P) {
     workK("putty_ceiling", "putty_walls", ceilPaint, 1.3);
     workK("paint_ceiling", "paint_walls", ceilPaint, 1.3);
   }
+  // под плитку стены и пол тоже грунтуют (санузел, фартук, плиточный пол)
+  primerArea += (s.walls ? wallTile : 0) + apron + (floorTile ? g.floor : 0);
   if (puttyArea > 0) mat("putty", puttyArea * cons("putty", "putty_kg_m2"), { per: "kg" });
   if (primerArea > 0) mat("primer", primerArea * cons("primer", "primer_l_m2"), { per: "l" });
   if (paintArea > 0) mat("paint", paintArea * 2 * cons("paint", "paint_l_m2"), { per: paintPer() });
@@ -245,7 +247,7 @@ export function estimate(inp, tier, P) {
   }
   const sub = matSum + laborSum + extras.reduce((a, e) => a + e.sum, 0);
   const rr = reserveRate(inp);
-  if (rr > 0) extras.push({ id: "reserve", pct: Math.round(rr * 100), sum: Math.round(sub * rr) });             // непредвиденное
+  if (rr > 0 && sub > 0) extras.push({ id: "reserve", pct: Math.round(rr * 100), sum: Math.round(sub * rr) });             // непредвиденное
   const total = round1000(sub * (1 + rr));
 
   return { tier, city, total, matSum, laborSum, materials: mats, labor, extras, days: duration(labor, tier, s), perM2: g.floor ? round1000(total / g.floor) : 0, geo: g };
@@ -268,7 +270,7 @@ function duration(labor, tier, s) {
   if (labor.some((l) => l.id === "plaster_walls")) days += 2;
   if (labor.some((l) => l.id === "putty_walls" || l.id === "putty_ceiling")) days += 1;
   if (s.ceiling && s.ceilingType !== "paint") days += 1; // натяжной потолок изготавливают по замеру
-  return Math.max(2, Math.ceil(days));
+  return labor.length ? Math.max(2, Math.ceil(days)) : 0;
 }
 
 const fmtPack = (n, per) => `${String(Math.round(n * 100) / 100).replace(".", ",")} ${{ m2: "м²", kg: "кг", l: "л", m: "м" }[per] || ""}`;

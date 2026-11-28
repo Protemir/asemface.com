@@ -66,7 +66,7 @@ function applyLang() {
   if (S.results) renderBudget();
   // тексты, которые зависят от состояния, а не только от языка
   $("#toggleDetails").textContent = $("#details").hidden ? L.showDetails : L.hideDetails;
-  if (!$("#busy").hidden) $("#busyText").textContent = S.rendering || S.pending ? L.rendering : L.analyzing;
+  if (!$("#busy").hidden) $("#busyText").textContent = S.analyzing ? L.analyzing : S.rendering || S.pending ? L.rendering : L.analyzing;
   showIssues();
   setHint();
   // вопросы-ответы от цен не зависят — перерисовываем сразу; открытые вопросы остаются открытыми
@@ -75,7 +75,7 @@ function applyLang() {
   document.querySelectorAll("#faq details").forEach((d, i) => (d.open = !!open[i]));
   renderFb();
   renderBuy();
-  renderBrand();
+  renderBrand(false);
   if ($("#pay").open) renderPay();
   if (curRender()) { $("#imgAfter").alt = L.afterAlt(L.styles[S.style]); setSlider(+$("#slider").value); }
   renderDemo();
@@ -165,7 +165,9 @@ function renderBudget() {
   }
   {
     const dt = new Date().toLocaleDateString(S.lang === "kk" ? "kk-KZ" : "ru-RU", { day: "numeric", month: "long", year: "numeric" });
-    $("#printHead").textContent = S.brand ? `${L.brandFrom(S.brand.name, S.brand.phone ? prettyPhone(S.brand.phone) : "")} · ${dt} · ${shareLink()}` : L.printHead(dt, shareLink());
+    const b = activeBrand(), g0 = geometry(S.inp);
+    const what = `${L.rooms[S.inp.room]} ${fmtNum(g0.floor)} м² · ${L[S.inp.city]} · ${L.conds[S.inp.condition] || ""} · ${L.tiers[S.tier]}`;
+    $("#printHead").textContent = (b ? `${brandLine(b)} · ` : "") + what + " · " + L.printHead(dt, shareLink());
   }
   renderLeadCta();
   $("#leadSum").textContent = `${L.rooms[S.inp.room]} · ${fmtNum(geometry(S.inp).floor)} м² · ${L[S.inp.city]} · ${L.tiers[S.tier]} ${fmt(S.results[S.tier].total)}${S.results[S.tier].laborOnly ? ` (${L.laborShort})` : ""}`
@@ -216,6 +218,7 @@ function photoWarn(c, sw, sh) {
 
 async function loadPhoto(file) {
   if (!file) return;
+  const pick = (S.pick = (S.pick || 0) + 1);
   if (!navigator.onLine) return toast(t().offline);
   if (file.type && !/^image\//.test(file.type)) return toast(t().tooBig);
   let bmp;
@@ -231,6 +234,7 @@ async function loadPhoto(file) {
   c.getContext("2d").drawImage(bmp, 0, 0, w, h);
   photoWarn(c, sw, sh);
   const blob = await new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.88));
+  if (pick !== S.pick) return; // пока раскодировали, выбрали другое фото
   setPhoto({ blob, w, h });
   // новое фото: старые картинки и очередь рендера больше не относятся к нему
   S.gen++; S.renders = {}; S.layout = ""; S.issues = []; S.pending = null; S.noAI = false; S.manual = false; S.roomId = null;
@@ -250,12 +254,12 @@ async function loadPhoto(file) {
   recalc();
   track("estimate");
   save();
+  if (S.manual) { busy(null); setHint(); return; }
   render(S.style);
 }
 
 function setFormWait(on) {
-  $("#check").inert = on;
-  $("#check").classList.toggle("wait", on);
+  for (const sel of ["#check", "#budget", ".actions"]) { const el = $(sel); if (el) { el.inert = on; el.classList.toggle("wait", on); } }
 }
 
 function setPhoto(p) {
@@ -294,7 +298,6 @@ async function analyze() {
     if (gen !== S.gen) return;
     // без анализа смета всё равно считается — по размерам, которые введёт человек
     S.inp.scope = defaultScope(S.inp);
-    S.noAI = e.message === "limit";
     S.manual = true;
     showIssues();
   }
@@ -333,7 +336,8 @@ async function render(style, again = false) {
   try {
     const r = await fetch(API + "/api/render", { method: "POST", body: fd });
     if (r.status === 429) { if (gen === S.gen) { S.noAI = true; toast(t().limit); } return; }
-    if (r.status === 402) { if (gen === S.gen) openPay("limit"); return; } // бесплатные на сегодня кончились, купленных нет
+    if (r.status === 402) { const j = await r.json().catch(() => ({})); if (gen === S.gen) openPay(j.reason === "device" ? "limit" : "site"); return; } // бесплатные кончились, купленных нет
+    if (r.status === 409) { if (gen === S.gen) toast(t().renderBusy); return; } // прошлая картинка ещё рисуется (другая вкладка)
     const j = await r.json();
     if (!j.image) throw new Error(j.error || "no image");
     if (gen !== S.gen) return; // картинка для прошлого фото
@@ -450,7 +454,7 @@ function estimateText() {
   const line = (name, q, u, p, sum, url) => `• ${name} — ${fmtNum(q)} ${u} × ${fmt(p)} = ${fmt(sum)}${url ? `\n  ${url}` : ""}`;
   return [
     `${L.estimateHead}: ${L.rooms[S.inp.room]} ${fmtNum(g.floor)} м² · ${L[S.inp.city]}`,
-    ...(S.brand ? [L.brandFrom(S.brand.name, S.brand.phone ? prettyPhone(S.brand.phone) : "")] : []),
+    ...(activeBrand() ? [brandLine(activeBrand())] : []),
     `${L.tiers[S.tier]} · ≈ ${fmt(r.total)} · ${L.days(r.days)}`,
     "",
     r.laborOnly ? `${L.materials} (${L.laborOnlyNote}):` : `${L.materials} — ${fmt(r.matSum)}:`,
@@ -496,6 +500,7 @@ const SAVE_KEY = "remont:last";
 let saveTimer = 0;
 function save() {
   clearTimeout(saveTimer);
+  if (S.analyzing || S.noSave) return;
   saveTimer = setTimeout(async () => {
     // смета без фото тоже переживает перезагрузку (только поля, без картинок)
     if (!S.photo && S.manualMode) { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, at: Date.now(), manualMode: true, inp: S.inp, tier: S.tier })); } catch {} return; }
@@ -527,7 +532,7 @@ async function restore() {
   try {
     const blob = await (await fetch(d.photo)).blob();
     S.gen++;
-    Object.assign(S, { inp: { ...S.inp, ...d.inp }, tier: d.tier || "mid", style: d.style || "scandi", layout: d.layout || "", issues: d.issues || [], manual: !!d.manual, renders: d.renders || {}, roomId: d.roomId || null });
+    Object.assign(S, { inp: { ...S.inp, ...d.inp }, tier: TIERS.includes(d.tier) ? d.tier : "mid", style: d.style || "scandi", layout: d.layout || "", issues: d.issues || [], manual: !!d.manual, renders: d.renders || {}, roomId: d.roomId || null });
     setPhoto({ blob, w: d.w, h: d.h });
     buildScope(); syncForm(); showIssues();
     if (curRender()) showAfter(curRender());
@@ -590,15 +595,16 @@ function shareLink() {
   const q = [i.city === "almaty" ? "a" : "s", i.room, i.width, i.length, i.height, i.windows, i.doors, i.condition, bits, sc.wallFinish === "wallpaper" ? "w" : "p", S.tier, sc.ceilingType === "paint" ? "c" : "s", sc.floorType === "tile" ? "t" : "l", i.laborOnly ? "o" : "m",
     String(RESERVES.includes(+i.reserve) ? Math.round(+i.reserve * 100) : 10),
     Object.entries(i.prices || {}).filter(([k, v]) => /^[a-z_]+@(econ|mid|premium)$/.test(k) && +v > 0).map(([k, v]) => `${k}.${Math.round(v)}`).join(","),
-    S.brand ? `${S.brand.name}|${(S.brand.phone || "").replace(/[^\d+]/g, "")}` : ""].join("~").replace(/~+$/, "");
-  return `${siteOrigin()}/#e=${encodeURIComponent(q)}`;
+    activeBrand() ? `${activeBrand().name}|${(activeBrand().phone || "").replace(/[^\d+]/g, "")}` : ""].join("~").replace(/~+$/, "");
+  return `${siteOrigin()}/#e=${encodeURIComponent(q.replace(/[\uD800-\uDFFF]/g, (c, i, str) => (/[\uD800-\uDBFF]/.test(c) && /[\uDC00-\uDFFF]/.test(str[i + 1] || "")) || (/[\uDC00-\uDFFF]/.test(c) && /[\uD800-\uDBFF]/.test(str[i - 1] || "")) ? c : ""))}`;
 }
 function openShared() {
   const m = location.hash.match(/^#e=([^&]+)/);
   if (!m) return false;
   // мессенджеры иногда обрезают ссылку посреди «%D0…» — тогда decodeURIComponent бросает и страница оставалась без цен
   let p;
-  try { p = decodeURIComponent(m[1]).split("~"); } catch { return false; }
+  // декодируем по полям: битый хвост (обычно имя мастера) теряем, а размеры и уровень — нет
+  p = m[1].split(/~|%7E/i).map((x) => { try { return decodeURIComponent(x); } catch { return ""; } });
   if (p.length < 11 || p.length > 17) return false; // старые ссылки короче: 11 — до потолка, 12 — до пола, 14 — до запаса и своих цен
   const num = (v, lo, hi, d) => { const n = parseFloat(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
   const room = ROOMS.includes(p[1]) ? p[1] : "other", cond = CONDS.includes(p[7]) ? p[7] : "needs_full";
@@ -623,8 +629,9 @@ function openShared() {
   S.sharedBrand = null;
   if (p[16]) {
     const [name, phone] = p[16].split("|");
-    const nm = String(name || "").replace(/[<>~|]/g, "").trim().slice(0, 40);
-    if (nm) S.sharedBrand = { name: nm, phone: normPhone(phone || "") || "" };
+    const nm = cleanName(name);
+    // обрезанный номер не «дополняем» семёркой — иначе кнопка ведёт к постороннему
+    if (nm) S.sharedBrand = { name: nm, phone: /^\+7\d{10}$/.test(String(phone || "")) ? String(phone) : "" };
   }
   S.inp = inp;
   S.tier = TIERS.includes(p[10]) ? p[10] : "mid";
@@ -677,25 +684,28 @@ function brandContact() {
   const sb = S.shared && !S.example && !S.ownLink && S.sharedBrand;
   if (!sb) return null;
   const d = (sb.phone || "").replace(/\D/g, "");
-  return { name: sb.name, href: d ? `https://wa.me/${d}` : "" };
+  return d ? { name: sb.name, href: `https://wa.me/${d}` } : null;
 }
 function renderLeadCta() {
   const L = t(), sb = brandContact();
   const big = $("#leadBtn span"), small = $("#leadBtn small");
   if (sb && sb.href) { big.textContent = L.brandContactBtn(sb.name); small.textContent = L.brandContactSub; $("#dockLead").textContent = L.brandContactShort; }
   else { big.textContent = L.leadBtn; small.textContent = L.leadSub; $("#dockLead").textContent = L.dockLead; }
-  $("#leadBtn").hidden = !!(sb && !sb.href); // мастер без телефона — кнопку прячем
+
 }
 // режим мастера: имя и телефон на смете (только в этом браузере)
 const BRAND_KEY = "remont:brand";
-try { const b = JSON.parse(localStorage.getItem(BRAND_KEY) || "null"); if (b?.name) S.brand = { name: String(b.name).slice(0, 40), phone: String(b.phone || "") }; } catch {}
-function renderBrand() {
+const cleanName = (v) => [...String(v || "").replace(/[<>~|]/g, "").trim()].slice(0, 40).join("");
+try { const b = JSON.parse(localStorage.getItem(BRAND_KEY) || "null"); const nm = cleanName(b?.name); if (nm) S.brand = { name: nm, phone: normPhone(b.phone) || "" }; } catch {}
+const activeBrand = () => S.brand || (S.shared && !S.example && !S.ownLink && S.sharedBrand) || null;
+const brandLine = (b) => t().brandFrom(b.name, b.phone ? prettyPhone(b.phone) : "");
+function renderBrand(fill = true) {
   const L = t(), f = $("#brandForm");
-  f.name.value = S.brand?.name || ""; f.phone.value = S.brand?.phone ? prettyPhone(S.brand.phone) : "";
+  if (fill) { f.name.value = S.brand?.name || ""; f.phone.value = S.brand?.phone ? prettyPhone(S.brand.phone) : ""; }
   $("#brandNow").className = "pay-ok";
   $("#brandNow").textContent = S.brand ? L.brandFrom(S.brand.name, S.brand.phone ? prettyPhone(S.brand.phone) : "") : "";
   $("#brandOff").hidden = !S.brand;
-  if (S.brand) $("#brand").open = true;
+  if (S.brand && fill) $("#brand").open = true;
 }
 
 // ---------- оплата картинок: код устройства, баланс, окно пакетов, перевод на Kaspi ----------
@@ -730,9 +740,12 @@ function openPay(reason) {
 }
 function renderPay() {
   const L = t(), packs = S.credit?.packs || DEFAULT_PACKS;
-  $("#payLead").textContent = S.payReason === "limit" ? L.payLeadLimit : L.payLeadMore;
+  $("#payLead").textContent = S.payReason === "limit" ? L.payLeadLimit : S.payReason === "site" ? L.payLeadSite : L.payLeadMore;
   $("#packs").innerHTML = Object.entries(packs).map(([id, p]) => `<button type="button" data-pack="${esc(id)}" aria-pressed="${S.payPack === id}">${esc(L.packLabel(p.n, p.price))}</button>`).join("");
   if (!S.payPack) { $("#payStep").hidden = true; $("#payStep").innerHTML = ""; }
+  else if (S.payIntent && !$("#payStep").hidden && !$("#payStep").contains(document.activeElement)) {
+    const r = S.payIntent; if (r.mode === "card") renderCard(r); else if (r.mode === "kaspi") renderKaspi(r); else renderSoon(S.payPack);
+  }
   renderPayCode();
 }
 function renderPayCode() { $("#payCode").textContent = t().payCode(codeText(deviceId()), S.credit?.credits || 0); }
@@ -743,6 +756,7 @@ async function choosePack(pack) {
   let r = { mode: "soon" };
   try { r = await (await fetch(API + "/api/pay/intent", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ device: deviceId(), pack, lang: S.lang }) })).json(); } catch {}
   if (S.payPack !== pack) return; // пока ждали — выбрали другой пакет
+  S.payIntent = r;
   if (r.mode === "card") renderCard(r); else if (r.mode === "kaspi") renderKaspi(r); else renderSoon(pack);
   step.scrollIntoView({ block: "nearest", behavior: "smooth" });
 }
@@ -864,11 +878,11 @@ function toast(s, action) {
 // ---------- пример на первом экране ----------
 function renderDemo() {
   if (!S.prices) return;
-  const demo = { city: "astana", room: "bedroom", width: 3.3, length: 4.3, height: 2.7, windows: 1, doors: 1, condition: "bare" };
+  const demo = { city: S.ptCity === "almaty" ? "almaty" : "astana", room: "bedroom", width: 3.3, length: 4.3, height: 2.7, windows: 1, doors: 1, condition: "bare" };
   const r = estimate(demo, "mid", S.prices);
   $(".demo-price").hidden = !(r.total > 0);
   $("#demoTotal").textContent = "≈ " + fmt(r.total);
-  $(".demo-price span").textContent = `${t().rooms.bedroom} ${fmtNum(r.geo.floor)} м² · ${t().astana} · ${t().tiers.mid}`;
+  $(".demo-price span").textContent = `${t().rooms.bedroom} ${fmtNum(r.geo.floor)} м² · ${t()[demo.city]} · ${t().tiers.mid}`;
   $("#priceTable").innerHTML = priceTableHTML(S.prices, t(), S.lang === "kk" ? "kk-KZ" : "ru-RU", S.ptCity || "astana");
   if ($("#sample")) $("#sample").innerHTML = sampleHTML(S.prices, t());
 }
@@ -964,6 +978,7 @@ function checkQuote(byUser = false) {
     return;
   }
   const { econ, mid, premium } = Object.fromEntries(TIERS.map((tr) => [tr, S.results[tr].total]));
+  if (!(econ > 0 && premium > 0)) { out.hidden = false; out.className = "quote-out bad"; out.textContent = L.quoteEmpty; return; }
   const pct = (a, b) => Math.round(Math.abs(a / b - 1) * 100);
   const v = q < econ * 0.85 ? L.q.low(pct(q, econ))
     : q <= (econ + mid) / 2 ? L.q.econ
@@ -981,7 +996,7 @@ function downloadCsv() {
   const L = t(), r = S.results[S.tier];
   const cell = (v) => { let x = String(v ?? ""); if (/^[=+\-@]/.test(x)) x = "'" + x; return `"${x.replace(/"/g, '""')}"`; };
   const num = (n) => String(Math.round(n * 100) / 100).replace(".", ",");
-  const rows = [...(S.brand ? [[L.brandFrom(S.brand.name, S.brand.phone ? prettyPhone(S.brand.phone) : "")]] : []), [L.estimateHead, `${L.rooms[S.inp.room]} ${fmtNum(r.geo.floor)} м²`, L[S.inp.city], L.tiers[S.tier]], [],
+  const rows = [...(activeBrand() ? [[brandLine(activeBrand())]] : []), [L.estimateHead, `${L.rooms[S.inp.room]} ${fmtNum(r.geo.floor)} м²`, L[S.inp.city], L.tiers[S.tier]], [],
     [L.materials + (r.laborOnly ? ` (${L.laborOnlyNote})` : ""), L.qty, "", "₸", L.sum, "Kaspi"],
     ...r.materials.map((m) => [`${matName(m)}: ${m.product || ""}`, num(m.qty), matUnit(m), m.price, m.sum, m.url || ""]),
     [], [L.labor, L.qty, "", "₸", L.sum],
@@ -999,7 +1014,7 @@ function downloadCsv() {
 function waEstimate() {
   if (!S.results) return;
   const L = t(), r = S.results[S.tier];
-  const head = (S.brand ? L.brandFrom(S.brand.name, S.brand.phone ? prettyPhone(S.brand.phone) : "") + ". " : "") + `${L.estimateHead}: ${L.rooms[S.inp.room]} ${fmtNum(r.geo.floor)} м² · ${L[S.inp.city]} · ${L.tiers[S.tier]}${r.laborOnly ? ` · ${L.laborShort}` : ""}`;
+  const head = (activeBrand() ? brandLine(activeBrand()) + ". " : "") + `${L.estimateHead}: ${L.rooms[S.inp.room]} ${fmtNum(r.geo.floor)} м² · ${L[S.inp.city]} · ${L.tiers[S.tier]}${r.laborOnly ? ` · ${L.laborShort}` : ""}`;
   track("wa");
   window.open("https://wa.me/?text=" + encodeURIComponent(L.waText(head, fmt(r.total), shareLink())), "_blank", "noopener");
 }
@@ -1098,6 +1113,7 @@ function bind() {
     if (S.shared) { location.href = "/"; return; } // смотрели чужую/пример — свой расчёт не трогаем
     if (!confirm(S.photo ? t().restartConfirm : t().restartConfirmManual)) return;
     // начать заново: забываем последний расчёт (квартира остаётся) и возвращаемся на главную
+    clearTimeout(saveTimer); S.noSave = true;
     try { localStorage.removeItem(SAVE_KEY); } catch {}
     location.href = "/";
   };
@@ -1140,17 +1156,7 @@ function bind() {
     const sb = brandContact();
     if (sb) { track("brand_contact"); window.open(sb.href, "_blank", "noopener"); return; }
     // сети бригад нет — не собираем заявки, а помогаем отправить смету своему мастеру
-    return waEstimate();
-    clearTimeout(S.leadTimer); // старый таймер закрытия не должен закрыть заново открытое окно
-    track("lead_open"); $("#leadMsg").textContent = ""; phoneError(false); $("#leadSend").disabled = false;
-    S.leadDone = false; $("#leadSend").textContent = t().leadSend; // после прошлой заявки кнопка была «Готово»
-    try {
-      const c = JSON.parse(localStorage.getItem(CONTACT_KEY) || "null");
-      const fm = $("#leadForm");
-      if (c && !fm.phone.value) { fm.name.value = c.name || ""; fm.phone.value = c.phone ? prettyPhone(c.phone) : ""; }
-    } catch {}
-    setSeg("#contactSeg", S.contact || "call");
-    $("#lead").showModal();
+    waEstimate();
   };
   $("#leadPhone").addEventListener("blur", () => { const p = normPhone($("#leadPhone").value); if (p) { $("#leadPhone").value = prettyPhone(p); phoneError(false); } });
   $("#noPhotoBtn").onclick = () => startManual();
@@ -1158,9 +1164,10 @@ function bind() {
   $("#brandForm").onsubmit = (e) => {
     e.preventDefault();
     const fd = new FormData(e.target), L = t();
-    const name = String(fd.get("name") || "").replace(/[<>~|]/g, "").trim().slice(0, 40);
+    const name = cleanName(fd.get("name"));
     if (!name) { $("#brandNow").className = "field-err"; $("#brandNow").textContent = L.brandNeedName; return; }
-    const phone = normPhone(fd.get("phone")) || "";
+    const rawPhone = String(fd.get("phone") || "").trim(), phone = normPhone(rawPhone) || "";
+    if (rawPhone && !phone) { $("#brandNow").className = "field-err"; $("#brandNow").textContent = L.phoneErr; return; }
     S.brand = { name, phone };
     try { localStorage.setItem(BRAND_KEY, JSON.stringify(S.brand)); } catch {}
     track("brand_on"); renderBrand(); if (S.results) renderBudget();
@@ -1184,7 +1191,9 @@ applyLang();
   if (q === "1" || q === "0") {
     history.replaceState(null, "", location.pathname + location.hash);
     setTimeout(() => toast(q === "1" ? t().payReturnOk : t().payReturnFail), 300);
-    if (q === "1") refreshCredits();
+    if (q === "1") { // подтверждение от Tiptop может прийти на пару секунд позже возврата — проверяем баланс несколько раз
+      let k = 0; const iv = setInterval(() => { refreshCredits(); if (++k >= 6) clearInterval(iv); }, 3000); refreshCredits();
+    }
   }
 }
 track("open");
