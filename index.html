@@ -44,7 +44,7 @@
 <body>
 <header class="top">
   <a class="brand" href="/"><svg class="logo" aria-hidden="true" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#1f6b57"/><clipPath id="lhh"><path d="M32 12.5 52 29v20.5a2.5 2.5 0 0 1-2.5 2.5h-35a2.5 2.5 0 0 1-2.5-2.5V29z"/></clipPath><g clip-path="url(#lhh)"><rect width="32" height="64" fill="#f5f1ea"/><rect x="32" width="32" height="64" fill="#f0a073"/></g><rect x="31" y="16" width="2" height="36" fill="#1f6b57"/><circle cx="32" cy="38" r="6.5" fill="#fff" stroke="#1f6b57" stroke-width="2.5"/></svg><span data-t="title">Ремонт по фото</span></a>
-  <div class="lang" role="group" aria-label="Язык">
+  <div class="lang" role="group" aria-label="Язык" data-ta="lang">
     <button type="button" data-lang="ru" aria-pressed="true">RU</button>
     <button type="button" data-lang="kk" aria-pressed="false">KZ</button>
   </div>
@@ -68,15 +68,15 @@
         <span aria-hidden="true">·</span>
   <a class="link" id="exampleLink" href="#e=s~bedroom~3.3~4.3~2.7~1~1~bare~1111110~p~mid~s~l~m~10~&amp;ex" data-t="example">Пример сметы</a>
       </div>
-    <ul class="trust" aria-label="Коротко">
+    <ul class="trust" aria-label="Коротко" data-ta="short">
       <li data-t="trust1">Бесплатно</li><li data-t="trust2">Без регистрации</li><li data-t="trust3">Цены Kaspi и бригад</li>
     </ul>
       </div>
       <div class="hero-demo">
     <div class="demo compare" id="demo">
-      <picture><source type="image/webp" srcset="/demo-before.webp"><img src="/demo-before.jpg" alt="Комната до ремонта: голые стены" width="768" height="1024"></picture>
-      <div class="after-wrap" id="demoAfter"><picture><source type="image/webp" srcset="/demo-after.webp"><img src="/demo-after.jpg" alt="Та же комната после ремонта" width="768" height="1024" loading="lazy"></picture></div>
-      <input type="range" id="demoSlider" min="0" max="100" value="50" aria-label="До / после">
+      <picture><source type="image/webp" srcset="/demo-before.webp"><img src="/demo-before.jpg" alt="Комната до ремонта: голые стены" data-talt="altBefore" width="768" height="1024"></picture>
+      <div class="after-wrap" id="demoAfter"><picture><source type="image/webp" srcset="/demo-after.webp"><img src="/demo-after.jpg" alt="Та же комната после ремонта" data-talt="altAfter" width="768" height="1024" loading="lazy"></picture></div>
+      <input type="range" id="demoSlider" min="0" max="100" value="50" aria-label="До / после" data-ta="ba">
       <div class="handle" id="demoHandle"><span></span></div>
       <b class="tag tag-l" data-t="before">Было</b>
       <b class="tag tag-r" data-t="after">Стало</b>
@@ -101,6 +101,7 @@
 <thead><tr><th scope="col">Комната</th><th scope="col">Эконом</th><th scope="col">Средний</th><th scope="col">Премиум</th></tr></thead>
 <tbody><tr><th scope="row">Спальня 14 м², голые стены</th><td data-label="Эконом">431 тыс. ₸</td><td data-label="Средний">735 тыс. ₸</td><td data-label="Премиум">1,41 млн ₸</td></tr><tr><th scope="row">Гостиная 20 м², старый ремонт</th><td data-label="Эконом">462 тыс. ₸</td><td data-label="Средний">882 тыс. ₸</td><td data-label="Премиум">1,78 млн ₸</td></tr><tr><th scope="row">Кухня 9 м², старый ремонт</th><td data-label="Эконом">345 тыс. ₸</td><td data-label="Средний">596 тыс. ₸</td><td data-label="Премиум">1,22 млн ₸</td></tr><tr><th scope="row">Санузел 4 м², голые стены</th><td data-label="Эконом">366 тыс. ₸</td><td data-label="Средний">554 тыс. ₸</td><td data-label="Премиум">1,31 млн ₸</td></tr><tr><th scope="row">Спальня 12 м², освежить</th><td data-label="Эконом">173 тыс. ₸</td><td data-label="Средний">353 тыс. ₸</td><td data-label="Премиум">576 тыс. ₸</td></tr></tbody></table></div>
 <p class="muted small">В Алматы — примерно так же. Цены материалов — Kaspi на 28 ноября 2026 г.; работы — медиана прайсов бригад. Итог ±15%: точнее скажет замерщик.</p><!--prices:end--></section>
+    <p class="seo-links"><a id="ptMore" href="/remont/" data-t="ptMore">Цены по комнатам и квартирам →</a></p>
 
     <section class="faq" id="faq"><!--faq:start--><h2>Вопросы</h2><details><summary>Насколько точная смета?</summary><p>Материалы — реальные цены Kaspi на дату проверки, количество считается по площади стен и пола с запасом на подрезку. Работы — медиана прайсов бригад Астаны и Алматы. Обычно итог отличается от цены бригады в пределах ±15%; точнее скажет замерщик на месте.</p></details><details><summary>Чем это лучше, чем спросить ChatGPT?</summary><p>Чат-бот называет цифры «из головы». Здесь смета считается по формулам из базы цен: у каждой позиции есть товар, количество, цена и ссылка, а итог сразу в трёх бюджетах.</p></details><details><summary>Картинка — это готовый дизайн-проект?</summary><p>Нет, это пример, как комната может выглядеть в выбранном стиле. Окна, двери и стены модель старается оставить на местах, но иногда ошибается — особенно с панорамным остеклением.</p></details><details><summary>Что не входит в смету?</summary><p>Мебель, бытовая техника, сантехника и вывоз старой мебели. Санузел и кухню считайте отдельными комнатами — для них своя плитка и работы.</p></details><details><summary>Куда уходит моё фото?</summary><p>Фото отправляется на обработку модели и на нашем сервере не сохраняется. Последний расчёт хранится только в вашем браузере, чтобы не пропал при перезагрузке.</p></details><details><summary>Это бесплатно?</summary><p>Смета и сверка цены бригады — бесплатно. Картинка «после ремонта» — одна в день бесплатно, больше — пакетом от 490 ₸ через Kaspi.</p></details><!--faq:end--></section>
     <section class="final card">
@@ -125,7 +126,7 @@
       <div class="compare" id="compare">
         <img id="imgBefore" alt="">
         <div class="after-wrap" id="afterWrap"><img id="imgAfter" alt=""></div>
-        <input type="range" id="slider" min="0" max="100" value="50" aria-label="До / после">
+        <input type="range" id="slider" min="0" max="100" value="50" aria-label="До / после" data-ta="ba">
         <div class="handle" id="handle"><span></span></div>
         <b class="tag tag-l" data-t="before">Было</b>
         <b class="tag tag-r" data-t="after">Стало</b>
@@ -162,19 +163,19 @@
           <div class="field"><span data-t="doors">Двери</span><div class="stepper" data-id="doors"><button type="button" data-d="-1" aria-label="−">−</button><output>1</output><button type="button" data-d="1" aria-label="+">+</button></div></div>
         </div>
         <p class="area" id="area"></p>
-        <div class="field"><span data-t="condition">Состояние</span><div class="seg seg4" id="condSeg" role="radiogroup" aria-label="Состояние"></div></div>
+        <div class="field"><span data-t="condition">Состояние</span><div class="seg seg4" id="condSeg" role="radiogroup" aria-label="Состояние" data-ta="cond"></div></div>
         <div class="field"><span data-t="scope">Что делаем</span><div class="checks" id="scope"></div></div>
 
         <details class="more" id="matBox"><summary data-t="matTitle">Материалы</summary>
-        <div class="field" id="floorField"><span data-t="floorType">Пол</span><div class="seg" id="floorSeg" role="radiogroup" aria-label="Пол">
+        <div class="field" id="floorField"><span data-t="floorType">Пол</span><div class="seg" id="floorSeg" role="radiogroup" aria-label="Пол" data-ta="floor">
           <button type="button" role="radio" data-v="laminate" data-t="floorLam">Ламинат</button>
           <button type="button" role="radio" data-v="tile" data-t="floorTile">Плитка</button>
         </div></div>
-        <div class="field" id="wallFinishField"><span data-t="wallFinish">Стены</span><div class="seg" id="wallSeg" role="radiogroup" aria-label="Стены">
+        <div class="field" id="wallFinishField"><span data-t="wallFinish">Стены</span><div class="seg" id="wallSeg" role="radiogroup" aria-label="Стены" data-ta="walls">
           <button type="button" role="radio" data-v="paint" data-t="paint">Покраска</button>
           <button type="button" role="radio" data-v="wallpaper" data-t="wallpaper">Обои</button>
         </div></div>
-        <div class="field" id="ceilField"><span data-t="ceilingType">Потолок</span><div class="seg" id="ceilSeg" role="radiogroup" aria-label="Потолок">
+        <div class="field" id="ceilField"><span data-t="ceilingType">Потолок</span><div class="seg" id="ceilSeg" role="radiogroup" aria-label="Потолок" data-ta="ceil">
           <button type="button" role="radio" data-v="stretch" data-t="ceilStretch">Натяжной</button>
           <button type="button" role="radio" data-v="paint" data-t="ceilPaint">Шпаклёвка и покраска</button>
         </div></div>
@@ -195,9 +196,16 @@
         </div>
         <div id="details" hidden></div>
         <div class="stages" id="stages"></div>
+        <details class="more" id="planBox"><summary data-t="planTitle">План по дням и что купить</summary>
+          <div class="plan-start"><label for="planStart" data-t="planStart">Начало работ</label><input id="planStart" type="date"></div>
+          <p class="plan-left" id="planLeft" role="status"></p>
+          <ol class="plan" id="planList"></ol>
+          <p class="muted small" data-t="planNote"></p>
+          <div class="row-btns"><button type="button" class="ghost" id="planCopy" data-t="planCopy">Скопировать список покупок</button><button type="button" class="ghost" id="planReset" data-t="planReset">Снять галочки</button></div>
+        </details>
         <details class="more" id="optBox"><summary data-t="optTitle">Настройки сметы</summary>
         <label class="labor-only"><input type="checkbox" id="laborOnly"><span data-t="laborOnly">Материалы покупаю сам — посчитать только работу</span></label>
-        <div class="field reserve" id="reserveField"><span data-t="reserveLabel">Запас на непредвиденное</span><div class="seg" id="reserveSeg" role="radiogroup" aria-label="Запас">
+        <div class="field reserve" id="reserveField"><span data-t="reserveLabel">Запас на непредвиденное</span><div class="seg" id="reserveSeg" role="radiogroup" aria-label="Запас" data-ta="reserve">
           <button type="button" role="radio" data-v="0" data-t="reserveNone">Без запаса</button>
           <button type="button" role="radio" data-v="0.05">5%</button>
           <button type="button" role="radio" data-v="0.1">10%</button>
@@ -226,7 +234,7 @@
           <p class="pay-ok" id="brandNow" role="status"></p>
         </details>
         <div class="notes"><p class="muted small" id="checked"></p> <p class="muted small" data-t="notIncluded"></p></div>
-        <div class="fb" id="fb"><span data-t="fbQ">Смета похожа на правду?</span><button type="button" class="chip-btn" data-v="yes" aria-label="Да">👍</button><button type="button" class="chip-btn" data-v="no" aria-label="Нет">👎</button></div>
+        <div class="fb" id="fb"><span data-t="fbQ">Смета похожа на правду?</span><button type="button" class="chip-btn" data-v="yes" aria-label="Да" data-ta="yes">👍</button><button type="button" class="chip-btn" data-v="no" aria-label="Нет" data-ta="no">👎</button></div>
       </section>
 
       <section class="card" id="flat" hidden>
@@ -253,13 +261,13 @@
 
 <dialog id="lead">
   <form id="leadForm" method="dialog">
-    <button type="button" class="x" id="leadClose" aria-label="Закрыть">×</button>
+    <button type="button" class="x" id="leadClose" aria-label="Закрыть" data-ta="close">×</button>
     <h2 data-t="leadTitle">Предложения от бригад</h2>
     <p class="lead-sum" id="leadSum"></p>
     <label class="field"><span data-t="leadName">Имя</span><input name="name" autocomplete="name" maxlength="60"></label>
     <label class="field"><span data-t="leadPhone">Телефон</span><input name="phone" id="leadPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+7 7__ ___ __ __" required aria-describedby="phoneErr"></label>
     <p class="field-err" id="phoneErr" hidden></p>
-    <div class="field"><span data-t="leadContact">Как удобнее связаться</span><div class="seg" id="contactSeg" role="radiogroup" aria-label="Связь">
+    <div class="field"><span data-t="leadContact">Как удобнее связаться</span><div class="seg" id="contactSeg" role="radiogroup" aria-label="Связь" data-ta="contact">
       <button type="button" role="radio" data-v="call" data-t="contactCall">Звонок</button>
       <button type="button" role="radio" data-v="wa">WhatsApp</button>
     </div></div>
@@ -273,7 +281,7 @@
 
 <dialog id="pay" aria-labelledby="payTitle">
   <div class="pay-in">
-    <button type="button" class="x" id="payClose" aria-label="Закрыть">×</button>
+    <button type="button" class="x" id="payClose" aria-label="Закрыть" data-ta="close">×</button>
     <h2 id="payTitle" data-t="payTitle">Ещё картинки «после ремонта»</h2>
     <p class="muted" id="payLead"></p>
     <div class="packs" id="packs"></div>

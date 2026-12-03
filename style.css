@@ -549,3 +549,53 @@ details.more.mini > summary { min-height: 44px; }
 .alt-links .link { text-decoration: none; padding: 10px 2px; margin: 0; }
 .alt-links .link:hover { text-decoration: underline; }
 #pay .x { position: sticky; top: 0; float: right; margin: -6px -4px 0 8px; z-index: 2; }
+
+/* страницы для поиска: /remont/… */
+.seo-main { max-width: 760px; margin: 0 auto; padding: 8px 16px 32px; }
+.seo-main h1 { font-size: clamp(26px, 6.5vw, 38px); line-height: 1.12; letter-spacing: -.02em; margin: 6px 0 12px; text-wrap: balance; }
+.seo-main > .card, .seo-main > .faq { margin-top: 16px; }
+.seo-main h3 { font-size: 16px; margin: 18px 0 4px; }
+.seo-main .lines li.tot { font-size: 16px; font-weight: 700; }
+.seo-main .lines li.tot .s { color: var(--accent); }
+.crumbs { font-size: 13px; color: var(--muted); margin-top: 14px; }
+.crumbs a { color: var(--muted); }
+.lang a { display: inline-flex; align-items: center; padding: 6px 12px; min-height: 36px; border-radius: 999px; font-size: 14px; font-weight: 600; color: var(--muted); text-decoration: none; }
+.lang a[aria-current="page"] { background: var(--ink); color: var(--on-ink); }
+a.btn { text-decoration: none; display: flex; align-items: center; justify-content: center; color: inherit; }
+a.primary.btn { color: #fff; flex: 1.3; }
+.cta-card .row-btns { flex-wrap: wrap; }
+.cta-card .row-btns > * { min-width: 220px; }
+.links .chips a { border: 1px solid var(--line); border-radius: 999px; padding: 10px 14px; min-height: 44px; display: inline-flex; align-items: center; color: var(--ink); text-decoration: none; background: var(--surface); font-weight: 600; font-size: 14px; }
+.links p a { color: var(--accent); }
+.pt.rates td { font-size: 13px; }
+.pt .q { color: var(--muted); font-size: 12px; font-weight: 400; }
+.pt th a { color: var(--accent); }
+.seo-links { text-align: center; font-size: 14px; margin: 18px 0 0; }
+.seo-links a { color: var(--accent); }
+
+/* план по дням и список покупок */
+.plan-start { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 4px 0 8px; font-weight: 600; font-size: 14px; }
+.plan-start input { min-height: 44px; border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; background: var(--card); color: var(--ink); font: inherit; }
+.plan-left { margin: 6px 0 4px; font-weight: 700; color: var(--warm); }
+.plan-left.ok { color: var(--accent); }
+.plan { list-style: none; margin: 0; padding: 0; counter-reset: st; }
+.pl-st { position: relative; padding: 10px 0 10px 30px; border-top: 1px solid var(--line); }
+.pl-st::before { counter-increment: st; content: counter(st); position: absolute; left: 0; top: 11px; width: 22px; height: 22px; border-radius: 50%; background: var(--accent-soft, #e3efe9); color: var(--accent); font-size: 12px; font-weight: 700; display: grid; place-items: center; }
+.pl-h { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; align-items: baseline; }
+.pl-d { color: var(--muted); font-size: 13px; white-space: nowrap; }
+.pl-st .q { color: var(--muted); font-size: 13px; margin: 2px 0 0; }
+.pl-by { margin: 8px 0 2px; font-size: 13px; font-weight: 600; color: var(--warm); }
+.pl-list { list-style: none; margin: 0; padding: 0; }
+.pl-buy { display: grid; grid-template-columns: 24px 1fr auto; gap: 4px 8px; align-items: start; padding: 8px 0; font-size: 14px; cursor: pointer; }
+.pl-buy input { width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--accent); }
+.pl-buy a { color: var(--accent); font-size: 13px; text-decoration: none; overflow-wrap: anywhere; }
+.pl-buy .s { font-weight: 600; white-space: nowrap; }
+.pl-buy.done > span { opacity: .55; }
+.pl-buy.done b { text-decoration: line-through; }
+#planBox .row-btns { flex-wrap: wrap; }
+@media print { #planBox:not([open]) { display: none; } }
+
+.seo .lang a { min-height: 44px; }
+.crumbs a, .links p a { display: inline-block; padding: 12px 0; }
+.crumbs { line-height: 1.2; }
+@media print { #planBox .row-btns, #planBox .plan-start, #planBox .pl-buy input { display: none !important; } }

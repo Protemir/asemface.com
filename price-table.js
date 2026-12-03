@@ -10,6 +10,17 @@ export const SAMPLES = [
   ["refresh", { room: "bedroom", width: 3, length: 4, height: 2.7, windows: 1, doors: 1, condition: "needs_cosmetic" }],
 ];
 
+const KK_MONTHS = ["қаңтар", "ақпан", "наурыз", "сәуір", "мамыр", "маусым", "шілде", "тамыз", "қыркүйек", "қазан", "қараша", "желтоқсан"];
+// «28 ноября 2026 г.» / «2026 ж. 28 қараша»; short — без года, месяц коротко (ru) / полностью (kk)
+const KK_DAT = ["қаңтарға", "ақпанға", "наурызға", "сәуірге", "мамырға", "маусымға", "шілдеге", "тамызға", "қыркүйекке", "қазанға", "қарашаға", "желтоқсанға"];
+export function fmtDate(d, lang, { year = true, short = false, dative = false } = {}) {
+  if (typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d)) d = new Date(d + "T00:00:00"); // как местную дату, не UTC
+  if (!(d instanceof Date)) d = new Date(d);
+  if (isNaN(d)) return "";
+  if (lang === "kk") return `${year ? `${d.getFullYear()} ж. ` : ""}${d.getDate()} ${(dative ? KK_DAT : KK_MONTHS)[d.getMonth()]}`;
+  return d.toLocaleDateString("ru-RU", year ? { day: "numeric", month: "long", year: "numeric" } : { day: "numeric", month: short ? "short" : "long" });
+}
+
 // «431 тыс. ₸», «1,41 млн ₸» — полная сумма в три колонки на телефоне не влезает
 export function short(n, L) {
   const nb = " ";
@@ -34,12 +45,12 @@ export function priceTableHTML(P, L, locale = "ru-RU", city = "astana") {
   const other = city === "almaty" ? L.ptAstana(astana && almaty ? Math.round(((astana - almaty) / almaty) * 100) : 0) : L.ptAlmaty(diff);
   return `<h2>${esc(city === "almaty" ? L.ptTitleAlmaty : L.ptTitle)}</h2>
 <p class="muted">${esc(L.ptSub)}</p>
-<div class="seg pt-city" role="radiogroup" aria-label="Город">${["astana", "almaty"].map((c) => `<button type="button" role="radio" data-city="${c}" aria-checked="${c === city}">${esc(L[c])}</button>`).join("")}</div>`
+<div class="seg pt-city" role="radiogroup" aria-label="${esc(L.aria?.city || "Город")}">${["astana", "almaty"].map((c) => `<button type="button" role="radio" data-city="${c}" aria-checked="${c === city}">${esc(L[c])}</button>`).join("")}</div>`
   + `
 <div class="pt-wrap"><table class="pt">
 <thead><tr><th scope="col">${esc(L.ptRoom)}</th>${TIERS.map((tr) => `<th scope="col">${esc(L.tiers[tr])}</th>`).join("")}</tr></thead>
 <tbody>${rows}</tbody></table></div>
-<p class="muted small">${esc(other)} ${esc(L.pricesChecked(P.checked ? new Date(P.checked).toLocaleDateString(locale, { day: "numeric", month: "long", year: "numeric" }) : ""))}</p>`;
+<p class="muted small">${esc(other)} ${esc(L.pricesChecked(P.checked ? fmtDate(P.checked, /^kk/.test(locale) ? "kk" : "ru") : ""))}</p>`;
 }
 
 // Пример сметы на главной: 5 самых крупных материалов с товарами и ссылками на Kaspi + итоги

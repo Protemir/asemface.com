@@ -1,6 +1,6 @@
 import { T } from "./i18n.js";
-import { estimate, defaultScope, geometry, TIERS, RESERVES } from "./estimate.js";
-import { priceTableHTML, sampleHTML, faqHTML, short } from "./price-table.js";
+import { estimate, defaultScope, geometry, plan, TIERS, RESERVES } from "./estimate.js";
+import { priceTableHTML, sampleHTML, faqHTML, short, fmtDate } from "./price-table.js";
 
 const $ = (s) => document.querySelector(s);
 const ROOMS = ["bedroom", "living", "kitchen", "bathroom", "hallway", "kids", "office", "other"];
@@ -33,6 +33,13 @@ const S = {
 };
 
 function pickLang() {
+  // ?lang=kk — со страниц цен на казахском
+  const q = new URLSearchParams(location.search).get("lang");
+  if (q === "ru" || q === "kk") {
+    try { localStorage.setItem("lang", q); } catch {}
+    try { const u = new URL(location.href); u.searchParams.delete("lang"); history.replaceState(null, "", u.pathname + u.search + u.hash); } catch {}
+    return q;
+  }
   try { const s = localStorage.getItem("lang"); if (s === "ru" || s === "kk") return s; } catch {}
   return /^kk/i.test(navigator.language || "") ? "kk" : "ru";
 }
@@ -54,6 +61,9 @@ function applyLang() {
     if (typeof v === "string") el.textContent = v;
   }
   for (const b of document.querySelectorAll(".lang button")) b.setAttribute("aria-pressed", String(b.dataset.lang === S.lang));
+  for (const el of document.querySelectorAll("[data-ta]")) { const v = L.aria?.[el.dataset.ta]; if (v) el.setAttribute("aria-label", v); }
+  for (const el of document.querySelectorAll("[data-talt]")) { const v = L.aria?.[el.dataset.talt]; if (v) el.alt = v; }
+  if ($("#ptMore")) $("#ptMore").href = S.lang === "kk" ? "/kk/remont/" : "/remont/";
   document.title = `${L.title} — ${S.lang === "kk" ? "Астана мен Алматы бағасымен смета" : "смета по ценам Астаны и Алматы"}`;
   $("#room").innerHTML = ROOMS.map((r) => `<option value="${r}">${L.rooms[r]}</option>`).join("");
   $("#room").value = S.inp.room;
@@ -87,8 +97,8 @@ const setHint = () => {
   const ex = S.shared && S.example, own = S.shared && S.ownLink;
   $("#checkHint").textContent = ex || own ? L.checkHintManual : S.shared ? L.checkHintShared : S.manualMode || S.manual ? L.checkHintManual : L.checkHint;
   const sb = S.shared && !ex && !own && S.sharedBrand;
-  $("#boxTitle").textContent = ex ? L.exampleTitle : own ? L.ownTitle : sb ? L.brandShared(sb.name) : S.shared ? L.sharedTitle : L.manualTitle;
-  $("#boxText").textContent = ex ? L.exampleText : own ? L.ownText : sb ? L.brandSharedText(sb.phone ? prettyPhone(sb.phone) : "") : S.shared ? L.sharedText : L.manualText;
+  $("#boxTitle").textContent = ex ? L.exampleTitle : own ? (S.ptLink ? L.ptLinkTitle : L.ownTitle) : sb ? L.brandShared(sb.name) : S.shared ? L.sharedTitle : L.manualTitle;
+  $("#boxText").textContent = ex ? L.exampleText : own ? (S.ptLink ? L.ptLinkText : L.ownText) : sb ? L.brandSharedText(sb.phone ? prettyPhone(sb.phone) : "") : S.shared ? L.sharedText : L.manualText;
   $("#presets").hidden = !S.manualMode;
   $("#shareBtn").textContent = S.photo ? L.share : L.shareEstimate;
 };
@@ -148,13 +158,14 @@ function renderBudget() {
     const r = S.results[tr];
     return `<button type="button" class="tier" data-tier="${tr}" aria-pressed="${tr === S.tier}">
       <span class="n">${L.tiers[tr]}</span><span class="p">${fmt(r.total)}</span>
-      <span class="h">${L.tierHint[tr]}</span><span class="d">${L.days(r.days)} · ${untilText(r.days)}</span><span class="pm">${fmt(r.perM2)} ${L.perM2}</span></button>`;
+      <span class="h">${L.tierHint[tr]}</span><span class="d">${r.days ? `${L.days(r.days)} · ${untilText(r.days)}` : ""}</span><span class="pm">${fmt(r.perM2)} ${L.perM2}</span></button>`;
   }).join("");
   if (!$("#details").hidden) renderDetails();
   renderDiff();
   renderStages();
+  if ($("#planBox")?.open) renderPlan();
   if (!$("#quoteOut").hidden) checkQuote(); // цена бригады сверяется с новой сметой
-  const d = S.prices?.checked ? new Date(S.prices.checked).toLocaleDateString(S.lang === "kk" ? "kk-KZ" : "ru-RU", { day: "numeric", month: "long", year: "numeric" }) : "";
+  const d = S.prices?.checked ? fmtDate(S.prices.checked, S.lang) : "";
   $("#checked").textContent = L.pricesChecked(d);
   {
     const other = S.inp.city === "almaty" ? "astana" : "almaty";
@@ -164,7 +175,7 @@ function renderBudget() {
     $("#liveTotal").textContent = L.liveTotal(L.tiers[S.tier], fmt(cur.total));
   }
   {
-    const dt = new Date().toLocaleDateString(S.lang === "kk" ? "kk-KZ" : "ru-RU", { day: "numeric", month: "long", year: "numeric" });
+    const dt = fmtDate(new Date(), S.lang);
     const b = activeBrand(), g0 = geometry(S.inp);
     const what = `${L.rooms[S.inp.room]} ${fmtNum(g0.floor)} м² · ${L[S.inp.city]} · ${L.conds[S.inp.condition] || ""} · ${L.tiers[S.tier]}`;
     $("#printHead").textContent = (b ? `${brandLine(b)} · ` : "") + what + " · " + L.printHead(dt, shareLink());
@@ -589,14 +600,22 @@ function renderFlat() {
 
 // ---------- ссылка на смету: получатель видит те же цифры (без фото) ----------
 const SCOPE_KEYS = ["floor", "walls", "ceiling", "doors", "electric", "screed", "apron"];
+// FNV-1a → 5 знаков base36
+const tailSum = (s) => { let h = 0x811c9dc5; for (const ch of s) { h ^= ch.codePointAt(0); h = Math.imul(h, 16777619) >>> 0; } return h.toString(36).slice(0, 5); };
+const cleanTail = (s) => s.replace(/[\uD800-\uDFFF]/g, (c, i, str) => (/[\uD800-\uDBFF]/.test(c) && /[\uDC00-\uDFFF]/.test(str[i + 1] || "")) || (/[\uDC00-\uDFFF]/.test(c) && /[\uD800-\uDBFF]/.test(str[i - 1] || "")) ? c : "");
 function shareLink() {
   const i = S.inp, sc = { ...defaultScope(i), ...(i.scope || {}) };
   const bits = SCOPE_KEYS.map((k) => (sc[k] ? 1 : 0)).join("");
   const q = [i.city === "almaty" ? "a" : "s", i.room, i.width, i.length, i.height, i.windows, i.doors, i.condition, bits, sc.wallFinish === "wallpaper" ? "w" : "p", S.tier, sc.ceilingType === "paint" ? "c" : "s", sc.floorType === "tile" ? "t" : "l", i.laborOnly ? "o" : "m",
-    String(RESERVES.includes(+i.reserve) ? Math.round(+i.reserve * 100) : 10),
-    Object.entries(i.prices || {}).filter(([k, v]) => /^[a-z_]+@(econ|mid|premium)$/.test(k) && +v > 0).map(([k, v]) => `${k}.${Math.round(v)}`).join(","),
-    activeBrand() ? `${activeBrand().name}|${(activeBrand().phone || "").replace(/[^\d+]/g, "")}` : ""].join("~").replace(/~+$/, "");
-  return `${siteOrigin()}/#e=${encodeURIComponent(q.replace(/[\uD800-\uDFFF]/g, (c, i, str) => (/[\uD800-\uDBFF]/.test(c) && /[\uDC00-\uDFFF]/.test(str[i + 1] || "")) || (/[\uDC00-\uDFFF]/.test(c) && /[\uD800-\uDBFF]/.test(str[i - 1] || "")) ? c : ""))}`;
+    "", "", ""];
+  const pr = Object.entries(i.prices || {}).filter(([k, v]) => /^[a-z_]+@(econ|mid|premium)$/.test(k) && +v > 0).map(([k, v]) => `${k}.${Math.round(v)}`).join(",");
+  const br = activeBrand() ? `${activeBrand().name}|${(activeBrand().phone || "").replace(/[^\d+]/g, "")}` : "";
+  const res = String(RESERVES.includes(+i.reserve) ? Math.round(+i.reserve * 100) : 10);
+  // ссылки на сайт уходят с суммированием уже очищенных строк (как их увидит получатель)
+  q[14] = pr || br ? `${res}.${tailSum(`${pr}~${cleanTail(br)}`)}` : res; q[15] = pr; q[16] = br;
+  q.splice(17);
+  const qs = q.join("~").replace(/~+$/, "");
+  return `${siteOrigin()}/#e=${encodeURIComponent(qs.replace(/[\uD800-\uDFFF]/g, (c, i, str) => (/[\uD800-\uDBFF]/.test(c) && /[\uDC00-\uDFFF]/.test(str[i + 1] || "")) || (/[\uDC00-\uDFFF]/.test(c) && /[\uD800-\uDBFF]/.test(str[i - 1] || "")) ? c : ""))}`;
 }
 function openShared() {
   const m = location.hash.match(/^#e=([^&]+)/);
@@ -617,7 +636,11 @@ function openShared() {
   if (p[11] === "c") inp.scope.ceilingType = "paint";
   if (p[12] === "t") inp.scope.floorType = "tile";
   if (p[13] === "o") inp.laborOnly = true;
-  if (["0", "5", "10"].includes(p[14])) inp.reserve = +p[14] / 100;
+  const [resv, sum] = String(p[14] || "").split(".");
+  if (["0", "5", "10"].includes(resv)) inp.reserve = +resv / 100;
+  // хвост обрезан (сумма не сходится) — свои цены и мастера не берём: лучше рыночные цены, чем искажённые
+  S.linkCut = false;
+  if (sum && sum !== tailSum(`${p[15] || ""}~${cleanTail(p[16] || "")}`)) { p[15] = ""; p[16] = ""; S.linkCut = true; }
   if (p[15]) {
     inp.prices = {};
     for (const pair of p[15].split(",")) {
@@ -637,7 +660,8 @@ function openShared() {
   S.tier = TIERS.includes(p[10]) ? p[10] : "mid";
   S.shared = true;
   S.example = /&ex$/.test(location.hash);
-  S.ownLink = /&own$/.test(location.hash);
+  S.ownLink = /&(own|pt)$/.test(location.hash);
+  S.ptLink = /&pt$/.test(location.hash); // пришли со страницы цен /remont/…
   // пример: город — тот, что определили по местоположению
   if (S.example && S.geoCity) inp.city = S.geoCity;
   window.scrollTo({ top: 0 });
@@ -648,7 +672,7 @@ function openShared() {
   $("#hero").hidden = true; $("#work").hidden = false;
   $(".visual").classList.add("no-photo");
   buildScope(); syncForm(); setHint();
-  track(S.example ? "example_open" : S.ownLink ? "own_open" : "shared_open");
+  track(S.example ? "example_open" : S.ptLink ? "pt_open" : S.ownLink ? "own_open" : "shared_open");
   return true;
 }
 
@@ -915,12 +939,14 @@ const isLocal = () => /^(localhost|127\.0\.0\.1)(:|$)/.test(location.host);
 const siteOrigin = () => (isLocal() ? "https://" + SITE : location.origin);
 
 // ---------- дата окончания: рабочие дни Пн–Сб (бригады работают 6 дней), начиная с завтра ----------
-function addWorkdays(n) {
-  const d = new Date();
+// start — первый рабочий день (если задан в плане); без него — завтра
+function addWorkdays(n, start = null) {
+  const d = start ? new Date(start) : new Date();
+  if (start) { if (d.getDay() === 0) d.setDate(d.getDate() + 1); if (n <= 1) return d; n -= 1; }
   for (let left = n; left > 0; ) { d.setDate(d.getDate() + 1); if (d.getDay() !== 0) left--; }
   return d;
 }
-const untilText = (days) => t().until(addWorkdays(days).toLocaleDateString(S.lang === "kk" ? "kk-KZ" : "ru-RU", { day: "numeric", month: "short" }));
+const untilText = (days) => t().until(fmtDate(addWorkdays(days, planStartDate()), S.lang, { year: false, short: true, dative: true }));
 
 // ---------- знаю только площадь: делаем комнату в пропорции нынешних размеров ----------
 function fromArea() {
@@ -965,6 +991,116 @@ function renderStages() {
   $("#stages").innerHTML = `<div class="st-head">${esc(L.stTitle)}</div>
     <div class="st-bar" aria-hidden="true">${parts.map(([k, v]) => `<span class="st-${k}" style="flex-grow:${v}"></span>`).join("")}</div>
     <ul class="st-legend">${parts.map(([k, v]) => `<li><i class="st-${k}"></i>${esc(k === "other" && r.laborOnly ? L.reserveName(r.extras[0]?.pct ?? 10) : L.stages[k])}<b>${short(v, L)}</b></li>`).join("")}</ul>`;
+}
+
+// ---------- план по дням и список покупок с галочками (галочки и дата — только в этом браузере) ----------
+const BOUGHT_KEY = "remont:bought", START_KEY = "remont:start";
+let bought = {};
+try { const b = JSON.parse(localStorage.getItem(BOUGHT_KEY) || "{}"); if (b && typeof b === "object" && !Array.isArray(b)) bought = b; } catch {}
+const boughtKey = (m) => `${S.inp.city}|${S.inp.room}|${geometry(S.inp).floor}|${m.id}@${S.tier}:${m.qty}`;
+function saveBought() {
+  const keys = Object.keys(bought);
+  if (keys.length > 300) for (const k of keys.slice(0, keys.length - 300)) delete bought[k];
+  try { localStorage.setItem(BOUGHT_KEY, JSON.stringify(bought)); } catch {}
+}
+const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+function planStartDate() {
+  let v = null;
+  try { v = localStorage.getItem(START_KEY); } catch {}
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(v || "")) { const d = new Date(v + "T00:00:00"); if (!isNaN(d) && d >= today) return d; }
+  return null; // не задано или уже прошло — считаем с завтра
+}
+function planStart() {
+  const d = planStartDate();
+  if (d) return d;
+  const x = new Date(); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() + 1);
+  if (x.getDay() === 0) x.setDate(x.getDate() + 1);
+  return x;
+}
+function renderPlan() {
+  const L = t(), r = S.results?.[S.tier];
+  if (!r) return;
+  const p = plan(r), start = planStart();
+  if (document.activeElement !== $("#planStart")) $("#planStart").value = isoDay(start);
+  $("#planStart").min = isoDay(new Date());
+  const day = (n, dative) => fmtDate(addWorkdays(n, start), S.lang, { year: false, short: true, dative });
+  if (!p.stages.length) { $("#planList").innerHTML = `<li class="muted">${esc(L.planEmpty)}</li>`; $("#planLeft").textContent = ""; return; }
+  let left = 0, leftSum = 0, all = 0;
+  $("#planList").innerHTML = p.stages.map((s) => {
+    const when = s.from === s.to ? day(s.from) : `${day(s.from)} – ${day(s.to)}`;
+    const works = s.works.map((id) => (L.work[id] || id)).join(", ");
+    const buys = s.buy.map((m) => {
+      all++;
+      const k = boughtKey(m), ok = !!bought[k];
+      if (!ok) { left++; leftSum += m.sum; }
+      return `<li><label class="pl-buy${ok ? " done" : ""}"><input type="checkbox" data-k="${esc(k)}"${ok ? " checked" : ""}><span><b>${esc(L.mat[m.id] || m.name)}</b> · ${fmtNum(m.qty)} ${esc(matUnit(m))}<br>${/^https:\/\//.test(m.url || "") ? `<a href="${esc(m.url)}" target="_blank" rel="noopener nofollow">${esc(m.product)}</a>` : `<span class="q">${esc(m.product || "")}</span>`}</span><span class="s">${fmt(m.sum)}</span></label></li>`;
+    }).join("");
+    return `<li class="pl-st"><div class="pl-h"><b>${esc(L.planSt[s.key] || s.key)}</b><span class="pl-d">${esc(L.planDays(s.from, s.to))} · ${esc(when)}</span></div>
+      ${works ? `<p class="q">${esc(works)}${s.dry ? ` · ${esc(L.planDry(s.dry))}` : ""}</p>` : ""}
+      ${buys ? `<p class="pl-by">${esc(L.planBuyBy(day(s.from, true)))}</p><ul class="pl-list">${buys}</ul>` : ""}</li>`;
+  }).join("");
+  renderPlanLeft();
+}
+function renderPlanLeft() {
+  const L = t(), r = S.results?.[S.tier];
+  if (!r) return;
+  const items = plan(r).stages.flatMap((s) => s.buy);
+  const rest = items.filter((m) => !bought[boughtKey(m)]);
+  const leftSum = rest.reduce((a, m) => a + m.sum, 0);
+  $("#planLeft").textContent = !items.length ? "" : rest.length ? L.planLeft(rest.length, items.length, fmt(leftSum)) : L.planAll;
+  $("#planLeft").className = "plan-left" + (items.length && !rest.length ? " ok" : "");
+}
+function planText() {
+  const L = t(), r = S.results?.[S.tier];
+  if (!r) return "";
+  const p = plan(r), start = planStart();
+  const day = (n) => fmtDate(addWorkdays(n, start), S.lang, { year: false, short: true, dative: true });
+  const lines = [`${L.planTitle} — ${L.rooms[S.inp.room] || ""} ${fmtNum(geometry(S.inp).floor)} м², ${L.tiers[S.tier]}`];
+  for (const s of p.stages) {
+    if (!s.buy.length) continue;
+    lines.push("", `${L.planSt[s.key] || s.key} — ${L.planBuyBy(day(s.from))}`);
+    for (const m of s.buy) lines.push(`${bought[boughtKey(m)] ? "☑" : "☐"} ${L.mat[m.id] || m.name}: ${m.product || ""} — ${fmtNum(m.qty)} ${matUnit(m)} — ${fmt(m.sum)}${m.url ? " " + m.url : ""}`);
+  }
+  return lines.join("\n");
+}
+function bindPlan() {
+  const box = $("#planBox");
+  box.addEventListener("toggle", () => { if (box.open) { renderPlan(); if (!S.planSeen) { S.planSeen = true; track("plan_open"); } } });
+  $("#planList").addEventListener("change", (e) => {
+    const k = e.target?.dataset?.k;
+    if (!k) return;
+    if (e.target.checked) bought[k] = 1; else delete bought[k];
+    saveBought();
+    e.target.closest(".pl-buy")?.classList.toggle("done", e.target.checked);
+    renderPlanLeft();
+    if (!S.shopSeen) { S.shopSeen = true; track("shop_check"); }
+  });
+  const setStart = () => {
+    const v = $("#planStart").value;
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return;
+    const d = new Date(v + "T00:00:00");
+    if (isNaN(d) || d < today || d.getFullYear() > today.getFullYear() + 2) return; // недонабранная или прошедшая дата — ждём
+    if (d.getDay() === 0) d.setDate(d.getDate() + 1); // в воскресенье бригады не работают
+    try { localStorage.setItem(START_KEY, isoDay(d)); } catch {}
+    if (S.results) renderBudget(); // «до какого числа» у уровней — тоже от даты начала
+    if (!S.dateSeen) { S.dateSeen = true; track("plan_date"); }
+  };
+  $("#planStart").addEventListener("change", setStart);
+  $("#planStart").addEventListener("blur", () => { setStart(); if (S.results) renderPlan(); });
+  $("#planCopy").onclick = async () => {
+    const text = planText();
+    if (!text) return;
+    try { await navigator.clipboard.writeText(text); toast(t().copied); } catch { toast(t().copyFail); }
+    track("shop_open");
+  };
+  $("#planReset").onclick = () => {
+    const r = S.results?.[S.tier];
+    if (!r) return;
+    for (const m of r.materials) delete bought[boughtKey(m)];
+    saveBought(); renderPlan();
+  };
 }
 
 // ---------- сверить цену бригады с этой сметой ----------
@@ -1182,6 +1318,7 @@ function bind() {
 }
 
 bind();
+bindPlan();
 watchActions();
 demoSlider();
 applyLang();
@@ -1199,6 +1336,7 @@ applyLang();
 track("open");
 S.flat = loadFlat();
 if (!openShared()) restore();
+else if (S.linkCut) setTimeout(() => toast(t().linkCut), 400);
 loadPrices();
 fetch(API + "/api/health").then((r) => r.json()).then((h) => {
   if (h.ai === "out") $("#aiBanner").hidden = false;
@@ -1233,7 +1371,7 @@ document.addEventListener("paste", (e) => {
 });
 // вторая ссылка на смету в той же вкладке меняет только #, без перезагрузки
 window.addEventListener("hashchange", () => {
-  if (openShared()) { if (S.prices) recalc(); return; }
+  if (openShared()) { if (S.prices) recalc(); if (S.linkCut) toast(t().linkCut); return; }
   if (S.shared && !/^#e=/.test(location.hash)) location.reload(); // вернулись «Назад» со сметы по ссылке
 });
 

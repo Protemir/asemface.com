@@ -238,7 +238,7 @@ export function estimate(inp, tier, P) {
     const reserve = Math.round(laborL * reserveRate(inp));
     const totalL = round1000(laborL + reserve);
     return { tier, city, laborOnly: true, total: totalL, matSum: matL, laborSum: laborL, materials: mats, labor, extras: reserve ? [{ id: "reserve", pct: Math.round(reserveRate(inp) * 100), sum: reserve }] : [],
-      days: duration(labor, tier, s), perM2: g.floor ? round1000(totalL / g.floor) : 0, geo: g };
+      days: labor.length ? plan({ tier, labor, materials: mats }).total : 0, perM2: g.floor ? round1000(totalL / g.floor) : 0, geo: g };
   }
   const extras = [];
   if (matSum > 0) {
@@ -250,7 +250,7 @@ export function estimate(inp, tier, P) {
   if (rr > 0 && sub > 0) extras.push({ id: "reserve", pct: Math.round(rr * 100), sum: Math.round(sub * rr) });             // непредвиденное
   const total = round1000(sub * (1 + rr));
 
-  return { tier, city, total, matSum, laborSum, materials: mats, labor, extras, days: duration(labor, tier, s), perM2: g.floor ? round1000(total / g.floor) : 0, geo: g };
+  return { tier, city, total, matSum, laborSum, materials: mats, labor, extras, days: labor.length ? plan({ tier, labor, materials: mats }).total : 0, perM2: g.floor ? round1000(total / g.floor) : 0, geo: g };
 }
 
 // запас: 10 % по умолчанию; человек может выбрать 5 % или без запаса
@@ -276,3 +276,57 @@ function duration(labor, tier, s) {
 const fmtPack = (n, per) => `${String(Math.round(n * 100) / 100).replace(".", ",")} ${{ m2: "м²", kg: "кг", l: "л", m: "м" }[per] || ""}`;
 const r1 = (x) => Math.round(x * 10) / 10;
 const round1000 = (x) => Math.round(x / 1000) * 1000;
+
+// ---------- план по дням: этапы в порядке работ, что купить к каждому этапу ----------
+// Длительность этапов — та же выработка, что в duration(); итог подгоняем к r.days (одно число везде).
+const STAGES = [
+  { key: "demo", work: ["demolition", "debris"], buy: [] },
+  { key: "electric", work: ["electric_point"], buy: ["cable"] },
+  { key: "plaster", work: ["plaster_walls"], buy: ["plaster", "primer"], dry: (t) => 2 },
+  { key: "screed", work: ["screed"], buy: [], dry: (t) => (t === "econ" ? 5 : 7) },
+  { key: "tile", work: ["tile_lay"], buy: ["tile", "floor_tile", "tile_glue", "grout"] },
+  { key: "putty", work: ["putty_walls", "putty_ceiling"], buy: ["putty"], dry: () => 1 },
+  { key: "finish", work: ["paint_walls", "paint_ceiling", "wallpaper_hang"], buy: ["paint", "wallpaper"] },
+  { key: "ceiling", work: ["stretch_ceiling"], buy: ["stretch_ceiling"], fixed: 1 },
+  { key: "floor", work: ["laminate_lay", "skirting_mount"], buy: ["laminate", "underlay", "skirting"] },
+  { key: "final", work: ["door_install", "light_install"], buy: ["door", "socket", "spotlight", "lamp"] },
+];
+export function plan(r) {
+  const tier = r.tier;
+  if (!r.labor.length && !r.materials.length) return { total: 0, stages: [] };
+  const has = (id) => r.labor.some((l) => l.id === id) || r.materials.some((m) => m.id === id);
+  const out = [];
+  for (const st of STAGES) {
+    const works = r.labor.filter((l) => st.work.includes(l.id));
+    const buy = r.materials.filter((m) => st.buy.includes(m.id));
+    if (!works.length && !buy.length && !(st.key === "ceiling" && has("stretch_ceiling"))) continue;
+    let d = 0;
+    for (const l of works) d += l.id === "debris" ? 0.5 : RATE[l.id] ? l.qty / (RATE[l.id] * CARE[tier]) : 0;
+    d = d / CREW[tier] + (st.fixed && (works.length || buy.length) ? st.fixed : 0);
+    out.push({ key: st.key, raw: d, dry: works.length && st.dry ? st.dry(tier) : 0, works: works.map((l) => l.id), buy });
+  }
+  // этап без работ (например, грунтовка при косметике без штукатурки) — его покупки к следующему этапу с работами
+  for (let i = 0; i < out.length; i++) {
+    if (out[i].works.length || out[i].key === "ceiling") continue;
+    const next = out.slice(i + 1).find((x) => x.works.length) || out.slice(0, i).reverse().find((x) => x.works.length);
+    if (next) { next.buy.unshift(...out[i].buy); out.splice(i--, 1); }
+  }
+  // розетки покупают к чистовой электрике, но если нет финала (только электрика) — к электрике
+  if (!out.some((x) => x.key === "final")) {
+    const sock = r.materials.find((m) => m.id === "socket"), el = out.find((x) => x.key === "electric");
+    if (sock && el && !el.buy.includes(sock)) el.buy.push(sock);
+  }
+  // идём по дням с дробным курсором t: короткие этапы делят день с соседними,
+  // этап с сушкой (штукатурка, стяжка, шпаклёвка) заканчивается целым днём + дни сушки — следующий начинается после
+  let t = 0;
+  for (const x of out) {
+    x.from = Math.floor(t + 1e-9) + 1;
+    let end = t + x.raw;
+    if (x.dry) end = Math.ceil(end - 1e-9) + x.dry;
+    x.to = Math.max(x.from, Math.ceil(end - 1e-9));
+    t = x.dry ? x.to : end;
+  }
+  const total = out.length ? Math.max(2, out[out.length - 1].to) : 0;
+  if (out.length) out[out.length - 1].to = total;
+  return { total, stages: out };
+}
