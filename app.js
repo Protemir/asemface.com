@@ -1,5 +1,5 @@
 import { T } from "./i18n.js";
-import { estimate, defaultScope, geometry, plan, TIERS, RESERVES } from "./estimate.js";
+import { estimate, defaultScope, geometry, plan, TIERS, RESERVES, RATE } from "./estimate.js";
 import { priceTableHTML, sampleHTML, faqHTML, short, fmtDate } from "./price-table.js";
 
 const $ = (s) => document.querySelector(s);
@@ -62,6 +62,7 @@ function applyLang() {
   }
   for (const b of document.querySelectorAll(".lang button")) b.setAttribute("aria-pressed", String(b.dataset.lang === S.lang));
   for (const el of document.querySelectorAll("[data-ta]")) { const v = L.aria?.[el.dataset.ta]; if (v) el.setAttribute("aria-label", v); }
+  for (const el of document.querySelectorAll("[data-style]")) { const v = L.styles?.[el.dataset.style]; if (v) el.textContent = v; }
   for (const el of document.querySelectorAll("[data-talt]")) { const v = L.aria?.[el.dataset.talt]; if (v) el.alt = v; }
   if ($("#ptMore")) $("#ptMore").href = S.lang === "kk" ? "/kk/remont/" : "/remont/";
   document.title = `${L.title} — ${S.lang === "kk" ? "Астана мен Алматы бағасымен смета" : "смета по ценам Астаны и Алматы"}`;
@@ -164,6 +165,7 @@ function renderBudget() {
   renderDiff();
   renderStages();
   if ($("#planBox")?.open) renderPlan();
+  if ($("#diyBox")?.open) renderDiy();
   if (!$("#quoteOut").hidden) checkQuote(); // цена бригады сверяется с новой сметой
   const d = S.prices?.checked ? fmtDate(S.prices.checked, S.lang) : "";
   $("#checked").textContent = L.pricesChecked(d);
@@ -659,9 +661,19 @@ function openShared() {
   S.inp = inp;
   S.tier = TIERS.includes(p[10]) ? p[10] : "mid";
   S.shared = true;
-  S.example = /&ex$/.test(location.hash);
-  S.ownLink = /&(own|pt)$/.test(location.hash);
-  S.ptLink = /&pt$/.test(location.hash); // пришли со страницы цен /remont/…
+  S.example = /&ex(&|$)/.test(location.hash);
+  // дата начала из ссылки с планом: настоящая дата, не в прошлом, не дальше двух лет; воскресенье → понедельник
+  const pd = location.hash.match(/&plan=(\d{4})(\d{2})(\d{2})/);
+  S.sharedStart = null; S.planPast = false;
+  if (pd) {
+    const d = new Date(+pd[1], +pd[2] - 1, +pd[3]), today = new Date(); today.setHours(0, 0, 0, 0);
+    const real = d.getFullYear() === +pd[1] && d.getMonth() === +pd[2] - 1 && d.getDate() === +pd[3];
+    if (real && d >= today && d.getFullYear() <= today.getFullYear() + 2) { if (d.getDay() === 0) d.setDate(d.getDate() + 1); S.sharedStart = isoDay(d); }
+    else S.planPast = real && d < today;
+  }
+  S.openPlan = !!pd;
+  S.ownLink = /&(own|pt)(&|$)/.test(location.hash);
+  S.ptLink = /&pt(&|$)/.test(location.hash); // пришли со страницы цен /remont/…
   // пример: город — тот, что определили по местоположению
   if (S.example && S.geoCity) inp.city = S.geoCity;
   window.scrollTo({ top: 0 });
@@ -729,7 +741,7 @@ function renderBrand(fill = true) {
   $("#brandNow").className = "pay-ok";
   $("#brandNow").textContent = S.brand ? L.brandFrom(S.brand.name, S.brand.phone ? prettyPhone(S.brand.phone) : "") : "";
   $("#brandOff").hidden = !S.brand;
-  if (S.brand && fill) $("#brand").open = true;
+  if (S.brand && fill) { $("#brand").open = true; $("#moreBox").open = true; }
 }
 
 // ---------- оплата картинок: код устройства, баланс, окно пакетов, перевод на Kaspi ----------
@@ -988,6 +1000,7 @@ function renderStages() {
   const mat = r.laborOnly ? 0 : r.matSum;
   const other = r.extras.reduce((a, e) => a + e.sum, 0);
   const parts = [["mat", mat], ["rough", rough], ["fine", r.laborSum - rough], ["other", other]].filter(([, v]) => v >= 500);
+  if (!parts.length) { $("#stages").innerHTML = ""; return; } // пустая смета — без одинокого заголовка
   $("#stages").innerHTML = `<div class="st-head">${esc(L.stTitle)}</div>
     <div class="st-bar" aria-hidden="true">${parts.map(([k, v]) => `<span class="st-${k}" style="flex-grow:${v}"></span>`).join("")}</div>
     <ul class="st-legend">${parts.map(([k, v]) => `<li><i class="st-${k}"></i>${esc(k === "other" && r.laborOnly ? L.reserveName(r.extras[0]?.pct ?? 10) : L.stages[k])}<b>${short(v, L)}</b></li>`).join("")}</ul>`;
@@ -1005,8 +1018,8 @@ function saveBought() {
 }
 const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 function planStartDate() {
-  let v = null;
-  try { v = localStorage.getItem(START_KEY); } catch {}
+  let v = S.sharedStart || null;
+  if (!v) try { v = localStorage.getItem(START_KEY); } catch {}
   const today = new Date(); today.setHours(0, 0, 0, 0);
   if (/^\d{4}-\d{2}-\d{2}$/.test(v || "")) { const d = new Date(v + "T00:00:00"); if (!isNaN(d) && d >= today) return d; }
   return null; // не задано или уже прошло — считаем с завтра
@@ -1022,18 +1035,16 @@ function renderPlan() {
   const L = t(), r = S.results?.[S.tier];
   if (!r) return;
   const p = plan(r), start = planStart();
-  if (document.activeElement !== $("#planStart")) $("#planStart").value = isoDay(start);
+  if (document.activeElement !== $("#planStart")) { $("#planStart").value = isoDay(start); $("#planStart").dataset.shown = isoDay(start); }
   $("#planStart").min = isoDay(new Date());
   const day = (n, dative) => fmtDate(addWorkdays(n, start), S.lang, { year: false, short: true, dative });
+  $("#planBtns").hidden = !p.stages.length; // на пустой смете отправлять и копировать нечего
   if (!p.stages.length) { $("#planList").innerHTML = `<li class="muted">${esc(L.planEmpty)}</li>`; $("#planLeft").textContent = ""; return; }
-  let left = 0, leftSum = 0, all = 0;
   $("#planList").innerHTML = p.stages.map((s) => {
     const when = s.from === s.to ? day(s.from) : `${day(s.from)} – ${day(s.to)}`;
     const works = s.works.map((id) => (L.work[id] || id)).join(", ");
     const buys = s.buy.map((m) => {
-      all++;
       const k = boughtKey(m), ok = !!bought[k];
-      if (!ok) { left++; leftSum += m.sum; }
       return `<li><label class="pl-buy${ok ? " done" : ""}"><input type="checkbox" data-k="${esc(k)}"${ok ? " checked" : ""}><span><b>${esc(L.mat[m.id] || m.name)}</b> · ${fmtNum(m.qty)} ${esc(matUnit(m))}<br>${/^https:\/\//.test(m.url || "") ? `<a href="${esc(m.url)}" target="_blank" rel="noopener nofollow">${esc(m.product)}</a>` : `<span class="q">${esc(m.product || "")}</span>`}</span><span class="s">${fmt(m.sum)}</span></label></li>`;
     }).join("");
     return `<li class="pl-st"><div class="pl-h"><b>${esc(L.planSt[s.key] || s.key)}</b><span class="pl-d">${esc(L.planDays(s.from, s.to))} · ${esc(when)}</span></div>
@@ -1064,7 +1075,72 @@ function planText() {
   }
   return lines.join("\n");
 }
+function planIcs() {
+  const L = t(), r = S.results?.[S.tier];
+  if (!r) return "";
+  const p = plan(r), start = planStart();
+  if (!p.stages.length) return "";
+  const ymd = (d) => isoDay(d).replace(/-/g, "");
+  // текст в .ics: экранируем \ ; , и переводы строк; строки длиннее 75 байт переносим
+  const escI = (s) => String(s).replace(/[\\;,]/g, (c) => "\\" + c).replace(/\r?\n/g, "\\n");
+  const fold = (line) => { const out = []; let cur = "", bytes = 0; for (const ch of line) { const b = new TextEncoder().encode(ch).length; if (bytes + b > 73) { out.push(cur); cur = " "; bytes = 1; } cur += ch; bytes += b; } out.push(cur); return out.join("\r\n"); };
+  const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "");
+  const seq = Math.floor(Date.now() / 1000);
+  const tag = `${S.inp.city}-${S.inp.room}-${Math.round(geometry(S.inp).floor * 10)}`;
+  const ev = p.stages.flatMap((s, i) => {
+    const from = addWorkdays(s.from, start);
+    const works = s.works.map((id) => L.work[id] || id).join(", ");
+    const buys = s.buy.map((m) => `${L.mat[m.id] || m.name}: ${fmtNum(m.qty)} ${matUnit(m)} — ${fmt(m.sum)}`).join("\n");
+    const desc = [works, buys ? `${L.planBuyBy(fmtDate(from, S.lang, { year: false, dative: true }))}:\n${buys}` : ""].filter(Boolean).join("\n\n");
+    // рабочие дни этапа подряд, без воскресений
+    const runs = [];
+    for (let n = Math.floor(s.from); n <= Math.max(Math.floor(s.from), Math.ceil(s.to)); n++) {
+      const d = addWorkdays(n, start), last = runs[runs.length - 1];
+      const next = last && new Date(last[1]); if (next) next.setDate(next.getDate() + 1);
+      if (last && next.getTime() === d.getTime()) last[1] = d; else runs.push([d, d]);
+    }
+    return runs.map(([a, b], j) => {
+      const to = new Date(b); to.setDate(to.getDate() + 1);
+      return ["BEGIN:VEVENT", `UID:remont-${tag}-${i}-${s.key}-${j}@asemface.com`, `SEQUENCE:${seq}`, `DTSTAMP:${stamp}`,
+        `DTSTART;VALUE=DATE:${ymd(a)}`, `DTEND;VALUE=DATE:${ymd(to)}`,
+        fold(`SUMMARY:${escI(`${i + 1}. ${L.planSt[s.key] || s.key}`)}`), fold(`DESCRIPTION:${escI(desc)}`),
+        ...(buys && !j ? ["BEGIN:VALARM", "ACTION:DISPLAY", fold(`DESCRIPTION:${escI(`${L.planBuyBy(fmtDate(from, S.lang, { year: false, dative: true }))}: ${s.buy.map((m) => L.mat[m.id] || m.name).join(", ")}`)}`), "TRIGGER:-PT6H", "END:VALARM"] : []),
+        "END:VEVENT"].join("\r\n");
+    });
+  });
+  return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//asemface.com//remont//RU", "CALSCALE:GREGORIAN", ...ev, "END:VCALENDAR", ""].join("\r\n");
+}
+
+// ---------- что можно сделать самому: экономия и сколько дней своими руками ----------
+const DIY = { demolition: "easy", paint_walls: "easy", paint_ceiling: "mid", wallpaper_hang: "mid", laminate_lay: "mid", skirting_mount: "easy", putty_walls: "mid" };
+S.diy = new Set(["demolition", "paint_walls", "wallpaper_hang", "laminate_lay", "skirting_mount"]);
+function renderDiy() {
+  const L = t(), r = S.results?.[S.tier];
+  if (!r) return;
+  const can = r.labor.filter((w) => DIY[w.id]);
+  if (!can.length) { $("#diyList").innerHTML = `<li class="muted">${esc(r.labor.length ? L.diyNone : L.planEmpty)}</li>`; $("#diySum").textContent = ""; return; }
+  let save = 0, days = 0;
+  $("#diyList").innerHTML = can.map((w) => {
+    const d = Math.max(0.5, Math.round((w.qty / (RATE[w.id] || 20)) * 2 * 2) / 2); // любитель — вдвое медленнее мастера
+    const on = S.diy.has(w.id);
+    if (on) { save += w.sum; days += d; }
+    return `<li><label class="pl-buy"><input type="checkbox" data-diy="${esc(w.id)}"${on ? " checked" : ""}><span><b>${esc(L.work[w.id] || w.name)}</b> · ${esc(L.diyLevel[DIY[w.id]])}<br><span class="q">${esc(L.diyDays(fmtNum(d)))}</span></span><span class="s">−${fmt(w.sum)}</span></label></li>`;
+  }).join("");
+  const rr = r.extras.find((e) => e.id === "reserve")?.pct || 0;
+  const cut = Math.round((save * (1 + rr / 100)) / 1000) * 1000;
+  $("#diySum").textContent = save ? L.diySum(fmt(cut), fmtNum(Math.ceil(days)), fmt(Math.max(0, Math.round((r.total - cut) / 1000) * 1000))) : "";
+}
+
 function bindPlan() {
+  const db = $("#diyBox");
+  db.addEventListener("toggle", () => { if (db.open) { renderDiy(); if (!S.diySeen) { S.diySeen = true; track("diy_open"); } } });
+  $("#diyList").addEventListener("change", (e) => {
+    const id = e.target?.dataset?.diy;
+    if (!id) return;
+    if (e.target.checked) S.diy.add(id); else S.diy.delete(id);
+    renderDiy();
+    $(`#diyList input[data-diy="${id}"]`)?.focus();
+  });
   const box = $("#planBox");
   box.addEventListener("toggle", () => { if (box.open) { renderPlan(); if (!S.planSeen) { S.planSeen = true; track("plan_open"); } } });
   $("#planList").addEventListener("change", (e) => {
@@ -1084,16 +1160,38 @@ function bindPlan() {
     if (isNaN(d) || d < today || d.getFullYear() > today.getFullYear() + 2) return; // недонабранная или прошедшая дата — ждём
     if (d.getDay() === 0) d.setDate(d.getDate() + 1); // в воскресенье бригады не работают
     try { localStorage.setItem(START_KEY, isoDay(d)); } catch {}
+    $("#planStart").dataset.shown = isoDay(d);
+    S.sharedStart = null;
     if (S.results) renderBudget(); // «до какого числа» у уровней — тоже от даты начала
     if (!S.dateSeen) { S.dateSeen = true; track("plan_date"); }
   };
   $("#planStart").addEventListener("change", setStart);
-  $("#planStart").addEventListener("blur", () => { setStart(); if (S.results) renderPlan(); });
+  $("#planStart").addEventListener("blur", () => { const el = $("#planStart"); if (el.value !== el.dataset.shown) setStart(); if (S.results) renderPlan(); });
   $("#planCopy").onclick = async () => {
     const text = planText();
     if (!text) return;
     try { await navigator.clipboard.writeText(text); toast(t().copied); } catch { toast(t().copyFail); }
     track("shop_open");
+  };
+  $("#planShare").onclick = async () => {
+    if (!S.results) return;
+    const link = `${shareLink()}&plan=${isoDay(planStart()).replace(/-/g, "")}`;
+    const text = t().planShareText(link);
+    track("plan_share");
+    if (navigator.share && matchMedia("(pointer: coarse)").matches) {
+      try { await navigator.share({ text }); return; } catch (e) { if (e.name === "AbortError") return; }
+    }
+    try { await navigator.clipboard.writeText(text); toast(t().copied); } catch { toast(t().copyFail); }
+  };
+  $("#planIcs").onclick = () => {
+    const ics = planIcs();
+    if (!ics) return;
+    track("plan_ics");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([ics], { type: "text/calendar;charset=utf-8" }));
+    a.download = "remont-plan.ics";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   };
   $("#planReset").onclick = () => {
     const r = S.results?.[S.tier];
@@ -1159,9 +1257,10 @@ function waEstimate() {
 let actionsVisible = false;
 function updateDock() {
   const r = S.results?.[S.tier];
-  const on = !!r && !$("#work").hidden && !actionsVisible;
+  const on = !!r && r.total > 0 && !$("#work").hidden && !actionsVisible;
   $("#dock").hidden = !r;
   $("#dock").classList.toggle("on", on);
+  $("#dock").inert = !on;
   document.body.classList.toggle("has-dock", !!r && !$("#work").hidden);
   if (r) { $("#dockTier").textContent = `${t().tiers[S.tier]} · ${r.days} ${t().daysShort}${r.laborOnly ? ` · ${t().laborShort}` : ""}`; $("#dockTotal").textContent = "≈ " + fmt(r.total); }
 }
@@ -1322,6 +1421,7 @@ bindPlan();
 watchActions();
 demoSlider();
 applyLang();
+renderBrand(); // мастер из прошлого захода: форма заполнена, «Ещё» раскрыто
 {
   // вернулись с платёжной страницы Tiptop Pay
   const q = new URLSearchParams(location.search).get("paid");
@@ -1337,6 +1437,17 @@ track("open");
 S.flat = loadFlat();
 if (!openShared()) restore();
 else if (S.linkCut) setTimeout(() => toast(t().linkCut), 400);
+function openPlanIfAsked() {
+  if (S.planPast) { S.planPast = false; setTimeout(() => toast(t().planPast), 700); }
+  if (!S.openPlan) return;
+  S.openPlan = false;
+  const pb = $("#planBox");
+  if (pb.closest("details:not(#planBox)")) pb.closest("details:not(#planBox)").open = true;
+  pb.open = true;
+  if (S.results) renderPlan();
+  setTimeout(() => pb.scrollIntoView({ block: "start" }), 600);
+}
+openPlanIfAsked();
 loadPrices();
 fetch(API + "/api/health").then((r) => r.json()).then((h) => {
   if (h.ai === "out") $("#aiBanner").hidden = false;
@@ -1371,7 +1482,7 @@ document.addEventListener("paste", (e) => {
 });
 // вторая ссылка на смету в той же вкладке меняет только #, без перезагрузки
 window.addEventListener("hashchange", () => {
-  if (openShared()) { if (S.prices) recalc(); if (S.linkCut) toast(t().linkCut); return; }
+  if (openShared()) { if (S.prices) recalc(); if (S.linkCut) toast(t().linkCut); openPlanIfAsked(); return; }
   if (S.shared && !/^#e=/.test(location.hash)) location.reload(); // вернулись «Назад» со сметы по ссылке
 });
 

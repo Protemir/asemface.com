@@ -2,40 +2,26 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Әсем Жол переехала на gamemetric.dev/asem/</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Страница не найдена — Ремонт по фото</title>
 <meta name="robots" content="noindex">
-<link rel="canonical" href="https://gamemetric.dev/asem/">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23ff8a3d'/%3E%3C/svg%3E">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
 <script>
-  // Әсем Жол now lives at gamemetric.dev/asem/. The saves of this browser go along in the address
-  // (#move=<base64url of {key: value}>), the game puts them back into its own storage once.
-  (function () {
-    var to = 'https://gamemetric.dev/asem/' + location.search;
-    try {
-      var data = {};
-      var n = 0;
-      for (var i = 0; i < localStorage.length; i++) {
-        var k = localStorage.key(i);
-        if (k && k.indexOf('asem.') === 0) {
-          data[k] = localStorage.getItem(k);
-          n++;
-        }
-      }
-      if (n) to += '#move=' + btoa(unescape(encodeURIComponent(JSON.stringify(data)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-    } catch (e) {}
-    location.replace(to);
-  })();
+  // старые приглашения в игру (?group=…) — молча на её адрес
+  if (/[?&]group=/.test(location.search)) location.replace("https://gamemetric.dev/asem/" + location.search);
 </script>
-<noscript><meta http-equiv="refresh" content="0; url=https://gamemetric.dev/asem/"></noscript>
-<style>
-  :root { color-scheme: dark; }
-  body { margin: 0; min-height: 100dvh; display: grid; place-items: center; background: #070b1a; color: #f3eef6;
-         font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; text-align: center; padding: 24px; }
-  a { color: #ffb547; }
-</style>
 </head>
-<body>
-<p>Әсем Жол теперь здесь: <a href="https://gamemetric.dev/asem/">gamemetric.dev/asem/</a></p>
+<body class="seo">
+<header class="top">
+  <a class="brand" href="/"><img class="logo" src="/icon.svg" alt="" width="32" height="32"><span>Ремонт по фото</span></a>
+</header>
+<main class="seo-main">
+  <h1>Страница не найдена</h1>
+  <p class="lede">Такой страницы нет. Посчитать ремонт можно на главной, а готовые цены — по комнатам и работам.</p>
+  <div class="row-btns cta-card"><a class="primary btn" href="/">На главную</a><a class="ghost btn" href="/remont/">Цены на ремонт</a></div>
+  <p class="lede" lang="kk" style="margin-top:24px">Бұл бет жоқ. <a href="/?lang=kk">Басты бет</a> · <a href="/kk/remont/">Жөндеу бағасы</a></p>
+</main>
 </body>
 </html>

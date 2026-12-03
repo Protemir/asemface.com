@@ -20,7 +20,7 @@ const DEF = {
 const POINTS = { kitchen: 8, living: 6, bedroom: 5, kids: 5, office: 6, hallway: 3, bathroom: 3, other: 4 };
 
 // выработка бригады в день (на одного мастера) и сушка
-const RATE = { putty_ceiling: 17, paint_ceiling: 30, demolition: 30, screed: 20, plaster_walls: 18, putty_walls: 25, paint_walls: 45, wallpaper_hang: 25, laminate_lay: 25, skirting_mount: 40, tile_lay: 5, door_install: 2, electric_point: 8, light_install: 10 };
+export const RATE = { putty_ceiling: 17, paint_ceiling: 30, demolition: 30, screed: 20, plaster_walls: 18, putty_walls: 25, paint_walls: 45, wallpaper_hang: 25, laminate_lay: 25, skirting_mount: 40, tile_lay: 5, door_install: 2, electric_point: 8, light_install: 10 };
 const CREW = { econ: 1, mid: 2, premium: 2 };
 const CARE = { econ: 1, mid: 1, premium: 0.85 }; // премиум делают медленнее и аккуратнее
 
@@ -257,28 +257,12 @@ export function estimate(inp, tier, P) {
 export const RESERVES = [0, 0.05, 0.1];
 const reserveRate = (inp) => (RESERVES.includes(+inp.reserve) ? +inp.reserve : 0.1);
 
-function duration(labor, tier, s) {
-  let days = 0;
-  for (const l of labor) {
-    if (l.id === "debris") { days += 0.5; continue; }
-    const r = RATE[l.id];
-    if (r) days += l.qty / (r * CARE[tier]);
-  }
-  days = days / CREW[tier];
-  // сушка и ожидание: стяжка, штукатурка, шпаклёвка, изготовление натяжного потолка
-  if (labor.some((l) => l.id === "screed")) days += tier === "econ" ? 5 : 7;
-  if (labor.some((l) => l.id === "plaster_walls")) days += 2;
-  if (labor.some((l) => l.id === "putty_walls" || l.id === "putty_ceiling")) days += 1;
-  if (s.ceiling && s.ceilingType !== "paint") days += 1; // натяжной потолок изготавливают по замеру
-  return labor.length ? Math.max(2, Math.ceil(days)) : 0;
-}
-
 const fmtPack = (n, per) => `${String(Math.round(n * 100) / 100).replace(".", ",")} ${{ m2: "м²", kg: "кг", l: "л", m: "м" }[per] || ""}`;
 const r1 = (x) => Math.round(x * 10) / 10;
 const round1000 = (x) => Math.round(x / 1000) * 1000;
 
 // ---------- план по дням: этапы в порядке работ, что купить к каждому этапу ----------
-// Длительность этапов — та же выработка, что в duration(); итог подгоняем к r.days (одно число везде).
+// Длительность этапов — по выработке RATE; r.days = plan().total (одно число везде).
 const STAGES = [
   { key: "demo", work: ["demolition", "debris"], buy: [] },
   { key: "electric", work: ["electric_point"], buy: ["cable"] },
