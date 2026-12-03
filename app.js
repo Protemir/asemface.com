@@ -278,7 +278,7 @@ function setFormWait(on) {
 function setPhoto(p) {
   // своё фото — уходим из режима «смета по ссылке»
   if (S.shared) { S.shared = false; history.replaceState(null, "", location.pathname); }
-  S.manualMode = false;
+  S.manualMode = false; S.sharedStart = null; S.openPlan = false; // дата из чужой ссылки с планом к своему фото не относится
   $(".visual").classList.remove("no-photo");
   setHint();
   if (S.photo?.url) URL.revokeObjectURL(S.photo.url);
@@ -349,7 +349,7 @@ async function render(style, again = false) {
   try {
     const r = await fetch(API + "/api/render", { method: "POST", body: fd });
     if (r.status === 429) { if (gen === S.gen) { S.noAI = true; toast(t().limit); } return; }
-    if (r.status === 402) { const j = await r.json().catch(() => ({})); if (gen === S.gen) openPay(j.reason === "device" ? "limit" : "site"); return; } // бесплатные кончились, купленных нет
+    if (r.status === 402) { const j = await r.json().catch(() => ({})); if (gen === S.gen) openPay(j.reason === "site" ? "site" : "limit"); return; } // бесплатные кончились, купленных нет
     if (r.status === 409) { if (gen === S.gen) toast(t().renderBusy); return; } // прошлая картинка ещё рисуется (другая вкладка)
     const j = await r.json();
     if (!j.image) throw new Error(j.error || "no image");
@@ -516,7 +516,7 @@ function save() {
   if (S.analyzing || S.noSave) return;
   saveTimer = setTimeout(async () => {
     // смета без фото тоже переживает перезагрузку (только поля, без картинок)
-    if (!S.photo && S.manualMode) { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, at: Date.now(), manualMode: true, inp: S.inp, tier: S.tier })); } catch {} return; }
+    if (!S.photo && S.manualMode) { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, at: Date.now(), manualMode: true, inp: S.inp, tier: S.tier, roomId: S.roomId })); } catch {} return; }
     if (!S.photo) return;
     try {
       const photo = await blobToData(S.photo.blob);
@@ -537,7 +537,7 @@ async function restore() {
   try { d = JSON.parse(localStorage.getItem(SAVE_KEY) || "null"); } catch { return false; }
   if (!d || d.v !== 1 || Date.now() - d.at > 14 * 864e5) return false;
   if (d.manualMode && d.inp) {
-    Object.assign(S, { inp: { ...S.inp, ...d.inp }, tier: TIERS.includes(d.tier) ? d.tier : "mid" });
+    Object.assign(S, { inp: { ...S.inp, ...d.inp }, tier: TIERS.includes(d.tier) ? d.tier : "mid", roomId: d.roomId || null });
     startManual(true);
     return true;
   }
@@ -632,7 +632,7 @@ function openShared() {
   const inp = { city: p[0] === "a" ? "almaty" : "astana", room, width: num(p[2], 1, 15, 3.2), length: num(p[3], 1, 15, 4.2), height: num(p[4], 2.2, 4.5, 2.7),
     windows: Math.round(num(p[5], 0, 6, 1)), doors: Math.round(num(p[6], 1, 6, 1)), condition: cond };
   // открыли ссылку поверх своего фото — фото к этим цифрам не относится (иначе карточка склеит чужую смету с ним)
-  if (S.photo) { URL.revokeObjectURL(S.photo.url); S.photo = null; S.renders = {}; S.gen++; S.roomId = null; }
+  if (S.photo) { URL.revokeObjectURL(S.photo.url); S.photo = null; S.renders = {}; S.gen++; S.roomId = null; renderBuy(); }
   inp.scope = { ...defaultScope(inp), wallFinish: p[9] === "w" ? "wallpaper" : "paint" };
   if (/^[01]{6,7}$/.test(p[8])) SCOPE_KEYS.forEach((k, j) => { if (j < p[8].length) inp.scope[k] = p[8][j] === "1"; });
   if (p[11] === "c") inp.scope.ceilingType = "paint";
@@ -789,11 +789,11 @@ function renderPayCode() { $("#payCode").textContent = t().payCode(codeText(devi
 async function choosePack(pack) {
   S.payPack = pack; renderPay();
   const step = $("#payStep"); step.hidden = false; step.textContent = "…";
-  let r = { mode: "soon" };
-  try { r = await (await fetch(API + "/api/pay/intent", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ device: deviceId(), pack, lang: S.lang }) })).json(); } catch {}
+  let r = { mode: "error" }; // сбой сети или 429/502 — это не «оплата скоро», а «попробуйте позже»
+  try { const res = await fetch(API + "/api/pay/intent", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ device: deviceId(), pack, lang: S.lang }) }); const j = await res.json(); if (res.ok) r = j; } catch {}
   if (S.payPack !== pack) return; // пока ждали — выбрали другой пакет
   S.payIntent = r;
-  if (r.mode === "card") renderCard(r); else if (r.mode === "kaspi") renderKaspi(r); else renderSoon(pack);
+  if (r.mode === "card") renderCard(r); else if (r.mode === "kaspi") renderKaspi(r); else if (r.mode === "soon") renderSoon(pack); else { step.textContent = t().payErr; S.payIntent = null; }
   step.scrollIntoView({ block: "nearest", behavior: "smooth" });
 }
 // оплата ещё не включена: лист ожидания (проверка спроса)
@@ -1363,7 +1363,14 @@ function bind() {
   });
   $("#quote").onsubmit = (e) => { e.preventDefault(); checkQuote(true); };
   // ушли из поля — показываем значение, по которому реально считали (0,5 м → 1 м)
-  $("#check").addEventListener("focusout", (e) => { if (e.target.matches("#width,#length,#height")) syncForm(); });
+  $("#check").addEventListener("focusout", (e) => {
+    if (e.target.matches("#width,#length,#height")) syncForm();
+    // площадь вне 2–150 м² раньше молча игнорировалась — подтягиваем к границе, чтобы смета пересчиталась
+    if (e.target.matches("#areaIn")) {
+      const a = parseFloat(String(e.target.value).replace(",", "."));
+      if (Number.isFinite(a) && !(a >= 2 && a <= 150)) { e.target.value = String(Math.min(150, Math.max(2, a))); fromArea(); }
+    }
+  });
   $("#check").onsubmit = (e) => e.preventDefault();
   $("#room").onchange = () => {
     const prev = S.inp.room; readForm();
