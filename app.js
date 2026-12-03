@@ -291,6 +291,7 @@ function setFormWait(on) {
 }
 
 function setPhoto(p) {
+  flushSaves();
   // своё фото — уходим из режима «смета по ссылке»
   if (S.shared) { S.shared = false; history.replaceState(null, "", location.pathname); if (!S.ownLink) { delete S.inp.prices; delete S.inp.laborOnly; delete S.inp.reserve; } }
   S.manualMode = false; S.flatEdit = null; S.sharedStart = null; S.sharedNoStart = false; S.openPlan = false; dropToast(); // дата из чужой ссылки с планом к своему фото не относится
@@ -631,7 +632,13 @@ function autoSave() {
   if (!S.results || (S.shared && S.example) || S.analyzing) return;
   S.saveId ||= Date.now();
   clearTimeout(savesTimer);
-  savesTimer = setTimeout(() => {
+  savesTimer = setTimeout(writeSaves, 1500);
+}
+// уходим на другую смету — сначала дописываем текущую, иначе последняя правка пропадёт
+function flushSaves() { if (savesTimer) { clearTimeout(savesTimer); writeSaves(); } }
+function writeSaves() {
+  savesTimer = 0;
+  {
     if (!S.results || (S.shared && S.example) || S.analyzing) return;
     const a = loadSaves();
     S.saveId ||= Date.now();
@@ -641,7 +648,7 @@ function autoSave() {
     const item = { id: S.saveId, at: Date.now(), name: old?.name || "", src: S.shared && S.ownLink ? S.sharedSrc || "" : old?.src || (S.shared ? S.sharedSrc || "" : ""), inp: JSON.parse(JSON.stringify(S.inp)), tier: S.tier, flat, total: tot, flatEdit: flat ? S.flatEdit : null };
     storeSaves([item, ...a.filter((x) => x.id !== S.saveId)].slice(0, 10));
     renderSaves();
-  }, 1500);
+  }
 }
 function saveTitle(x) {
   const L = t();
@@ -662,6 +669,7 @@ function renderSaves() {
 function openSave(id) {
   const x = loadSaves().find((s) => String(s.id) === String(id)); if (!x) return;
   if (S.photo && !confirm(t().openConfirm)) return; // фото и нарисованные картинки не храним в «Моих сметах»
+  flushSaves();
   if (S.shared) { S.shared = false; history.replaceState(null, "", location.pathname); }
   S.example = S.ownLink = S.askLink = S.ptLink = false; S.sharedStart = null; S.sharedNoStart = false; S.openPlan = false; dropToast(); 
   if (S.photo) { URL.revokeObjectURL(S.photo.url); S.photo = null; S.renders = {}; S.gen++; renderBuy(); }
@@ -675,7 +683,7 @@ function openSave(id) {
   window.scrollTo({ top: 0 });
   track("saves_open");
   { const h = $("#boxTitle"); if (h) { h.setAttribute("tabindex", "-1"); h.focus({ preventScroll: true }); } }
-  if (x.flat && prev.length && JSON.stringify(prev) !== JSON.stringify(x.flat)) toast(t().flatOpened, { label: t().undo, fn: () => { clearTimeout(savesTimer); S.flat = prev; S.flatEdit = S.roomId = null; S.saveId = null; saveFlat(); renderBudget(); } });
+  if (x.flat && prev.length && JSON.stringify(prev) !== JSON.stringify(x.flat)) toast(t().flatOpened, { label: t().undo, fn: () => { clearTimeout(savesTimer); savesTimer = 0; S.flat = prev; S.flatEdit = S.roomId = null; S.saveId = null; saveFlat(); renderBudget(); } });
 }
 const onSavesClick = (e) => {
   const L = t();
@@ -692,7 +700,7 @@ const onSavesClick = (e) => {
     const a = loadSaves(), i = a.findIndex((s) => String(s.id) === rm.dataset.sv); if (i < 0) return;
     const [gone] = a.splice(i, 1); storeSaves(a);
     const wasCur = gone.id === S.saveId;
-    if (wasCur) { clearTimeout(savesTimer); S.saveId = null; }
+    if (wasCur) { clearTimeout(savesTimer); savesTimer = 0; S.saveId = null; }
     const list = e.currentTarget;
     renderSaves();
     (list.querySelectorAll(".sv-open")[Math.min(i, a.length - 1)] || (list.closest("details")?.querySelector("summary")))?.focus();
@@ -713,6 +721,7 @@ const flatCity = (c) => (c === "a" ? "almaty" : c === "s" ? "astana" : null);
 function startFlat(k, c) {
   const tpl = FLAT_TPL[k]; if (!tpl) return;
   if (S.photo && !confirm(t().openConfirm)) return;
+  flushSaves();
   if (S.photo) { URL.revokeObjectURL(S.photo.url); S.photo = null; S.renders = {}; S.gen++; renderBuy(); }
   if (S.analyzing) { S.analyzing = false; setFormWait(false); busy(null); }
   const prev = S.flat.slice(), city = c || S.inp.city || "astana", t0 = Date.now();
@@ -734,7 +743,7 @@ function startFlat(k, c) {
   track("flat_tpl");
   const L = t();
   if (prev.length) toast(L.flatReplaced, { label: L.undo, fn: () => {
-    clearTimeout(savesTimer);
+    clearTimeout(savesTimer); savesTimer = 0;
     const nid = S.saveId; if (nid && nid !== ps.saveId) { storeSaves(loadSaves().filter((x) => x.id !== nid)); renderSaves(); }
     Object.assign(S, ps, { flat: prev });
     saveFlat(); buildScope(); syncForm(); recalc();
@@ -806,6 +815,7 @@ function shareLink() {
 function openShared() {
   const m = location.hash.match(/^#e=([^&]+)/);
   if (!m) return false;
+  flushSaves();
   // мессенджеры иногда обрезают ссылку посреди «%D0…» — тогда decodeURIComponent бросает и страница оставалась без цен
   let p;
   // декодируем по полям: битый хвост (обычно имя мастера) теряем, а размеры и уровень — нет
@@ -863,7 +873,7 @@ function openShared() {
   // пример: город — тот, что определили по местоположению
   if (S.example && S.geoCity) inp.city = S.geoCity;
   // открыли ту же ссылку снова — та же запись в «Моих сметах» (ищем по исходной ссылке: свою правку в ней не видно)
-  S.sharedSrc = srcOf(location.hash);
+  S.sharedSrc = S.ownLink ? srcOf("#" + shareLink().split("#")[1]) : srcOf(location.hash);
   const svd = loadSaves().find((x) => x.src && x.src === S.sharedSrc);
   S.saveId = svd?.id || null;
   // 7. своя дата начала к чужой смете без даты не относится
@@ -1580,10 +1590,11 @@ function bind() {
     const ed = e.target.closest(".fl-edit");
     if (ed) {
       if (S.photo) return toast(t().flatEditPhoto);
+      flushSaves();
       const f = S.flat.find((x) => String(x.id) === ed.dataset.edit); if (!f) return;
       if (S.shared) { S.shared = false; S.saveId = null; history.replaceState(null, "", location.pathname); }
       S.example = S.ownLink = S.askLink = S.ptLink = false; S.sharedStart = null; S.sharedNoStart = false; S.openPlan = false; dropToast(); 
-      if (!S.flatEdit) S.saveId = null; // была отдельная смета — квартира пойдёт своей записью
+      if (!S.flatEdit) S.saveId = loadSaves().find((x) => x.flat && x.flat.length === S.flat.length && x.flat.every((g, j) => g.id === S.flat[j].id))?.id || null; // была отдельная смета — квартира в своей записи
       S.inp = JSON.parse(JSON.stringify(f.inp)); S.roomId = S.flatEdit = f.id;
       $("#areaIn").value = "";
       if (!S.manualMode) startManual(true); else { buildScope(); syncForm(); recalc(); }
@@ -1625,6 +1636,7 @@ function bind() {
   };
   $("#presets").onclick = (e) => {
     const b = e.target.closest("button"); if (!b) return;
+    flushSaves();
     if (S.flatEdit) { S.flatEdit = null; S.roomId = null; S.saveId = null; } // вышли из квартиры — это новая смета
     const keep = { ...defaultScope(S.inp), ...(S.inp.scope || {}) };
     Object.assign(S.inp, { room: b.dataset.room, width: +b.dataset.w, length: +b.dataset.l, doors: 1, windows: b.dataset.room === "bathroom" ? 0 : 1 });
@@ -1790,6 +1802,14 @@ if (!openShared()) {
 else if (S.linkCut) setTimeout(() => toast(t().linkCut), 400);
 renderSaves();
 if (location.hash.startsWith("#flat=")) history.replaceState(null, "", location.pathname + location.search);
+if (flatHash) try {
+  const d = JSON.parse(localStorage.getItem(SAVE_KEY) || "null");
+  if (d && d.manualMode && d.inp && Date.now() - d.at < 14 * 864e5) {
+    S.inp = { ...S.inp, ...d.inp }; if (TIERS.includes(d.tier)) S.tier = d.tier; S.roomId = d.roomId || null;
+    S.flatEdit = d.flatEdit && S.flat.some((x) => x.id === d.flatEdit) ? d.flatEdit : null;
+    S.saveId = d.saveId && loadSaves().some((x) => x.id === d.saveId) ? d.saveId : null;
+  }
+} catch {}
 if (flatHash) { startFlat(+flatHash[1], flatCity(flatHash[2])); }
 function openPlanIfAsked() {
   if (S.planPast) { S.planPast = false; setTimeout(() => toast(t().planPast), S.linkCut ? 3700 : 700); }
