@@ -292,7 +292,7 @@ function setFormWait(on) {
 
 function setPhoto(p) {
   // своё фото — уходим из режима «смета по ссылке»
-  if (S.shared) { S.shared = false; history.replaceState(null, "", location.pathname); }
+  if (S.shared) { S.shared = false; history.replaceState(null, "", location.pathname); if (!S.ownLink) { delete S.inp.prices; delete S.inp.laborOnly; delete S.inp.reserve; } }
   S.manualMode = false; S.flatEdit = null; S.sharedStart = null; S.sharedNoStart = false; S.openPlan = false; dropToast(); // дата из чужой ссылки с планом к своему фото не относится
   $(".visual").classList.remove("no-photo");
   setHint();
@@ -365,7 +365,7 @@ async function render(style, again = false) {
   try {
     const r = await fetch(API + "/api/render", { method: "POST", body: fd });
     if (r.status === 429) { if (gen === S.gen) { S.noAI = true; toast(t().limit); } return; }
-    if (r.status === 402) { const j = await r.json().catch(() => ({})); if (gen === S.gen) openPay(j.reason === "site" ? "site" : "limit"); return; } // бесплатные кончились, купленных нет
+    if (r.status === 402) { S.pending = null; const j = await r.json().catch(() => ({})); if (gen === S.gen && !$("#pay").open) openPay(j.reason === "site" ? "site" : "limit"); return; } // бесплатные кончились, купленных нет
     if (r.status === 409) { if (gen === S.gen) toast(t().renderBusy); return; } // прошлая картинка ещё рисуется (другая вкладка)
     const j = await r.json();
     if (!j.image) throw new Error(j.error || "no image");
@@ -515,8 +515,9 @@ async function shareText(text) {
   }
   window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank", "noopener");
 }
+const srcOf = (h) => h.replace(/&(ask|own|pt|ex|plan=\d{8})(?=&|$)/g, "");
 function syncOwnHash() {
-  if (S.shared && S.ownLink) try { history.replaceState(null, "", location.pathname + "#" + shareLink().split("#")[1] + (S.ptLink ? "&pt" : "&own") + (S.example ? "&ex" : "")); } catch {}
+  if (S.shared && S.ownLink) try { history.replaceState(null, "", location.pathname + "#" + shareLink().split("#")[1] + (S.ptLink ? "&pt" : "&own") + (S.example ? "&ex" : "")); S.sharedSrc = srcOf(location.hash); } catch {}
 }
 function askAdvice() {
   if (!S.results) return;
@@ -637,7 +638,7 @@ function autoSave() {
     const flat = S.flatEdit && S.flat.length > 1 ? JSON.parse(JSON.stringify(S.flat)) : null;
     const tot = flat ? flatTotals()[S.tier] : S.results[S.tier].total;
     const old = a.find((x) => x.id === S.saveId);
-    const item = { id: S.saveId, at: Date.now(), name: old?.name || "", src: old?.src || (S.shared ? S.sharedSrc || "" : ""), inp: JSON.parse(JSON.stringify(S.inp)), tier: S.tier, flat, total: tot, flatEdit: flat ? S.flatEdit : null };
+    const item = { id: S.saveId, at: Date.now(), name: old?.name || "", src: S.shared && S.ownLink ? S.sharedSrc || "" : old?.src || (S.shared ? S.sharedSrc || "" : ""), inp: JSON.parse(JSON.stringify(S.inp)), tier: S.tier, flat, total: tot, flatEdit: flat ? S.flatEdit : null };
     storeSaves([item, ...a.filter((x) => x.id !== S.saveId)].slice(0, 10));
     renderSaves();
   }, 1500);
@@ -712,6 +713,8 @@ const flatCity = (c) => (c === "a" ? "almaty" : c === "s" ? "astana" : null);
 function startFlat(k, c) {
   const tpl = FLAT_TPL[k]; if (!tpl) return;
   if (S.photo && !confirm(t().openConfirm)) return;
+  if (S.photo) { URL.revokeObjectURL(S.photo.url); S.photo = null; S.renders = {}; S.gen++; renderBuy(); }
+  if (S.analyzing) { S.analyzing = false; setFormWait(false); busy(null); }
   const prev = S.flat.slice(), city = c || S.inp.city || "astana", t0 = Date.now();
   if (c) S.cityPicked = true;
   const ps = { inp: S.inp, roomId: S.roomId, flatEdit: S.flatEdit, saveId: S.saveId };
@@ -860,12 +863,14 @@ function openShared() {
   // пример: город — тот, что определили по местоположению
   if (S.example && S.geoCity) inp.city = S.geoCity;
   // открыли ту же ссылку снова — та же запись в «Моих сметах» (ищем по исходной ссылке: свою правку в ней не видно)
-  S.sharedSrc = location.hash.replace(/&(ask|own|pt|ex|plan=\d{8})(?=&|$)/g, "");
-  S.saveId = loadSaves().find((x) => x.src && x.src === S.sharedSrc)?.id || null;
+  S.sharedSrc = srcOf(location.hash);
+  const svd = loadSaves().find((x) => x.src && x.src === S.sharedSrc);
+  S.saveId = svd?.id || null;
   // 7. своя дата начала к чужой смете без даты не относится
   if (!S.sharedStart && !S.ownLink) S.sharedNoStart = true;
   window.scrollTo({ top: 0 });
   resetRoomExtras();
+  if (svd && !S.ownLink && !S.example && svd.inp) { S.inp = JSON.parse(JSON.stringify(svd.inp)); if (TIERS.includes(svd.tier)) S.tier = svd.tier; }
   // ссылку открыли посреди анализа своего фото — анализ уже не нужен, форма должна работать
   S.analyzing = false; setFormWait(false);
   S.manualMode = false;
