@@ -63,6 +63,10 @@
       <span class="upload-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/></svg><span data-t="upload">Сфотографировать комнату</span></span>
       <span class="upload-hint" data-t="uploadHint">или выбрать фото из галереи · JPG, PNG</span>
     </label>
+      <div class="flat-quick" id="flatQuick"><span data-t="flatQuick">Вся квартира сразу:</span>
+        <button type="button" data-k="1" data-t="flatK1">1-комн</button><button type="button" data-k="2" data-t="flatK2">2-комн</button><button type="button" data-k="3" data-t="flatK3">3-комн</button>
+      </div>
+      <div class="saves-hero" id="savesHero" hidden><b data-t="savesTitle">Мои сметы</b><ul class="saves" id="savesHeroList"></ul></div>
       <div class="alt-links">
   <button type="button" class="link" id="noPhotoBtn" data-t="noPhoto">Посчитать без фото</button>
         <span aria-hidden="true">·</span>
@@ -123,9 +127,14 @@
 
   <section id="work" class="work" hidden>
     <div class="visual">
+      <details class="more saves-top" id="savesBox" hidden><summary><span data-t="savesTitle">Мои сметы</span> <small class="muted" id="savesCount"></small></summary>
+        <p class="muted small" data-t="savesLead">Сохраняются сами, в этом браузере. Нажмите, чтобы открыть.</p>
+        <ul class="saves" id="savesList"></ul>
+      </details>
       <div class="card shared" id="sharedBox">
         <h2 id="boxTitle">С вами поделились сметой</h2>
         <p class="muted" id="boxText"></p>
+        <div class="ask-vote" id="askVote" hidden></div>
         <div class="presets" id="presets" hidden></div>
         <label class="upload">
           <input id="file3" type="file" accept="image/*">
@@ -147,6 +156,8 @@
         <label class="ghost"><input id="file2" type="file" accept="image/*" hidden><span data-t="newPhoto">Другое фото</span></label>
       </div>
       <button type="button" class="link buy" id="buyBtn" hidden></button>
+      <p class="free-note" id="freeNote" hidden></p>
+      <button type="button" class="link invite-link" id="inviteLink" data-t="inviteBtn" hidden>Пригласить друга — +1 картинка</button>
       <p class="issues" id="issues" hidden></p>
     </div>
 
@@ -200,6 +211,7 @@
 
         <div class="est-tools">
           <button type="button" class="link" id="toggleDetails" data-t="showDetails">Подробная смета</button>
+          <button type="button" class="chip-btn" id="askBtn" data-t="askBtn">Спросить совета</button>
           <button type="button" class="chip-btn" id="sendEstimate" data-t="sendShort">Отправить</button>
           <button type="button" class="chip-btn" id="printEstimate" data-t="printShort">PDF</button>
         </div>
@@ -207,12 +219,18 @@
         <div class="stages" id="stages"></div>
         <details class="more" id="planBox"><summary data-t="planTitle">План по дням и что купить</summary>
           <div class="plan-start"><label for="planStart" data-t="planStart">Начало работ</label><input id="planStart" type="date"></div>
+          <div class="plan-prog" id="planProg" hidden><div class="bar"><span id="planBar"></span></div><p id="planProgText" role="status"></p></div>
           <p class="plan-left" id="planLeft" role="status"></p>
           <ol class="plan" id="planList"></ol>
           <p class="muted small" data-t="planNote"></p>
           <div id="planBtns"><div class="row-btns"><button type="button" class="ghost" id="planShare" data-t="planShare">Отправить план</button><button type="button" class="ghost" id="planIcs" data-t="planIcs">В календарь</button></div>
           <div class="row-btns"><button type="button" class="ghost" id="planCopy" data-t="planCopy">Скопировать список покупок</button><button type="button" class="ghost" id="planReset" data-t="planReset">Снять галочки</button></div></div>
         </details>
+        <div class="install-card" id="installCard" hidden>
+          <div><b data-t="installTitle">Установите как приложение</b><p class="muted small" id="installText"></p></div>
+          <button type="button" class="primary" id="installBtn" data-t="installBtn" hidden>Установить</button>
+          <button type="button" class="rm" id="installHide" aria-label="Закрыть" data-ta="close">×</button>
+        </div>
         <details class="more more-all" id="moreBox"><summary><span data-t="moreTitle">Ещё</span> <small class="muted" data-t="moreSub">своими руками, настройки, сравнение, сверка цены</small></summary>
           <button type="button" class="chip-btn add" id="addRoom" data-t="addRoom">＋ Добавить комнату в квартиру</button>
           <details class="more" id="diyBox"><summary data-t="diyTitle">Что можно сделать самому</summary>
@@ -305,6 +323,7 @@
     <p class="muted" id="payLead"></p>
     <div class="packs" id="packs"></div>
     <div class="pay-step" id="payStep" hidden></div>
+    <button type="button" class="chip-btn invite" id="inviteBtn" data-t="inviteBtn">Пригласить друга — +1 картинка</button>
     <p class="muted small" id="payCode"></p>
   </div>
 </dialog>

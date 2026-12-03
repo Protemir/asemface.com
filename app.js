@@ -91,6 +91,7 @@ function applyLang() {
   if ($("#pay").open) renderPay();
   if (curRender()) { $("#imgAfter").alt = L.afterAlt(L.styles[S.style]); setSlider(+$("#slider").value); }
   renderDemo();
+  renderSaves();
 }
 function renderFb() { if (S.fbDone) $("#fb").textContent = t().fbThanks; }
 // подсказка над размерами: из фото или из присланной сметы
@@ -101,6 +102,9 @@ const setHint = () => {
   const sb = S.shared && !ex && !own && S.sharedBrand;
   $("#boxTitle").textContent = ex ? L.exampleTitle : own ? (S.ptLink ? L.ptLinkTitle : L.ownTitle) : sb ? L.brandShared(sb.name) : S.shared ? L.sharedTitle : L.manualTitle;
   $("#boxText").textContent = ex ? L.exampleText : own ? (S.ptLink ? L.ptLinkText : L.ownText) : sb ? L.brandSharedText(sb.phone ? prettyPhone(sb.phone) : "") : S.shared ? L.sharedText : L.manualText;
+  const ask = S.shared && S.askLink && !ex && !own;
+  if (ask) { $("#boxTitle").textContent = L.askTitle; $("#boxText").textContent = L.askRecv; }
+  renderAskVote(ask);
   $("#presets").hidden = !S.manualMode;
   $("#shareBtn").textContent = S.photo ? L.share : L.shareEstimate;
 };
@@ -147,16 +151,23 @@ function readForm() {
 
 function recalc() {
   if (!S.prices) return;
+  if (S.flatEdit && !S.photo) {
+    const i = S.flat.findIndex((f) => f.id === S.flatEdit);
+    if (i >= 0) { S.flat[i].inp = JSON.parse(JSON.stringify(S.inp)); saveFlat(); } else S.flatEdit = null;
+  }
   S.results = Object.fromEntries(TIERS.map((tr) => [tr, estimate(S.inp, tr, S.prices)]));
   renderBudget();
+  autoSave(); // до save(): номер сметы уходит в сохранение вместе с ней
   save();
-  if (S.shared && S.ownLink) try { history.replaceState(null, "", location.pathname + "#" + shareLink().split("#")[1] + (S.ptLink ? "&pt" : "&own") + (S.example ? "&ex" : "")); } catch {}
+  syncOwnHash();
   const g = geometry(S.inp);
   $("#area").innerHTML = `${t().area}: <b>${fmtNum(g.floor)} м²</b> · ${t().wallsArea} ${fmtNum(g.walls)} м²`;
 }
 
 function renderBudget() {
   const L = t();
+  if (typeof renderInstall === "function") try { renderInstall(); } catch {}
+  if (S.shared && S.askLink && !S.example && !S.ownLink) renderAskVote(true);
   $("#tiers").innerHTML = TIERS.map((tr) => {
     const r = S.results[tr];
     return `<button type="button" class="tier" data-tier="${tr}" aria-pressed="${tr === S.tier}">
@@ -219,15 +230,15 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&
 
 // ---------- фото ----------
 // средняя яркость по уменьшенной копии; маленькое — короткая сторона меньше 480 px
-function photoWarn(c, sw, sh) {
+function photoWarn(c, sw, sh, pick) {
   try {
     const m = document.createElement("canvas"); m.width = m.height = 24;
     const x = m.getContext("2d"); x.drawImage(c, 0, 0, 24, 24);
     const d = x.getImageData(0, 0, 24, 24).data;
     let sum = 0; for (let i = 0; i < d.length; i += 4) sum += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
     const avg = sum / (d.length / 4);
-    if (avg < 45) setTimeout(() => toast(t().photoDark), 1200);
-    else if (Math.min(sw, sh) < 480) setTimeout(() => toast(t().photoSmall), 1200);
+    if (avg < 45) setTimeout(() => { if (pick === S.pick) toast(t().photoDark); }, 1200);
+    else if (Math.min(sw, sh) < 480) setTimeout(() => { if (pick === S.pick) toast(t().photoSmall); }, 1200);
   } catch {}
 }
 
@@ -239,20 +250,22 @@ async function loadPhoto(file) {
   let bmp;
   try { bmp = await createImageBitmap(file, { imageOrientation: "from-image" }); }
   catch {
-    try { bmp = await new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = URL.createObjectURL(file); }); }
+    try { bmp = await new Promise((ok, no) => { const im = new Image(), u = URL.createObjectURL(file); im.onload = () => { URL.revokeObjectURL(u); ok(im); }; im.onerror = (e) => { URL.revokeObjectURL(u); no(e); }; im.src = u; }); }
     catch { return toast(/hei[cf]/i.test(file.type + " " + file.name) ? t().heic : t().tooBig); }
   }
   // длинная сторона 1024, кратно 16 — под модель
   const sw = bmp.width, sh = bmp.height, k = 1024 / Math.max(sw, sh);
-  const w = Math.round((sw * k) / 16) * 16, h = Math.round((sh * k) / 16) * 16;
+  const w = Math.max(16, Math.round((sw * k) / 16) * 16), h = Math.max(16, Math.round((sh * k) / 16) * 16);
   const c = document.createElement("canvas"); c.width = w; c.height = h;
   c.getContext("2d").drawImage(bmp, 0, 0, w, h);
-  photoWarn(c, sw, sh);
+  bmp.close?.();
+  photoWarn(c, sw, sh, pick);
   const blob = await new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.88));
   if (pick !== S.pick) return; // пока раскодировали, выбрали другое фото
+  if (!blob) return toast(t().tooBig);
   setPhoto({ blob, w, h });
   // новое фото: старые картинки и очередь рендера больше не относятся к нему
-  S.gen++; S.renders = {}; S.layout = ""; S.issues = []; S.pending = null; S.noAI = false; S.manual = false; S.roomId = null;
+  S.gen++; S.renders = {}; S.layout = ""; S.issues = []; S.pending = null; S.noAI = false; S.manual = false; S.roomId = null; S.saveId = null;
   resetRoomExtras();
   track("photo");
   $("#issues").hidden = true;
@@ -280,7 +293,7 @@ function setFormWait(on) {
 function setPhoto(p) {
   // своё фото — уходим из режима «смета по ссылке»
   if (S.shared) { S.shared = false; history.replaceState(null, "", location.pathname); }
-  S.manualMode = false; S.sharedStart = null; S.openPlan = false; // дата из чужой ссылки с планом к своему фото не относится
+  S.manualMode = false; S.flatEdit = null; S.sharedStart = null; S.sharedNoStart = false; S.openPlan = false; dropToast(); // дата из чужой ссылки с планом к своему фото не относится
   $(".visual").classList.remove("no-photo");
   setHint();
   if (S.photo?.url) URL.revokeObjectURL(S.photo.url);
@@ -335,7 +348,7 @@ async function render(style, again = false) {
   if (S.analyzing) return; // нарисуем выбранный стиль сразу после анализа
   const key = renderKey(style);
   // готовая картинка: показываем, отменяем стиль из очереди (человек уже передумал) и снимаем «Рисую…»
-  if (S.renders[key] && !again) { S.pending = null; showAfter(S.renders[key]); busy(null); return; }
+  if (S.renders[key] && !again) { S.pending = null; showAfter(S.renders[key]); busy(null); save(); return; }
   // нет картинки этого стиля — не показываем чужую; «Ещё вариант» — старая видна под оверлеем, пока рисуется новая
   if (!S.renders[key]) $("#compare").classList.add("single");
   if (S.noAI) { busy(null); toast(t().limit); return; } // «Ещё вариант» без квоты: старая картинка остаётся
@@ -347,6 +360,7 @@ async function render(style, again = false) {
   fd.append("photo", S.photo.blob, "room.jpg");
   fd.append("style", style); fd.append("room", room); fd.append("layout", S.layout || "");
   fd.append("w", S.photo.w); fd.append("h", S.photo.h);
+  { const ref = refCode(); if (ref) fd.append("ref", ref); } // пришёл по приглашению — бонус обоим после первой картинки
   fd.append("device", deviceId()); // бесплатная картинка дня и купленные — по коду устройства
   try {
     const r = await fetch(API + "/api/render", { method: "POST", body: fd });
@@ -357,6 +371,8 @@ async function render(style, again = false) {
     if (!j.image) throw new Error(j.error || "no image");
     if (gen !== S.gen) return; // картинка для прошлого фото
     S.renders[`${style}:${room}`] = j.image;
+    if (refCode()) { try { localStorage.setItem("remont:refDone", "1"); localStorage.removeItem("remont:ref"); } catch {} } // бонус либо дали, либо уже не положен
+    if (j.refBonus > 0) setTimeout(() => toast(t().refBonusFriend), 1200);
     refreshCredits(); // могла списаться купленная картинка
     if (S.style === style && S.inp.room === room) showAfter(j.image);
     save();
@@ -436,7 +452,7 @@ const img = (src) => new Promise((ok, no) => { const i = new Image(); i.onload =
 // Safari на iOS открывает «Поделиться» только сразу после нажатия: если перед share() долго ждать сборку карточки,
 // он отвечает NotAllowedError. Поэтому карточку собираем заранее и по нажатию берём готовую.
 // всё, что напечатано на карточке: сумма округлена до тысячи, поэтому площадь — отдельно
-const cardKey = () => JSON.stringify([S.gen, S.lang, S.tier, S.style, S.inp.room, S.inp.city, S.results?.[S.tier]?.total, S.results?.[S.tier]?.days, S.results?.[S.tier]?.geo.floor, !!curRender()]);
+const cardKey = () => JSON.stringify([S.gen, S.lang, S.tier, S.style, S.inp.room, S.inp.city, S.results?.[S.tier]?.total, S.results?.[S.tier]?.days, S.results?.[S.tier]?.geo.floor, (curRender() || "").slice(-24)]);
 let cardTimer = 0;
 function scheduleCard() {
   clearTimeout(cardTimer);
@@ -492,6 +508,33 @@ function estimateText() {
   ].join("\n");
 }
 
+// «Спросить совета»: ссылка на смету + вопрос «какой уровень выбрать?»
+async function shareText(text) {
+  if (navigator.share && matchMedia("(pointer: coarse)").matches) {
+    try { await navigator.share({ text }); return; } catch (e) { if (e.name === "AbortError") return; }
+  }
+  window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank", "noopener");
+}
+function syncOwnHash() {
+  if (S.shared && S.ownLink) try { history.replaceState(null, "", location.pathname + "#" + shareLink().split("#")[1] + (S.ptLink ? "&pt" : "&own") + (S.example ? "&ex" : "")); } catch {}
+}
+function askAdvice() {
+  if (!S.results) return;
+  const L = t(), g = S.results[S.tier].geo;
+  const fl = S.flatEdit && S.flat.length > 1, ft = fl && flatTotals();
+  if (!(fl ? ft.premium : S.results.premium.total)) return toast(L.askEmpty);
+  const lo = S.inp.laborOnly && !fl ? ` (${L.laborShort})` : "";
+  const what = fl ? `${L.flatTitle} (${L.flatRooms(S.flat.length)}, ${fmtNum(Math.round(flatArea() * 10) / 10)} м²) · ${L[S.inp.city]}` : `${L.rooms[S.inp.room]} ${fmtNum(g.floor)} м² · ${L[S.inp.city]}`;
+  track("ask_advice");
+  // квартиру ссылкой не передать — тогда ссылка на сайт, без кнопок ответа
+  shareText(L.askText(what, ...TIERS.map((tr) => fmt(fl ? ft[tr] : S.results[tr].total) + lo), fl ? siteOrigin() + "/" : shareLink() + "&ask"));
+}
+function renderAskVote(on) {
+  const box = $("#askVote"); box.hidden = !on || !S.results;
+  if (box.hidden) { box.innerHTML = ""; return; }
+  const L = t();
+  box.innerHTML = `<p><b>${esc(L.askWhich)}</b></p><div class="row">${TIERS.map((tr) => `<button type="button" class="chip-btn" data-vote="${tr}">${esc(L.tiers[tr])} · ${fmt(S.results[tr].total)}</button>`).join("")}</div>`;
+}
 async function sendEstimate() {
   if (!S.results) return;
   track("send_estimate");
@@ -517,12 +560,14 @@ function save() {
   clearTimeout(saveTimer);
   if (S.analyzing || S.noSave) return;
   saveTimer = setTimeout(async () => {
+    if (S.analyzing || S.noSave) return;
     // смета без фото тоже переживает перезагрузку (только поля, без картинок)
-    if (!S.photo && S.manualMode) { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, at: Date.now(), manualMode: true, inp: S.inp, tier: S.tier, roomId: S.roomId })); } catch {} return; }
+    if (!S.photo && S.manualMode) { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, at: Date.now(), manualMode: true, inp: S.inp, tier: S.tier, roomId: S.roomId, flatEdit: S.flatEdit || null, saveId: S.saveId || null })); } catch {} return; }
     if (!S.photo) return;
     try {
       const photo = await blobToData(S.photo.blob);
-      const base = { v: 1, at: Date.now(), photo, w: S.photo.w, h: S.photo.h, inp: S.inp, tier: S.tier, style: S.style, layout: S.layout, issues: S.issues, manual: !!S.manual, roomId: S.roomId };
+      if (S.analyzing || S.noSave) return;
+      const base = { v: 1, at: Date.now(), photo, w: S.photo.w, h: S.photo.h, inp: S.inp, tier: S.tier, style: S.style, layout: S.layout, issues: S.issues, manual: !!S.manual, roomId: S.roomId, flatEdit: S.flatEdit || null, saveId: S.saveId || null };
       // картинки тяжёлые (~0,5 МБ): если в хранилище не влезают все — оставляем только текущую, потом без них
       for (const renders of [S.renders, curRender() ? { [renderKey()]: curRender() } : {}, {}]) {
         try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...base, renders })); return; } catch {}
@@ -538,8 +583,10 @@ async function restore() {
   let d;
   try { d = JSON.parse(localStorage.getItem(SAVE_KEY) || "null"); } catch { return false; }
   if (!d || d.v !== 1 || Date.now() - d.at > 14 * 864e5) return false;
+  S.saveId = d.saveId && loadSaves().some((s) => s.id === d.saveId) ? d.saveId : null;
   if (d.manualMode && d.inp) {
     Object.assign(S, { inp: { ...S.inp, ...d.inp }, tier: TIERS.includes(d.tier) ? d.tier : "mid", roomId: d.roomId || null });
+    S.flatEdit = d.flatEdit && S.flat.some((f) => f.id === d.flatEdit) ? d.flatEdit : null;
     startManual(true);
     return true;
   }
@@ -561,7 +608,7 @@ const FLAT_KEY = "remont:flat";
 function loadFlat() {
   try { const a = JSON.parse(localStorage.getItem(FLAT_KEY) || "[]"); return Array.isArray(a) ? a.filter((f) => f && f.inp).slice(0, 20) : []; } catch { return []; }
 }
-function saveFlat() { try { localStorage.setItem(FLAT_KEY, JSON.stringify(S.flat)); } catch {} }
+function saveFlat() { try { localStorage.setItem(FLAT_KEY, JSON.stringify(S.flat)); } catch {} if (S.flatEdit) autoSave(); }
 const flatArea = () => S.flat.reduce((a, f) => a + geometry(f.inp).floor, 0);
 function flatTotals() {
   const out = { econ: 0, mid: 0, premium: 0 };
@@ -569,10 +616,141 @@ function flatTotals() {
   for (const f of S.flat) for (const tr of TIERS) out[tr] += estimate(f.inp, tr, S.prices).total;
   return out;
 }
+// ---------- мои сметы: последние 10 смет, сохраняются сами (без фото) ----------
+const SAVES_KEY = "remont:saves";
+function loadSaves() {
+  try { const a = JSON.parse(localStorage.getItem(SAVES_KEY) || "[]"); return Array.isArray(a) ? a.filter((x) => x && x.id && x.inp).slice(0, 10) : []; } catch { return []; }
+}
+function storeSaves(a) {
+  try { localStorage.setItem(SAVES_KEY, JSON.stringify(a)); }
+  catch { try { const d = JSON.parse(localStorage.getItem(SAVE_KEY) || "null"); if (d?.renders) { d.renders = {}; localStorage.setItem(SAVE_KEY, JSON.stringify(d)); } localStorage.setItem(SAVES_KEY, JSON.stringify(a)); } catch {} }
+}
+let savesTimer = 0;
+function autoSave() {
+  if (!S.results || (S.shared && S.example) || S.analyzing) return;
+  S.saveId ||= Date.now();
+  clearTimeout(savesTimer);
+  savesTimer = setTimeout(() => {
+    if (!S.results || (S.shared && S.example) || S.analyzing) return;
+    const a = loadSaves();
+    S.saveId ||= Date.now();
+    const flat = S.flatEdit && S.flat.length > 1 ? JSON.parse(JSON.stringify(S.flat)) : null;
+    const tot = flat ? flatTotals()[S.tier] : S.results[S.tier].total;
+    const old = a.find((x) => x.id === S.saveId);
+    const item = { id: S.saveId, at: Date.now(), name: old?.name || "", src: old?.src || (S.shared ? S.sharedSrc || "" : ""), inp: JSON.parse(JSON.stringify(S.inp)), tier: S.tier, flat, total: tot, flatEdit: flat ? S.flatEdit : null };
+    storeSaves([item, ...a.filter((x) => x.id !== S.saveId)].slice(0, 10));
+    renderSaves();
+  }, 1500);
+}
+function saveTitle(x) {
+  const L = t();
+  if (x.name) return x.name;
+  if (x.flat) return L.savesFlat(fmtNum(x.flat.reduce((s, f) => s + geometry(f.inp).floor, 0)), L[x.inp.city] || "");
+  return `${L.rooms[x.inp.room] || ""} ${fmtNum(geometry(x.inp).floor)} м² · ${L[x.inp.city] || ""}`;
+}
+function renderSaves() {
+  const L = t(), a = loadSaves();
+  const li = (x) => `<li${x.id === S.saveId ? ' class="cur"' : ""}><button type="button" class="sv-open" data-sv="${x.id}"><span>${esc(saveTitle(x))}</span><span class="q">${esc(L.tiers[x.tier] || "")} · ${esc(fmtDate(new Date(x.at), S.lang, { year: false }))}</span></button><b>${fmt(x.total || 0)}</b>`
+    + `<button type="button" class="sv-ren" data-sv="${x.id}" aria-label="${esc(L.savesRename + ": " + saveTitle(x))}" title="${esc(L.savesRename)}">✎</button><button type="button" class="rm" data-sv="${x.id}" aria-label="${esc(L.remove + ": " + saveTitle(x))}" title="${esc(L.remove)}">×</button></li>`;
+  $("#savesBox").hidden = !a.length;
+  $("#savesCount").textContent = a.length ? `(${a.length})` : "";
+  $("#savesList").innerHTML = a.map(li).join("");
+  $("#savesHero").hidden = !a.length;
+  $("#savesHeroList").innerHTML = a.slice(0, 3).map(li).join("");
+}
+function openSave(id) {
+  const x = loadSaves().find((s) => String(s.id) === String(id)); if (!x) return;
+  if (S.photo && !confirm(t().openConfirm)) return; // фото и нарисованные картинки не храним в «Моих сметах»
+  if (S.shared) { S.shared = false; history.replaceState(null, "", location.pathname); }
+  S.example = S.ownLink = S.askLink = S.ptLink = false; S.sharedStart = null; S.sharedNoStart = false; S.openPlan = false; dropToast(); 
+  if (S.photo) { URL.revokeObjectURL(S.photo.url); S.photo = null; S.renders = {}; S.gen++; renderBuy(); }
+  if (S.analyzing) { S.analyzing = false; setFormWait(false); busy(null); } // анализ прошлого фото больше не нужен
+  const prev = S.flat.slice();
+  S.inp = JSON.parse(JSON.stringify(x.inp)); S.tier = TIERS.includes(x.tier) ? x.tier : "mid";
+  S.saveId = x.id; S.roomId = null; S.flatEdit = null;
+  if (x.flat && x.flat.length) { S.flat = JSON.parse(JSON.stringify(x.flat)); saveFlat(); S.flatEdit = S.roomId = x.flatEdit && S.flat.some((f) => f.id === x.flatEdit) ? x.flatEdit : null; }
+  $("#areaIn").value = "";
+  startManual(true);
+  window.scrollTo({ top: 0 });
+  track("saves_open");
+  { const h = $("#boxTitle"); if (h) { h.setAttribute("tabindex", "-1"); h.focus({ preventScroll: true }); } }
+  if (x.flat && prev.length && JSON.stringify(prev) !== JSON.stringify(x.flat)) toast(t().flatOpened, { label: t().undo, fn: () => { clearTimeout(savesTimer); S.flat = prev; S.flatEdit = S.roomId = null; S.saveId = null; saveFlat(); renderBudget(); } });
+}
+const onSavesClick = (e) => {
+  const L = t();
+  const o = e.target.closest(".sv-open"); if (o) return openSave(o.dataset.sv);
+  const rn = e.target.closest(".sv-ren");
+  if (rn) {
+    const a = loadSaves(), x = a.find((s) => String(s.id) === rn.dataset.sv); if (!x) return;
+    const v = prompt(L.savesRename, saveTitle(x)); if (v == null) return;
+    const nm = cleanName(v); x.name = nm === saveTitle(x) ? x.name : nm; storeSaves(a); renderSaves();
+    e.currentTarget.querySelector(`.sv-ren[data-sv="${x.id}"]`)?.focus(); return;
+  }
+  const rm = e.target.closest(".rm[data-sv]");
+  if (rm) {
+    const a = loadSaves(), i = a.findIndex((s) => String(s.id) === rm.dataset.sv); if (i < 0) return;
+    const [gone] = a.splice(i, 1); storeSaves(a);
+    const wasCur = gone.id === S.saveId;
+    if (wasCur) { clearTimeout(savesTimer); S.saveId = null; }
+    const list = e.currentTarget;
+    renderSaves();
+    (list.querySelectorAll(".sv-open")[Math.min(i, a.length - 1)] || (list.closest("details")?.querySelector("summary")))?.focus();
+    toast(L.savesRemoved, { label: L.undo, fn: () => {
+      let b = loadSaves();
+      if (wasCur) { if (S.saveId && S.saveId !== gone.id) b = b.filter((s) => s.id !== S.saveId); S.saveId = gone.id; } // после удаления успела появиться новая запись — это та же смета
+      if (!b.some((s) => s.id === gone.id)) { b.splice(Math.min(i, b.length), 0, gone); storeSaves(b.slice(0, 10)); renderSaves(); list.querySelector(`.sv-open[data-sv="${gone.id}"]`)?.focus(); }
+    } });
+  }
+};
+// типовые квартиры — те же, что в таблице на /remont/ (цифры совпадают со страницей цен)
+const FLAT_TPL = {
+  1: [["living", 4, 4.5, 2], ["kitchen", 3, 3.2, 1], ["bathroom", 1.7, 2.3, 0], ["hallway", 1.6, 4, 0, 3]],
+  2: [["living", 4, 4.5, 2], ["bedroom", 3.3, 4, 1], ["kitchen", 3, 3.2, 1], ["bathroom", 1.7, 2.3, 0], ["hallway", 1.6, 5, 0, 4]],
+  3: [["living", 4, 5, 2], ["bedroom", 3.3, 4, 1], ["kids", 3, 3.8, 1], ["kitchen", 3.2, 3.5, 1], ["bathroom", 1.7, 2.3, 0], ["bathroom", 1.5, 1.7, 0], ["hallway", 1.6, 6, 0, 5]],
+};
+const flatCity = (c) => (c === "a" ? "almaty" : c === "s" ? "astana" : null);
+function startFlat(k, c) {
+  const tpl = FLAT_TPL[k]; if (!tpl) return;
+  if (S.photo && !confirm(t().openConfirm)) return;
+  const prev = S.flat.slice(), city = c || S.inp.city || "astana", t0 = Date.now();
+  if (c) S.cityPicked = true;
+  const ps = { inp: S.inp, roomId: S.roomId, flatEdit: S.flatEdit, saveId: S.saveId };
+  S.saveId = null;
+  if (S.shared) { S.shared = false; history.replaceState(null, "", location.pathname); }
+  S.example = S.ownLink = S.askLink = S.ptLink = false; S.sharedStart = null; S.sharedNoStart = false; S.openPlan = false; dropToast(); 
+  S.flat = tpl.map(([room, width, length, windows, doors = 1], j) => {
+    const inp = { city, room, width, length, height: 2.7, windows, doors, condition: "needs_full" };
+    inp.scope = defaultScope(inp);
+    return { id: t0 + j, inp };
+  });
+  saveFlat();
+  // на экране — первая комната квартиры (гостиная), её можно править; остальные — в списке «Квартира»
+  S.inp = JSON.parse(JSON.stringify(S.flat[0].inp)); S.roomId = S.flatEdit = S.flat[0].id;
+  startManual(true);
+  window.scrollTo({ top: 0 });
+  track("flat_tpl");
+  const L = t();
+  if (prev.length) toast(L.flatReplaced, { label: L.undo, fn: () => {
+    clearTimeout(savesTimer);
+    const nid = S.saveId; if (nid && nid !== ps.saveId) { storeSaves(loadSaves().filter((x) => x.id !== nid)); renderSaves(); }
+    Object.assign(S, ps, { flat: prev });
+    saveFlat(); buildScope(); syncForm(); recalc();
+  } });
+  else toast(L.flatReplaced);
+  requestAnimationFrame(() => { const fl = $("#flat"); if (!fl) return; fl.scrollIntoView({ behavior: "smooth", block: "start" }); fl.setAttribute("tabindex", "-1"); fl.focus({ preventScroll: true }); });
+}
 // одна и та же комната (то же фото) не задваивается — обновляется
 function addRoom() {
   if (!S.results || S.analyzing) return; // во время анализа S.inp ещё от прошлого фото
   const inp = JSON.parse(JSON.stringify(S.inp));
+  if (S.flatEdit && !S.photo && S.flat.some((f) => f.id === S.flatEdit)) {
+    if (S.flat.length >= 20) return;
+    S.roomId = S.flatEdit = Date.now();
+    S.flat.push({ id: S.roomId, inp });
+    saveFlat(); renderBudget(); toast(t().roomAddedEdit); track("flat_add");
+    $("#flat").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    return;
+  }
   const i = S.flat.findIndex((f) => f.id === S.roomId);
   // с фото «та же комната» = то же фото (правки размеров обновляют её). Без фото (вручную, по ссылке) фото нет —
   // поменяли параметры и нажали ещё раз = следующая комната, иначе вторую комнату было не добавить
@@ -595,7 +773,8 @@ function renderFlat() {
   if ($("#flat").hidden) { $("#flatList").innerHTML = ""; $("#flatTotal").innerHTML = ""; return; }
   $("#flatList").innerHTML = S.flat.map((f) => {
     const g = geometry(f.inp);
-    return `<li><span>${esc(L.rooms[f.inp.room] || "")} · ${fmtNum(g.floor)} м²<br><span class="q">${esc(L.conds[f.inp.condition] || "")} · ${esc(L[f.inp.city] || "")}${f.inp.laborOnly ? ` · ${esc(L.laborShort)}` : ""}</span></span>
+    const cur = f.id === S.flatEdit && !S.photo;
+    return `<li${cur ? ' class="cur"' : ""}><span><button type="button" class="fl-edit" data-edit="${f.id}"${cur ? ' aria-current="true"' : ""}>${esc(L.rooms[f.inp.room] || "")} · ${fmtNum(g.floor)} м²</button>${cur ? ` <span class="q">· ${esc(L.flatEditing)}</span>` : ""}<br><span class="q">${esc(L.conds[f.inp.condition] || "")} · ${esc(L[f.inp.city] || "")}${f.inp.laborOnly ? ` · ${esc(L.laborShort)}` : ""}</span></span>
       <span class="s">${fmt(estimate(f.inp, S.tier, S.prices).total)}</span><button type="button" class="rm" data-id="${f.id}" aria-label="${esc(L.remove)}" title="${esc(L.remove)}">×</button></li>`;
   }).join("");
   const tot = flatTotals();
@@ -660,24 +839,31 @@ function openShared() {
     // обрезанный номер не «дополняем» семёркой — иначе кнопка ведёт к постороннему
     if (nm) S.sharedBrand = { name: nm, phone: /^\+7\d{10}$/.test(String(phone || "")) ? String(phone) : "" };
   }
-  S.inp = inp;
+  S.inp = inp; S.flatEdit = null;
   S.tier = TIERS.includes(p[10]) ? p[10] : "mid";
-  S.shared = true;
+  S.shared = true; dropToast();
   S.example = /&ex(&|$)/.test(location.hash);
   // дата начала из ссылки с планом: настоящая дата, не в прошлом, не дальше двух лет; воскресенье → понедельник
   const pd = location.hash.match(/&plan=(\d{4})(\d{2})(\d{2})/);
-  S.sharedStart = null; S.planPast = false;
+  S.sharedStart = null; S.planPast = false; S.sharedNoStart = false;
   if (pd) {
     const d = new Date(+pd[1], +pd[2] - 1, +pd[3]), today = new Date(); today.setHours(0, 0, 0, 0);
     const real = d.getFullYear() === +pd[1] && d.getMonth() === +pd[2] - 1 && d.getDate() === +pd[3];
-    if (real && d >= today && d.getFullYear() <= today.getFullYear() + 2) { if (d.getDay() === 0) d.setDate(d.getDate() + 1); S.sharedStart = isoDay(d); }
-    else S.planPast = real && d < today;
+    const oldest = new Date(today); oldest.setDate(oldest.getDate() - 120);
+    if (real && d >= oldest && d.getFullYear() <= today.getFullYear() + 2) { if (d.getDay() === 0) d.setDate(d.getDate() + 1); S.sharedStart = isoDay(d); }
+    else { S.planPast = real && d < oldest; S.sharedNoStart = S.planPast; } // своя дата получателя к чужому плану не относится
   }
   S.openPlan = !!pd;
   S.ownLink = /&(own|pt)(&|$)/.test(location.hash);
+  S.askLink = /&ask(&|$)/.test(location.hash); // «помоги выбрать» — у получателя кнопки ответа
   S.ptLink = /&pt(&|$)/.test(location.hash); // пришли со страницы цен /remont/…
   // пример: город — тот, что определили по местоположению
   if (S.example && S.geoCity) inp.city = S.geoCity;
+  // открыли ту же ссылку снова — та же запись в «Моих сметах» (ищем по исходной ссылке: свою правку в ней не видно)
+  S.sharedSrc = location.hash.replace(/&(ask|own|pt|ex|plan=\d{8})(?=&|$)/g, "");
+  S.saveId = loadSaves().find((x) => x.src && x.src === S.sharedSrc)?.id || null;
+  // 7. своя дата начала к чужой смете без даты не относится
+  if (!S.sharedStart && !S.ownLink) S.sharedNoStart = true;
   window.scrollTo({ top: 0 });
   resetRoomExtras();
   // ссылку открыли посреди анализа своего фото — анализ уже не нужен, форма должна работать
@@ -696,6 +882,7 @@ function startManual(restored = false) {
   S.inp.scope = S.inp.scope || defaultScope(S.inp);
   $("#hero").hidden = true; $("#work").hidden = false;
   $(".visual").classList.add("no-photo");
+  if (!restored) S.saveId = null;
   buildScope(); syncForm(); setHint();
   if (S.prices) recalc();
   if (restored) return; // после перезагрузки не считаем заново как новый заход и не прыгаем наверх
@@ -759,15 +946,42 @@ function deviceId() {
 const codeText = (d) => d.slice(0, 5) + "-" + d.slice(5);
 const DEFAULT_PACKS = { p3: { n: 3, price: 490 }, p10: { n: 10, price: 990 } };
 
+// ---------- приглашения ----------
+const refCode = () => { try { return localStorage.getItem("remont:refDone") ? "" : localStorage.getItem("remont:ref") || ""; } catch { return ""; } };
+{
+  const q = new URLSearchParams(location.search).get("r");
+  if (q != null) {
+    if (/^[A-HJ-NP-Z2-9]{10}$/.test(q) && q !== deviceId()) try { if (!localStorage.getItem("remont:refDone") && !localStorage.getItem("remont:ref")) { localStorage.setItem("remont:ref", q); track("invite_land"); } } catch {}
+    try { const u = new URL(location.href); u.searchParams.delete("r"); history.replaceState(null, "", u.pathname + u.search + u.hash); } catch {}
+  }
+}
+function invite() {
+  const L = t();
+  track("invite_share");
+  shareText(L.inviteText(`${siteOrigin()}/?r=${deviceId()}`));
+}
 async function refreshCredits() {
   try { S.credit = await (await fetch(API + "/api/credits?device=" + deviceId())).json(); } catch {}
+  // друг пришёл по ссылке — говорим пригласившему
+  if (S.credit && Number.isFinite(S.credit.refs)) {
+    const mk = "remont:refs:" + new Date().toISOString().slice(0, 7);
+    let seen = 0; try { seen = +localStorage.getItem(mk) || 0; } catch {}
+    if (S.credit.refs > seen) { try { localStorage.setItem(mk, String(S.credit.refs)); } catch {} if (seen || S.credit.refs) toast(t().refBonusInviter(S.credit.refs - seen)); }
+  }
   renderBuy();
-  if ($("#pay").open) renderPayCode();
+  if ($("#pay").open) { renderPayCode(); renderPayLead(); } // «оплата на доработке», если ответ пришёл, когда окно уже открыто
 }
 function renderBuy() {
   const b = $("#buyBtn");
   b.hidden = !S.photo || !S.credit;
   if (!b.hidden) b.textContent = t().buyMore(S.credit.credits || 0);
+  // бесплатная картинка дня — на виду: есть сегодня или «новая завтра» (повод вернуться)
+  const n = $("#freeNote"), c = S.credit;
+  n.hidden = b.hidden || (c.credits || 0) > 0 || c.freeWhy === "off";
+  if (!n.hidden) n.textContent = c.freeLeft > 0 ? t().freeToday : c.freeWhy === "site" ? t().freeSite : t().freeTomorrow;
+  const noInv = !c || !c.canInvite || (c.refs || 0) >= (c.refMax || 5); // приглашать можно, когда сам уже рисовал; месячный предел — кнопку прячем
+  $("#inviteLink").hidden = n.hidden || c.freeLeft > 0 || noInv;
+  $("#inviteBtn").hidden = noInv;
 }
 function openPay(reason) {
   track("pay_open");
@@ -778,7 +992,7 @@ function openPay(reason) {
 }
 function renderPay() {
   const L = t(), packs = S.credit?.packs || DEFAULT_PACKS;
-  $("#payLead").textContent = S.payReason === "limit" ? L.payLeadLimit : S.payReason === "site" ? L.payLeadSite : L.payLeadMore;
+  renderPayLead();
   $("#packs").innerHTML = Object.entries(packs).map(([id, p]) => `<button type="button" data-pack="${esc(id)}" aria-pressed="${S.payPack === id}">${esc(L.packLabel(p.n, p.price))}</button>`).join("");
   if (!S.payPack) { $("#payStep").hidden = true; $("#payStep").innerHTML = ""; }
   else if (S.payIntent && !$("#payStep").hidden && !$("#payStep").contains(document.activeElement)) {
@@ -786,10 +1000,17 @@ function renderPay() {
   }
   renderPayCode();
 }
+function renderPayLead() {
+  const L = t();
+  $("#payLead").textContent = S.payReason === "limit" ? L.payLeadLimit : S.payReason === "site" ? L.payLeadSite : L.payLeadMore;
+  // оплата не подключена — говорим сразу, а не после нажатия на пакет
+  if (S.credit?.pay && S.credit.pay.provider === "none" && !S.credit.pay.kaspi) $("#payLead").textContent += " " + L.paySoonShort;
+}
 function renderPayCode() { $("#payCode").textContent = t().payCode(codeText(deviceId()), S.credit?.credits || 0); }
 
 async function choosePack(pack) {
   S.payPack = pack; renderPay();
+  $(`#packs [data-pack="${pack}"]`)?.focus();
   const step = $("#payStep"); step.hidden = false; step.textContent = "…";
   let r = { mode: "error" }; // сбой сети или 429/502 — это не «оплата скоро», а «попробуйте позже»
   try { const res = await fetch(API + "/api/pay/intent", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ device: deviceId(), pack, lang: S.lang }) }); const j = await res.json(); if (res.ok) r = j; } catch {}
@@ -902,15 +1123,19 @@ async function sendLead(e) {
   }
 }
 
+function dropToast() { clearTimeout(toast.t); $("#toast").hidden = true; } // «Отменить» относится к прошлому экрану
 function toast(s, action) {
-  const el = $("#toast"); el.textContent = s; el.hidden = false;
+  const el = $("#toast"), back = document.activeElement; el.textContent = s; el.hidden = false;
   if (action) {
     const b = document.createElement("button");
     b.type = "button"; b.textContent = action.label;
-    b.onclick = () => { el.hidden = true; action.fn(); };
+    b.onclick = () => { el.hidden = true; action.fn(); if (back && back.isConnected && document.activeElement === document.body) back.focus?.(); };
     el.append(b);
   }
-  clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), action ? 6000 : 3200);
+  const hide = (ms) => { clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), ms); };
+  el.onfocusin = el.onmouseenter = () => clearTimeout(toast.t);
+  el.onfocusout = el.onmouseleave = () => hide(4000);
+  hide(action ? 6000 : 3200);
 }
 
 // ---------- пример на первом экране ----------
@@ -1019,12 +1244,21 @@ function saveBought() {
   try { localStorage.setItem(BOUGHT_KEY, JSON.stringify(bought)); } catch {}
 }
 const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const startScope = () => (S.saveId ? "s" + S.saveId : S.flatEdit ? "flat" : `${S.inp.city}|${S.inp.room}`); // у квартиры номер один на все комнаты
+const loadStarts = () => {
+  try {
+    const raw = localStorage.getItem(START_KEY) || "{}";
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return { [startScope()]: raw }; // дата с прошлой версии сайта — к текущей смете
+    const o = JSON.parse(raw); return o && typeof o === "object" && !o.d ? o : {};
+  } catch { return {}; }
+};
 function planStartDate() {
   let v = S.sharedStart || null;
-  if (!v) try { v = localStorage.getItem(START_KEY); } catch {}
+  if (!v && !S.sharedNoStart) v = loadStarts()[startScope()] || null;
   const today = new Date(); today.setHours(0, 0, 0, 0);
-  if (/^\d{4}-\d{2}-\d{2}$/.test(v || "")) { const d = new Date(v + "T00:00:00"); if (!isNaN(d) && d >= today) return d; }
-  return null; // не задано или уже прошло — считаем с завтра
+  const oldest = new Date(today); oldest.setDate(oldest.getDate() - 120);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(v || "")) { const d = new Date(v + "T00:00:00"); if (!isNaN(d) && d >= oldest) return d; }
+  return null; // не задано или давно прошло — считаем с завтра
 }
 function planStart() {
   const d = planStartDate();
@@ -1038,10 +1272,10 @@ function renderPlan() {
   if (!r) return;
   const p = plan(r), start = planStart();
   if (document.activeElement !== $("#planStart")) { $("#planStart").value = isoDay(start); $("#planStart").dataset.shown = isoDay(start); }
-  $("#planStart").min = isoDay(new Date());
+  { const m = new Date(); m.setDate(m.getDate() - 120); $("#planStart").min = isoDay(m); }
   const day = (n, dative) => fmtDate(addWorkdays(n, start), S.lang, { year: false, short: true, dative });
   $("#planBtns").hidden = !p.stages.length; // на пустой смете отправлять и копировать нечего
-  if (!p.stages.length) { $("#planList").innerHTML = `<li class="muted">${esc(L.planEmpty)}</li>`; $("#planLeft").textContent = ""; return; }
+  if (!p.stages.length) { $("#planList").innerHTML = `<li class="muted">${esc(L.planEmpty)}</li>`; $("#planLeft").textContent = ""; $("#planProg").hidden = true; return; }
   $("#planList").innerHTML = p.stages.map((s) => {
     const when = s.from === s.to ? day(s.from) : `${day(s.from)} – ${day(s.to)}`;
     const works = s.works.map((id, k) => { const w = L.work[id] || id; return k ? w.charAt(0).toLowerCase() + w.slice(1) : w; }).join(", ");
@@ -1049,11 +1283,55 @@ function renderPlan() {
       const k = boughtKey(m), ok = !!bought[k];
       return `<li><label class="pl-buy${ok ? " done" : ""}"><input type="checkbox" data-k="${esc(k)}"${ok ? " checked" : ""}><span><b>${esc(L.mat[m.id] || m.name)}</b> · ${fmtNum(m.qty)} ${esc(matUnit(m))}<br>${/^https:\/\//.test(m.url || "") ? `<a href="${esc(m.url)}" target="_blank" rel="noopener nofollow">${esc(m.product)}</a>` : `<span class="q">${esc(m.product || "")}</span>`}</span><span class="s">${fmt(m.sum)}</span></label></li>`;
     }).join("");
-    return `<li class="pl-st"><div class="pl-h"><b>${esc(L.planSt[s.key] || s.key)}</b><span class="pl-d">${esc(L.planDays(s.from, s.to))} · ${esc(when)}</span></div>
+    const dk = doneKey(s), dn = !!done[dk];
+    return `<li class="pl-st${dn ? " done" : ""}"><label class="pl-done"><input type="checkbox" data-done="${esc(dk)}"${dn ? " checked" : ""} aria-label="${esc(L.planDone + ": " + (L.planSt[s.key] || s.key))}"><span>${esc(L.planDone)}</span></label><div class="pl-h"><b>${esc(L.planSt[s.key] || s.key)}</b><span class="pl-d">${esc(L.planDays(s.from, s.to))} · ${esc(when)}</span></div>
       ${works ? `<p class="q">${esc(works)}${s.dry ? ` · ${esc(L.planDry(s.dry))}` : ""}</p>` : ""}
       ${buys ? `<p class="pl-by">${esc(L.planBuyBy(day(s.from, true)))}</p><ul class="pl-list">${buys}</ul>` : ""}</li>`;
   }).join("");
   renderPlanLeft();
+  renderProgress(p, start);
+}
+// ---------- ход ремонта: какие этапы сделаны, сколько готово, что сегодня ----------
+const DONE_KEY = "remont:done";
+let done = {};
+try { const b = JSON.parse(localStorage.getItem(DONE_KEY) || "{}"); if (b && typeof b === "object" && !Array.isArray(b)) done = b; } catch {}
+const doneKey = (s) => `${S.inp.city}|${S.inp.room}|${geometry(S.inp).floor}|${s.key}`;
+function saveDone() {
+  const keys = Object.keys(done);
+  if (keys.length > 300) for (const k of keys.slice(0, keys.length - 300)) delete done[k];
+  try { localStorage.setItem(DONE_KEY, JSON.stringify(done)); } catch {}
+}
+// номер рабочего дня ремонта на сегодня (0 — ещё не начали)
+function todayWorkday(start) {
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  if (start > today) return 0;
+  let n = 1; while (n < 400 && addWorkdays(n + 1, start) <= today) n++;
+  return n;
+}
+function progressOf(p, start) {
+  const all = p.stages.reduce((a, s) => a + (s.to - s.from + 1), 0) || 1;
+  const ok = p.stages.filter((s) => done[doneKey(s)]).reduce((a, s) => a + (s.to - s.from + 1), 0);
+  const n = todayWorkday(start);
+  const now = n ? p.stages.find((s) => !done[doneKey(s)] && s.from <= n && n <= s.to) || p.stages.find((s) => !done[doneKey(s)] && s.from > n) : null;
+  return { pct: Math.round((ok / all) * 100), now, started: n > 0, allDone: p.stages.every((s) => done[doneKey(s)]) };
+}
+function renderProgress(p, start) {
+  const L = t(), box = $("#planProg");
+  const g = progressOf(p, start), any = p.stages.some((s) => done[doneKey(s)]);
+  box.hidden = !p.stages.length || (!g.started && !any);
+  if (box.hidden) return;
+  $("#planBar").style.width = g.pct + "%";
+  $("#planProgText").textContent = g.allDone ? L.planAllDone : L.planProg(g.pct) + (g.now ? " · " + L.planNow(L.planSt[g.now.key] || g.now.key) : "");
+}
+function welcomeBack(tries = 0) {
+  if (tries < 8 && ((!S.shared && !S.results) || !$("#toast").hidden)) return void setTimeout(() => welcomeBack(tries + 1), 1500);
+  let last = 0; try { last = +localStorage.getItem("remont:seen") || 0; localStorage.setItem("remont:seen", String(Date.now())); } catch {}
+  if (!last || Date.now() - last < 6 * 3600e3 || S.shared || !S.results || !planStartDate()) return;
+  const r = S.results[S.tier], p = plan(r), g = progressOf(p, planStart());
+  if (!g.started || g.allDone || !g.now) return;
+  const L = t();
+  track("welcome_back");
+  toast(L.welcomeBack(L.planSt[g.now.key] || g.now.key, g.pct), { label: L.planOpenBtn, fn: () => { $("#planBox").open = true; renderPlan(); $("#planBox").scrollIntoView({ behavior: "smooth", block: "start" }); } });
 }
 function renderPlanLeft() {
   const L = t(), r = S.results?.[S.tier];
@@ -1146,6 +1424,15 @@ function bindPlan() {
   const box = $("#planBox");
   box.addEventListener("toggle", () => { if (box.open) { renderPlan(); if (!S.planSeen) { S.planSeen = true; track("plan_open"); } } });
   $("#planList").addEventListener("change", (e) => {
+    const dk = e.target?.dataset?.done;
+    if (dk) {
+      if (e.target.checked) done[dk] = 1; else delete done[dk];
+      saveDone();
+      e.target.closest(".pl-st")?.classList.toggle("done", e.target.checked);
+      const r = S.results?.[S.tier]; if (r) renderProgress(plan(r), planStart());
+      if (e.target.checked) track("stage_done");
+      return;
+    }
     const k = e.target?.dataset?.k;
     if (!k) return;
     if (e.target.checked) bought[k] = 1; else delete bought[k];
@@ -1159,11 +1446,17 @@ function bindPlan() {
     const today = new Date(); today.setHours(0, 0, 0, 0);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return;
     const d = new Date(v + "T00:00:00");
-    if (isNaN(d) || d < today || d.getFullYear() > today.getFullYear() + 2) return; // недонабранная или прошедшая дата — ждём
+    const oldest = new Date(today); oldest.setDate(oldest.getDate() - 120); // ремонт уже идёт — можно поставить дату в прошлом
+    if (isNaN(d) || d < oldest || d.getFullYear() > today.getFullYear() + 2) return; // недонабранная или слишком старая дата — ждём
     if (d.getDay() === 0) d.setDate(d.getDate() + 1); // в воскресенье бригады не работают
-    try { localStorage.setItem(START_KEY, isoDay(d)); } catch {}
+    if (S.shared && !S.ownLink) S.sharedStart = isoDay(d); // чужой план: свою дату не трогаем
+    else {
+      const o = loadStarts(), k = startScope(); delete o[k]; o[k] = isoDay(d);
+      const ks = Object.keys(o); for (const x of ks.slice(0, Math.max(0, ks.length - 30))) delete o[x];
+      try { localStorage.setItem(START_KEY, JSON.stringify(o)); } catch {} S.sharedStart = null;
+    }
+    S.sharedNoStart = false;
     $("#planStart").dataset.shown = isoDay(d);
-    S.sharedStart = null;
     if (S.results) renderBudget(); // «до какого числа» у уровней — тоже от даты начала
     if (!S.dateSeen) { S.dateSeen = true; track("plan_date"); }
   };
@@ -1279,19 +1572,37 @@ function bind() {
   $("#file3").onchange = (e) => { loadPhoto(e.target.files[0]); e.target.value = ""; };
   $("#addRoom").onclick = addRoom;
   $("#flatList").onclick = (e) => {
+    const ed = e.target.closest(".fl-edit");
+    if (ed) {
+      if (S.photo) return toast(t().flatEditPhoto);
+      const f = S.flat.find((x) => String(x.id) === ed.dataset.edit); if (!f) return;
+      if (S.shared) { S.shared = false; S.saveId = null; history.replaceState(null, "", location.pathname); }
+      S.example = S.ownLink = S.askLink = S.ptLink = false; S.sharedStart = null; S.sharedNoStart = false; S.openPlan = false; dropToast(); 
+      if (!S.flatEdit) S.saveId = null; // была отдельная смета — квартира пойдёт своей записью
+      S.inp = JSON.parse(JSON.stringify(f.inp)); S.roomId = S.flatEdit = f.id;
+      $("#areaIn").value = "";
+      if (!S.manualMode) startManual(true); else { buildScope(); syncForm(); recalc(); }
+      $("#check").scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
     const b = e.target.closest(".rm"); if (!b) return;
     const i = S.flat.findIndex((f) => String(f.id) === b.dataset.id); if (i < 0) return;
     const [gone] = S.flat.splice(i, 1);
-    saveFlat(); renderBudget();
+    if (gone.id === S.flatEdit) {
+      const n = S.flat[Math.min(i, S.flat.length - 1)];
+      if (n && !S.photo) { S.inp = JSON.parse(JSON.stringify(n.inp)); S.roomId = S.flatEdit = n.id; buildScope(); syncForm(); }
+      else S.flatEdit = null;
+    }
+    saveFlat(); if (S.flatEdit) recalc(); else renderBudget();
     toast(t().roomRemoved, { label: t().undo, fn: () => {
       if (S.flat.some((f) => f.id === gone.id || JSON.stringify(f.inp) === JSON.stringify(gone.inp))) return;
       S.flat.splice(Math.min(i, S.flat.length), 0, gone); saveFlat(); renderBudget();
     } });
   };
   $("#slider").oninput = (e) => setSlider(+e.target.value);
-  $("#retry").onclick = () => render(S.style, true);
+  $("#retry").onclick = () => { if (S.rendering || S.analyzing) return toast(t().rendering); render(S.style, true); };
   $("#styles").onclick = (e) => { const b = e.target.closest("button"); if (b) { track("style"); render(b.dataset.v); } };
-  $("#citySeg").onclick = (e) => { const b = e.target.closest("button"); if (b) { S.inp.city = b.dataset.v; S.cityPicked = true; if (S.flat.length) { S.flat.forEach((f) => (f.inp.city = S.inp.city)); saveFlat(); } syncForm(); recalc(); } };
+  $("#citySeg").onclick = (e) => { const b = e.target.closest("button"); if (b) { S.inp.city = b.dataset.v; S.cityPicked = true; if (S.flat.length && (S.flatEdit || S.photo) && !S.shared) { S.flat.forEach((f) => (f.inp.city = S.inp.city)); saveFlat(); } syncForm(); recalc(); } };
   $("#condSeg").onclick = (e) => {
     const b = e.target.closest("button"); if (!b) return;
     S.inp.condition = b.dataset.v;
@@ -1309,6 +1620,7 @@ function bind() {
   };
   $("#presets").onclick = (e) => {
     const b = e.target.closest("button"); if (!b) return;
+    if (S.flatEdit) { S.flatEdit = null; S.roomId = null; S.saveId = null; } // вышли из квартиры — это новая смета
     const keep = { ...defaultScope(S.inp), ...(S.inp.scope || {}) };
     Object.assign(S.inp, { room: b.dataset.room, width: +b.dataset.w, length: +b.dataset.l, doors: 1, windows: b.dataset.room === "bathroom" ? 0 : 1 });
     S.inp.scope = { ...defaultScope(S.inp), wallFinish: keep.wallFinish, ceilingType: keep.ceilingType, floorType: keep.floorType };
@@ -1394,8 +1706,18 @@ function bind() {
     S.inp[id] = Math.max(min, Math.min(6, S.inp[id] + +b.dataset.d));
     syncForm(); recalc();
   };
-  $("#tiers").onclick = (e) => { const b = e.target.closest(".tier"); if (b) { S.tier = b.dataset.tier; renderBudget(); save(); $(`#tiers [data-tier="${S.tier}"]`)?.focus(); } };
+  $("#tiers").onclick = (e) => { const b = e.target.closest(".tier"); if (b) { S.tier = b.dataset.tier; renderBudget(); autoSave(); save(); syncOwnHash(); $(`#tiers [data-tier="${S.tier}"]`)?.focus(); } };
   $("#sendEstimate").onclick = sendEstimate;
+  $("#askBtn").onclick = askAdvice;
+  $("#inviteBtn").onclick = invite;
+  $("#inviteLink").onclick = invite;
+  $("#askVote").onclick = (e) => {
+    const b = e.target.closest("[data-vote]"); if (!b || !S.results) return;
+    const L = t(), tr = b.dataset.vote;
+    S.tier = tr; renderBudget(); $(`#askVote [data-vote="${tr}"]`)?.focus();
+    track("ask_vote");
+    shareText(L.askReply(L.tiers[tr].toLowerCase(), siteOrigin() + "/")); // без суммы: получатель мог поменять размеры под себя
+  };
   $("#printEstimate").onclick = printEstimate;
   $("#toggleDetails").onclick = () => {
     const d = $("#details"); d.hidden = !d.hidden;
@@ -1411,6 +1733,9 @@ function bind() {
   };
   $("#leadPhone").addEventListener("blur", () => { const p = normPhone($("#leadPhone").value); if (p) { $("#leadPhone").value = prettyPhone(p); phoneError(false); } });
   $("#noPhotoBtn").onclick = () => startManual();
+  $("#savesList").onclick = onSavesClick;
+  $("#savesHeroList").onclick = onSavesClick;
+  $("#flatQuick").onclick = (e) => { const b = e.target.closest("button[data-k]"); if (b) startFlat(+b.dataset.k); };
   $("#buyBtn").onclick = () => openPay("more");
   $("#brandForm").onsubmit = (e) => {
     e.preventDefault();
@@ -1451,10 +1776,18 @@ renderBrand(); // мастер из прошлого захода: форма з
 }
 track("open");
 S.flat = loadFlat();
-if (!openShared()) restore();
+let flatHash = location.hash.match(/^#flat=([123])([as])?$/); // таблица квартир на /remont/
+if (!openShared()) {
+  // ссылка на квартиру, а в браузере — прошлый расчёт с фото: спрашиваем, прежде чем его затереть
+  let hp = false; if (flatHash) try { hp = !!JSON.parse(localStorage.getItem(SAVE_KEY) || "null")?.photo; } catch {}
+  if (!flatHash || (hp && !confirm(t().openConfirm))) { flatHash = null; restore(); }
+} // restore асинхронный — иначе старое фото перекрыло бы квартиру
 else if (S.linkCut) setTimeout(() => toast(t().linkCut), 400);
+renderSaves();
+if (location.hash.startsWith("#flat=")) history.replaceState(null, "", location.pathname + location.search);
+if (flatHash) { startFlat(+flatHash[1], flatCity(flatHash[2])); }
 function openPlanIfAsked() {
-  if (S.planPast) { S.planPast = false; setTimeout(() => toast(t().planPast), 700); }
+  if (S.planPast) { S.planPast = false; setTimeout(() => toast(t().planPast), S.linkCut ? 3700 : 700); }
   if (!S.openPlan) return;
   S.openPlan = false;
   const pb = $("#planBox");
@@ -1464,6 +1797,30 @@ function openPlanIfAsked() {
   setTimeout(() => pb.scrollIntoView({ block: "start" }), 600);
 }
 openPlanIfAsked();
+// ---------- установка на телефон ----------
+var installEvt = null; // var: renderBudget может позвать renderInstall раньше этой строки
+const isStandalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) && !/crios|fxios/i.test(navigator.userAgent);
+function renderInstall() {
+  const L = t(), card = $("#installCard");
+  let hide = false; try { hide = !!localStorage.getItem("remont:installHide"); } catch {}
+  const can = !!installEvt || isIOS();
+  card.hidden = hide || isStandalone() || !can || !S.results;
+  if (card.hidden) return;
+  $("#installBtn").hidden = !installEvt;
+  $("#installText").textContent = installEvt ? L.installText : L.installIOS;
+}
+window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvt = e; renderInstall(); });
+window.addEventListener("appinstalled", () => { installEvt = null; renderInstall(); track("pwa_install"); });
+$("#installBtn").onclick = async () => {
+  if (!installEvt) return;
+  const e = installEvt; installEvt = null;
+  try { e.prompt(); await e.userChoice; } catch {} // установку считает appinstalled
+  renderInstall();
+};
+$("#installHide").onclick = () => { try { localStorage.setItem("remont:installHide", "1"); } catch {} renderInstall(); };
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("/sw.js").catch(() => {});
+setTimeout(welcomeBack, 1800); // цены грузятся — даём время посчитать смету
 loadPrices();
 fetch(API + "/api/health").then((r) => r.json()).then((h) => {
   if (h.ai === "out") $("#aiBanner").hidden = false;
@@ -1498,6 +1855,7 @@ document.addEventListener("paste", (e) => {
 });
 // вторая ссылка на смету в той же вкладке меняет только #, без перезагрузки
 window.addEventListener("hashchange", () => {
+  const fk = location.hash.match(/^#flat=([123])([as])?$/); if (fk) { history.replaceState(null, "", location.pathname + location.search); startFlat(+fk[1], flatCity(fk[2])); return; }
   if (openShared()) { if (S.prices) recalc(); if (S.linkCut) toast(t().linkCut); openPlanIfAsked(); return; }
   if (S.shared && !/^#e=/.test(location.hash)) location.reload(); // вернулись «Назад» со сметы по ссылке
 });
