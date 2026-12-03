@@ -154,9 +154,9 @@
       <form id="check" class="card" autocomplete="off">
         <h2 data-t="checkTitle">Проверьте, всё ли верно</h2>
         <p class="muted" id="checkHint"></p>
-        <div class="seg" id="citySeg" role="radiogroup">
-          <button type="button" data-v="astana" data-t="astana">Астана</button>
-          <button type="button" data-v="almaty" data-t="almaty">Алматы</button>
+        <div class="seg" id="citySeg" role="radiogroup" aria-label="Город" data-ta="city">
+          <button type="button" role="radio" data-v="astana" data-t="astana">Астана</button>
+          <button type="button" role="radio" data-v="almaty" data-t="almaty">Алматы</button>
         </div>
         <label class="field"><span data-t="room">Комната</span><select id="room"></select></label>
         <div class="grid3">

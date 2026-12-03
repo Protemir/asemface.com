@@ -61,6 +61,7 @@ function applyLang() {
     if (typeof v === "string") el.textContent = v;
   }
   for (const b of document.querySelectorAll(".lang button")) b.setAttribute("aria-pressed", String(b.dataset.lang === S.lang));
+  for (const st of document.querySelectorAll(".stepper")) { const n = L[st.dataset.id]; st.querySelector('[data-d="-1"]').setAttribute("aria-label", n + " −1"); st.querySelector('[data-d="1"]').setAttribute("aria-label", n + " +1"); st.querySelector("output").setAttribute("aria-live", "polite"); }
   for (const el of document.querySelectorAll("[data-ta]")) { const v = L.aria?.[el.dataset.ta]; if (v) el.setAttribute("aria-label", v); }
   for (const el of document.querySelectorAll("[data-style]")) { const v = L.styles?.[el.dataset.style]; if (v) el.textContent = v; }
   for (const el of document.querySelectorAll("[data-talt]")) { const v = L.aria?.[el.dataset.talt]; if (v) el.alt = v; }
@@ -149,6 +150,7 @@ function recalc() {
   S.results = Object.fromEntries(TIERS.map((tr) => [tr, estimate(S.inp, tr, S.prices)]));
   renderBudget();
   save();
+  if (S.shared && S.ownLink) try { history.replaceState(null, "", location.pathname + "#" + shareLink().split("#")[1] + (S.ptLink ? "&pt" : "&own") + (S.example ? "&ex" : "")); } catch {}
   const g = geometry(S.inp);
   $("#area").innerHTML = `${t().area}: <b>${fmtNum(g.floor)} м²</b> · ${t().wallsArea} ${fmtNum(g.walls)} м²`;
 }
@@ -334,9 +336,9 @@ async function render(style, again = false) {
   const key = renderKey(style);
   // готовая картинка: показываем, отменяем стиль из очереди (человек уже передумал) и снимаем «Рисую…»
   if (S.renders[key] && !again) { S.pending = null; showAfter(S.renders[key]); busy(null); return; }
-  if (S.noAI) { busy(null); toast(t().limit); return; } // «Ещё вариант» без квоты: старая картинка остаётся
   // нет картинки этого стиля — не показываем чужую; «Ещё вариант» — старая видна под оверлеем, пока рисуется новая
   if (!S.renders[key]) $("#compare").classList.add("single");
+  if (S.noAI) { busy(null); toast(t().limit); return; } // «Ещё вариант» без квоты: старая картинка остаётся
   if (S.rendering) { S.pending = { style, again }; busy(t().rendering); return; }
   S.rendering = true;
   busy(t().rendering);
@@ -574,7 +576,7 @@ function addRoom() {
   const i = S.flat.findIndex((f) => f.id === S.roomId);
   // с фото «та же комната» = то же фото (правки размеров обновляют её). Без фото (вручную, по ссылке) фото нет —
   // поменяли параметры и нажали ещё раз = следующая комната, иначе вторую комнату было не добавить
-  const key = (x) => JSON.stringify({ ...x, laborOnly: undefined, reserve: undefined, prices: undefined });
+  const key = (x) => JSON.stringify({ ...x, city: undefined, laborOnly: undefined, reserve: undefined, prices: undefined });
   const same = i >= 0 && (S.photo || key(S.flat[i].inp) === key(inp));
   if (same) { S.flat[i].inp = inp; toast(t().roomUpdated); }
   else {
@@ -1042,7 +1044,7 @@ function renderPlan() {
   if (!p.stages.length) { $("#planList").innerHTML = `<li class="muted">${esc(L.planEmpty)}</li>`; $("#planLeft").textContent = ""; return; }
   $("#planList").innerHTML = p.stages.map((s) => {
     const when = s.from === s.to ? day(s.from) : `${day(s.from)} – ${day(s.to)}`;
-    const works = s.works.map((id) => (L.work[id] || id)).join(", ");
+    const works = s.works.map((id, k) => { const w = L.work[id] || id; return k ? w.charAt(0).toLowerCase() + w.slice(1) : w; }).join(", ");
     const buys = s.buy.map((m) => {
       const k = boughtKey(m), ok = !!bought[k];
       return `<li><label class="pl-buy${ok ? " done" : ""}"><input type="checkbox" data-k="${esc(k)}"${ok ? " checked" : ""}><span><b>${esc(L.mat[m.id] || m.name)}</b> · ${fmtNum(m.qty)} ${esc(matUnit(m))}<br>${/^https:\/\//.test(m.url || "") ? `<a href="${esc(m.url)}" target="_blank" rel="noopener nofollow">${esc(m.product)}</a>` : `<span class="q">${esc(m.product || "")}</span>`}</span><span class="s">${fmt(m.sum)}</span></label></li>`;
@@ -1089,7 +1091,7 @@ function planIcs() {
   const tag = `${S.inp.city}-${S.inp.room}-${Math.round(geometry(S.inp).floor * 10)}`;
   const ev = p.stages.flatMap((s, i) => {
     const from = addWorkdays(s.from, start);
-    const works = s.works.map((id) => L.work[id] || id).join(", ");
+    const works = s.works.map((id, k) => { const w = L.work[id] || id; return k ? w.charAt(0).toLowerCase() + w.slice(1) : w; }).join(", ");
     const buys = s.buy.map((m) => `${L.mat[m.id] || m.name}: ${fmtNum(m.qty)} ${matUnit(m)} — ${fmt(m.sum)}`).join("\n");
     const desc = [works, buys ? `${L.planBuyBy(fmtDate(from, S.lang, { year: false, dative: true }))}:\n${buys}` : ""].filter(Boolean).join("\n\n");
     // рабочие дни этапа подряд, без воскресений
@@ -1289,7 +1291,7 @@ function bind() {
   $("#slider").oninput = (e) => setSlider(+e.target.value);
   $("#retry").onclick = () => render(S.style, true);
   $("#styles").onclick = (e) => { const b = e.target.closest("button"); if (b) { track("style"); render(b.dataset.v); } };
-  $("#citySeg").onclick = (e) => { const b = e.target.closest("button"); if (b) { S.inp.city = b.dataset.v; S.cityPicked = true; syncForm(); recalc(); } };
+  $("#citySeg").onclick = (e) => { const b = e.target.closest("button"); if (b) { S.inp.city = b.dataset.v; S.cityPicked = true; if (S.flat.length) { S.flat.forEach((f) => (f.inp.city = S.inp.city)); saveFlat(); } syncForm(); recalc(); } };
   $("#condSeg").onclick = (e) => {
     const b = e.target.closest("button"); if (!b) return;
     S.inp.condition = b.dataset.v;
@@ -1332,6 +1334,7 @@ function bind() {
       const v = +String(inp.value).replace(/\D/g, "");
       if (ok && v > 0 && v < 1e8) { S.inp.prices = { ...(S.inp.prices || {}), [`${id}@${S.tier}`]: v }; track("own_price"); }
       recalc();
+      if (inp.matches(":focus") || document.activeElement === document.body) $(`#details [data-own="${id}"]`)?.focus();
     };
     inp.addEventListener("keydown", (ev) => { if (ev.key === "Enter") commit(true); if (ev.key === "Escape") commit(false); });
     inp.addEventListener("blur", () => commit(true));
@@ -1374,7 +1377,13 @@ function bind() {
   $("#check").onsubmit = (e) => e.preventDefault();
   $("#room").onchange = () => {
     const prev = S.inp.room; readForm();
-    if (prev !== S.inp.room) { S.inp.scope = { ...defaultScope(S.inp), ...(S.inp.scope || {}), apron: defaultScope(S.inp).apron }; buildScope(); }
+    if (prev !== S.inp.room) {
+      // галочку не трогали (совпадает с умолчанием прошлой комнаты) — берём умолчание новой; иначе сумма зависела от того, через какие комнаты прошли
+      const was = defaultScope({ ...S.inp, room: prev }), now = defaultScope(S.inp), sc = { ...now, ...(S.inp.scope || {}) };
+      for (const k of SCOPES) if (sc[k] === was[k]) sc[k] = now[k];
+      sc.apron = now.apron;
+      S.inp.scope = sc; buildScope();
+    }
     syncForm(); recalc(); save();
     // сменили тип комнаты — нужна картинка с другой мебелью (у каждой комнаты свои)
     if (prev !== S.inp.room && S.photo) render(S.style);
@@ -1385,7 +1394,7 @@ function bind() {
     S.inp[id] = Math.max(min, Math.min(6, S.inp[id] + +b.dataset.d));
     syncForm(); recalc();
   };
-  $("#tiers").onclick = (e) => { const b = e.target.closest(".tier"); if (b) { S.tier = b.dataset.tier; renderBudget(); save(); } };
+  $("#tiers").onclick = (e) => { const b = e.target.closest(".tier"); if (b) { S.tier = b.dataset.tier; renderBudget(); save(); $(`#tiers [data-tier="${S.tier}"]`)?.focus(); } };
   $("#sendEstimate").onclick = sendEstimate;
   $("#printEstimate").onclick = printEstimate;
   $("#toggleDetails").onclick = () => {

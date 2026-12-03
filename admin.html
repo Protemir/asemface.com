@@ -140,7 +140,7 @@ function render(d) {
     <p>Сегодня картинок: <b>${rendersToday}</b> (бесплатных ${td.render_free || 0}, платных ${td.render_paid || 0}) · расход на платном тарифе ≈ <b>${(rendersToday * COST).toFixed(2)}</b> · нажатий на пакеты: <b>${(td.pay_click_p3 || 0) + (td.pay_click_p10 || 0)}</b></p>
     <h2>«Я оплатил» — нужна проверка (${claims.length})</h2>
     <div class="wrap"><table><thead><tr><th>Когда</th><th>Код устройства</th><th>Пакет</th><th class="n">Сумма</th><th></th></tr></thead><tbody>${claims.map((c) => `<tr><td>${esc(new Date(c.at).toLocaleString("ru-RU"))}</td><td><b>${esc(c.device.slice(0, 5) + "-" + c.device.slice(5))}</b></td><td>${esc(c.n)} картинок</td><td class="n">${money(c.price)}</td>
-      <td><button type="button" class="grant" data-device="${esc(c.device)}" data-n="${esc(c.n)}" data-claim="${esc(c.id)}">Начислить ${esc(c.n)}</button></td></tr>`).join("") || `<tr><td colspan="5" class="muted">Нет</td></tr>`}</tbody></table></div>
+      <td><button type="button" class="grant" data-device="${esc(c.device)}" data-n="${esc(c.n)}" data-price="${esc(c.price)}" data-claim="${esc(c.id)}">Начислить ${esc(c.n)}</button></td></tr>`).join("") || `<tr><td colspan="5" class="muted">Нет</td></tr>`}</tbody></table></div>
     <h2>Начислено сразу — сверить с Kaspi, когда удобно (${autos.length})</h2>
     <p class="muted">Картинки уже у человека. Есть перевод с этим кодом — «Пришли». Нет — «Денег нет»: картинки заберём, устройство больше не получит начисление без проверки.</p>
     <div class="wrap"><table><thead><tr><th>Когда</th><th>Код устройства</th><th>Пакет</th><th class="n">Сумма</th><th></th></tr></thead><tbody>${autos.map((c) => `<tr><td>${esc(new Date(c.at).toLocaleString("ru-RU"))}</td><td><b>${esc(c.device.slice(0, 5) + "-" + c.device.slice(5))}</b></td><td>${esc(c.n)} картинок</td><td class="n">${money(c.price)}</td>
@@ -177,7 +177,7 @@ function render(d) {
     try { await grant(b.dataset.device, -b.dataset.n, "денег нет — забрали", b.dataset.claim, true); load(); } catch (e) { alert("Не сохранилось: " + e.message); b.disabled = false; }
   });
   $("#out").querySelectorAll("button.grant:not(.ok):not(.no)").forEach((b) => b.onclick = async () => {
-    if (!confirm(`Перевод ${b.dataset.n === "3" ? "490" : "990"} ₸ с кодом ${b.dataset.device} пришёл? Начислить ${b.dataset.n} картинок?`)) return;
+    if (!confirm(`Перевод ${money(+b.dataset.price || 0)} с кодом ${b.dataset.device} пришёл? Начислить ${b.dataset.n} картинок?`)) return;
     b.disabled = true;
     try { const bal = await grant(b.dataset.device, +b.dataset.n, "перевод Kaspi", b.dataset.claim); b.textContent = "Начислено, баланс " + bal; }
     catch (e) { alert("Не начислилось: " + e.message); b.disabled = false; }
