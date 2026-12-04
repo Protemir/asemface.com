@@ -220,9 +220,9 @@ function renderDetails() {
   const mat = r.materials.map((m) => `<li><span>${esc(matName(m))}<br>
       ${m.url ? `<a href="${esc(m.url)}" target="_blank" rel="noopener nofollow">${esc(m.product || "")} ↗</a>` : `<span class="q">${esc(m.product || "")}</span>`}
       <span class="badge ${m.verified ? "" : "est"}">${m.verified ? L.inStore : L.estimated}</span>
-      <br><span class="q">${fmtNum(m.qty)} ${esc(matUnit(m))} × <button type="button" class="own-btn" data-own="${m.id}" aria-label="${esc(L.ownEdit)}: ${esc(matName(m))}">${fmt(m.price)}</button>${m.custom ? ` <span class="badge own">${L.ownPrice}</span><button type="button" class="own-reset" data-reset="${m.id}">${L.ownReset}</button>` : ""}</span></span><span class="s">${fmt(m.sum)}</span></li>`).join("");
+      <br><span class="q">${fmtNum(m.qty)} ${esc(matUnit(m))} × <button type="button" class="own-btn" data-own="${m.id}" aria-label="${esc(L.ownEdit)}: ${esc(matName(m))}, ${fmt(m.price)}">${fmt(m.price)}</button>${m.custom ? ` <span class="badge own">${L.ownPrice}</span><button type="button" class="own-reset" data-reset="${m.id}">${L.ownReset}</button>` : ""}</span></span><span class="s">${fmt(m.sum)}</span></li>`).join("");
   const lab = r.labor.map((w) => `<li><span>${esc(workName(w))}<br><span class="q">${fmtNum(w.qty)} ${esc(unitText(w.unit || ""))} × ${w.ownable
-      ? `<button type="button" class="own-btn" data-own="${w.id}" aria-label="${esc(L.ownEdit)}: ${esc(workName(w))}">${fmt(w.rate)}</button>${w.custom ? ` <span class="badge own">${L.ownPrice}</span><button type="button" class="own-reset" data-reset="${w.id}">${L.ownReset}</button>` : ""}`
+      ? `<button type="button" class="own-btn" data-own="${w.id}" aria-label="${esc(L.ownEdit)}: ${esc(workName(w))}, ${fmt(w.rate)}">${fmt(w.rate)}</button>${w.custom ? ` <span class="badge own">${L.ownPrice}</span><button type="button" class="own-reset" data-reset="${w.id}">${L.ownReset}</button>` : ""}`
       : fmt(w.rate)}</span></span><span class="s">${fmt(w.sum)}</span></li>`).join("");
   const ex = r.extras.map((e) => `<li><span>${(e.id === "reserve" ? L.reserveName(e.pct ?? 10) : L.extrasNames[e.id])}</span><span class="s">${fmt(e.sum)}</span></li>`).join("");
   $("#details").innerHTML = `
@@ -610,7 +610,7 @@ async function restore() {
     S.gen++;
     Object.assign(S, { inp: { ...S.inp, ...d.inp }, tier: TIERS.includes(d.tier) ? d.tier : "mid", style: d.style || "scandi", layout: d.layout || "", issues: d.issues || [], manual: !!d.manual, renders: d.renders || {}, roomId: d.roomId || null });
     setPhoto({ blob, w: d.w, h: d.h });
-    buildScope(); syncForm(); showIssues();
+    buildScope(); syncForm(); showIssues(); setHint();
     if (curRender()) showAfter(curRender());
     if (S.prices) recalc(); // цены могли загрузиться раньше фото
     return true;
@@ -660,7 +660,9 @@ function writeSaves() {
     const item = { id: S.saveId, at: Date.now(), name: old?.name || "", src: S.shared && S.ownLink ? S.sharedSrc || "" : old?.src || (S.shared ? S.sharedSrc || "" : ""), inp: JSON.parse(JSON.stringify(S.inp)), tier: S.tier, flat, total: tot, flatEdit: flat ? S.flatEdit : null };
     // та же смета ещё раз (дважды «2-комн», та же ссылка) — без копий в списке; переименованные не трогаем
     const sig = (x) => JSON.stringify([x.inp, x.tier, x.flat && x.flat.map(({ id, ...f }) => f)]);
-    storeSaves([item, ...a.filter((x) => x.id !== S.saveId && (x.name || sig(x) !== sig(item)))].slice(0, 10));
+    const list = [item, ...a.filter((x) => x.id !== S.saveId && (x.name || sig(x) !== sig(item)))];
+    while (list.length > 10) { const i = list.map((x) => !!x.name).lastIndexOf(false); list.splice(i > 0 ? i : list.length - 1, 1); }
+    storeSaves(list);
     renderSaves();
   }
 }
@@ -803,7 +805,7 @@ function renderFlat() {
     const g = geometry(f.inp);
     const cur = f.id === S.flatEdit && !S.photo;
     return `<li${cur ? ' class="cur"' : ""}><span><button type="button" class="fl-edit" data-edit="${f.id}"${cur ? ' aria-current="true"' : ""}>${esc(L.rooms[f.inp.room] || "")} · ${fmtNum(g.floor)} м²</button>${cur ? ` <span class="q">· ${esc(L.flatEditing)}</span>` : ""}<br><span class="q">${esc(L.conds[f.inp.condition] || "")} · ${esc(L[f.inp.city] || "")}${f.inp.laborOnly ? ` · ${esc(L.laborShort)}` : ""}</span></span>
-      <span class="s">${fmt(estimate(f.inp, S.tier, S.prices).total)}</span><button type="button" class="rm" data-id="${f.id}" aria-label="${esc(L.remove)}" title="${esc(L.remove)}">×</button></li>`;
+      <span class="s">${fmt(estimate(f.inp, S.tier, S.prices).total)}</span><button type="button" class="rm" data-id="${f.id}" aria-label="${esc(L.remove)}: ${esc(L.rooms[f.inp.room] || "")} ${fmtNum(g.floor)} м²" title="${esc(L.remove)}">×</button></li>`;
   }).join("");
   const tot = flatTotals();
   $("#flatTotal").innerHTML = TIERS.map((tr) => `<div class="${tr === S.tier ? "sel" : ""}"><span>${L.tiers[tr]} · ${fmtNum(flatArea())} м²</span><b>${fmt(tot[tr])}</b></div>`).join("");
@@ -1592,6 +1594,13 @@ function downloadCsv() {
 function waEstimate() {
   if (!S.results) return;
   const L = t(), r = S.results[S.tier];
+  if (S.flatEdit && S.flat.length > 1 && !S.photo && S.prices && S.flat.some((f) => f.id === S.flatEdit)) {
+    const rows = S.flat.map((f) => `— ${L.rooms[f.inp.room] || ""} ${fmtNum(geometry(f.inp).floor)} м²: ${fmt(estimate(f.inp, S.tier, S.prices).total)}`);
+    const txt = (activeBrand() ? brandLine(activeBrand()) + ". " : "") + `${L.estimateHead}: ${L.flatLead(L.flatRooms(S.flat.length), fmt(flatTotals()[S.tier]))} · ${L[S.flat[0].inp.city] || ""} · ${L.tiers[S.tier]}\n${rows.join("\n")}`;
+    track("wa");
+    window.open("https://wa.me/?text=" + encodeURIComponent(txt), "_blank", "noopener");
+    return;
+  }
   const head = (activeBrand() ? brandLine(activeBrand()) + ". " : "") + `${L.estimateHead}: ${L.rooms[S.inp.room]} ${fmtNum(r.geo.floor)} м² · ${L[S.inp.city]} · ${L.tiers[S.tier]}${r.laborOnly ? ` · ${L.laborShort}` : ""}`;
   track("wa");
   window.open("https://wa.me/?text=" + encodeURIComponent(L.waText(head, fmt(r.total), shareLink())), "_blank", "noopener");

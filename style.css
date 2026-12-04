@@ -438,7 +438,7 @@ body.has-dock .foot { padding-bottom: 96px; }
 .restart { display: block; margin: 4px auto 0; color: var(--muted); font-weight: 600; }
 /* шапка — только при печати */
 .print-head { display: none; }
-@media print { .print-head { display: block; font-size: 12px; color: #6f675d; margin: 0 0 6px; } .fb, .restart, .labor-only { display: none !important; } }
+@media print { .print-head { display: block; font-size: 12px; color: #6f675d; margin: 0 0 6px; overflow-wrap: anywhere; word-break: break-all; } .fb, .restart, .labor-only { display: none !important; } }
 /* тост с кнопкой «Вернуть» */
 .toast button { margin-left: 10px; border: 0; background: none; color: var(--accent-soft); font-weight: 700; text-decoration: underline; cursor: pointer; }
 
