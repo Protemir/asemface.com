@@ -1,5 +1,5 @@
 import { T } from "./i18n.js";
-import { estimate, defaultScope, geometry, plan, reserveRate, TIERS, RESERVES, RATE } from "./estimate.js";
+import { estimate, defaultScope, geometry, plan, reserveRate, flatJoin, TIERS, RESERVES, RATE } from "./estimate.js";
 import { priceTableHTML, sampleHTML, faqHTML, short, fmtDate } from "./price-table.js";
 
 const $ = (s) => document.querySelector(s);
@@ -631,10 +631,10 @@ function loadFlat() {
 function saveFlat() { try { localStorage.setItem(FLAT_KEY, JSON.stringify(S.flat)); } catch {} if (S.flatEdit) autoSave(); }
 const flatArea = () => S.flat.reduce((a, f) => a + geometry(f.inp).floor, 0);
 function flatTotals() {
-  const out = { econ: 0, mid: 0, premium: 0 };
-  if (!S.prices) return out;
-  for (const f of S.flat) for (const tr of TIERS) out[tr] += estimate(f.inp, tr, S.prices).total;
-  return out;
+  const out = { econ: 0, mid: 0, premium: 0 }, save = { econ: 0, mid: 0, premium: 0 };
+  if (!S.prices) return Object.assign(out, { save });
+  for (const tr of TIERS) { const j = flatJoin(S.flat.map((f) => estimate(f.inp, tr, S.prices))); out[tr] = j.total; save[tr] = j.saving; }
+  return Object.assign(out, { save });
 }
 // ---------- мои сметы: последние 10 смет, сохраняются сами (без фото) ----------
 const SAVES_KEY = "remont:saves";
@@ -665,12 +665,29 @@ function writeSaves() {
     const old = a.find((x) => x.id === S.saveId);
     const item = { id: S.saveId, at: Date.now(), name: old?.name || "", src: S.shared && S.ownLink ? S.sharedSrc || "" : old?.src || (S.shared ? S.sharedSrc || "" : ""), inp: JSON.parse(JSON.stringify(S.inp)), tier: S.tier, flat, total: tot, flatEdit: flat ? S.flatEdit : null };
     // та же смета ещё раз (дважды «2-комн», та же ссылка) — без копий в списке; переименованные не трогаем
-    const sig = (x) => JSON.stringify([x.inp, x.tier, x.flat && x.flat.map(({ id, ...f }) => f)]);
+    const sig = saveSig;
+    if (!old && goneSigs().includes(sig(item))) return; // эту смету удалили — без изменений не сохраняем снова
     const list = [item, ...a.filter((x) => x.id !== S.saveId && (x.name || sig(x) !== sig(item)))];
-    while (list.length > 10) { const i = list.map((x) => !!x.name).lastIndexOf(false); list.splice(i > 0 ? i : list.length - 1, 1); }
+    while (list.length > 10) {
+      const i = list.map((x) => !!x.name).lastIndexOf(false);
+      if (i > 0) list.splice(i, 1);
+      else if (i === 0 && !old) return; // все остальные переименованы — новую безымянную не храним, переименованные не вытесняем
+      else list.splice(list.length - 1, 1);
+    }
     storeSaves(list);
     renderSaves();
   }
+}
+const saveSig = (x) => JSON.stringify([x.inp, x.tier, x.flat && x.flat.map(({ id, ...f }) => f)]);
+const GONE_KEY = "remont:savesGone";
+function goneSigs() { try { const a = JSON.parse(localStorage.getItem(GONE_KEY) || "[]"); return Array.isArray(a) ? a.filter((g) => g && Date.now() - g.at < 864e5).map((g) => g.sig) : []; } catch { return []; } }
+function markGone(sig, on) {
+  try {
+    let a = JSON.parse(localStorage.getItem(GONE_KEY) || "[]"); if (!Array.isArray(a)) a = [];
+    a = a.filter((g) => g && g.sig !== sig && Date.now() - g.at < 864e5);
+    if (on) a.push({ sig, at: Date.now() });
+    localStorage.setItem(GONE_KEY, JSON.stringify(a.slice(-20)));
+  } catch {}
 }
 function saveTitle(x) {
   const L = t();
@@ -720,13 +737,14 @@ const onSavesClick = (e) => {
   const rm = e.target.closest(".rm[data-sv]");
   if (rm) {
     const a = loadSaves(), i = a.findIndex((s) => String(s.id) === rm.dataset.sv); if (i < 0) return;
-    const [gone] = a.splice(i, 1); storeSaves(a);
+    const [gone] = a.splice(i, 1); storeSaves(a); markGone(saveSig(gone), true);
     const wasCur = gone.id === S.saveId;
     if (wasCur) { clearTimeout(savesTimer); savesTimer = 0; S.saveId = null; }
     const list = e.currentTarget;
     renderSaves();
     (list.querySelectorAll(".sv-open")[Math.min(i, a.length - 1)] || (list.closest("details")?.querySelector("summary")))?.focus();
     toast(L.savesRemoved, { label: L.undo, fn: () => {
+      markGone(saveSig(gone), false);
       let b = loadSaves();
       if (wasCur) { if (S.saveId && S.saveId !== gone.id) b = b.filter((s) => s.id !== S.saveId); S.saveId = gone.id; } // после удаления успела появиться новая запись — это та же смета
       if (!b.some((s) => s.id === gone.id)) { b.splice(Math.min(i, b.length), 0, gone); storeSaves(b.slice(0, 10)); renderSaves(); list.querySelector(`.sv-open[data-sv="${gone.id}"]`)?.focus(); }
@@ -817,11 +835,12 @@ function renderFlat() {
   }).join("");
   const tot = flatTotals();
   $("#flatTotal").innerHTML = TIERS.map((tr) => `<div class="${tr === S.tier ? "sel" : ""}"><span>${L.tiers[tr]} · ${fmtNum(flatArea())} м²</span><b>${fmt(tot[tr])}</b></div>`).join("");
+  if ($("#flatJoin")) $("#flatJoin").textContent = tot.save[S.tier] > 0 ? L.flatJoin(fmt(tot.save[S.tier])) : "";
   // для сравнения — типовая квартира с тем же числом жилых комнат, по тем же ценам (из таблицы на /remont/)
   const living = S.flat.filter((f) => ["living", "bedroom", "kids", "office"].includes(f.inp.room)).length;
   const k = Math.max(1, Math.min(3, living)), city = S.flat[0].inp.city === "almaty" ? "almaty" : "astana";
   const typ = FLAT_TPL[k].map(([room, width, length, windows, doors = 1]) => { const inp = { city, room, width, length, height: 2.7, windows, doors, condition: "needs_full" }; inp.scope = defaultScope(inp); if (room === "hallway") inp.scope.doors = false; return inp; });
-  const tSum = typ.reduce((s, i) => s + estimate(i, S.tier, S.prices).total, 0), tArea = typ.reduce((s, i) => s + geometry(i).floor, 0);
+  const tSum = flatJoin(typ.map((i) => estimate(i, S.tier, S.prices))).total, tArea = typ.reduce((s, i) => s + geometry(i).floor, 0);
   // своя квартира и есть типовая (открыли «2-комн») — сравнивать не с чем
   // «только работа» — сравнивать с полным ремонтом нечестно
   // свои цены, другой запас, «только работа», разные города, 4+ комнат — сравнение было бы нечестным
@@ -943,7 +962,9 @@ function startManual(restored = false) {
 
 // ---------- телефон: принимаем «8 701…», «+7 (701)…», «701…» — храним +77011234567 ----------
 function normPhone(v) {
-  let d = String(v || "").replace(/\D/g, "");
+  const raw = String(v || "").trim();
+  let d = raw.replace(/\D/g, "");
+  if (raw.startsWith("+")) return d.length === 11 && d[0] === "7" && d[1] === "7" ? "+" + d : null; // с плюсом — номер целиком, ничего не дописываем
   if (d.length === 11 && (d[0] === "8" || d[0] === "7")) d = "7" + d.slice(1);
   else if (d.length === 10) d = "7" + d;
   return d.length === 11 && d[1] === "7" ? "+" + d : null; // все номера Казахстана: +7 7xx / +7 7172…
@@ -1765,6 +1786,10 @@ function bind() {
       const was = defaultScope({ ...S.inp, room: prev }), now = defaultScope(S.inp), sc = { ...now, ...(S.inp.scope || {}) };
       for (const k of SCOPES) if (sc[k] === was[k]) sc[k] = now[k];
       sc.apron = now.apron;
+      // квартира: проёмы прихожей — двери комнат (как при смене состояния); ушли из прихожей — двери снова по умолчанию
+      const inFlat = S.flatEdit && S.flat.length > 1 && S.flat.some((f) => f.id === S.flatEdit);
+      if (inFlat && S.inp.room === "hallway") sc.doors = false;
+      else if (inFlat && prev === "hallway" && !sc.doors) sc.doors = now.doors;
       S.inp.scope = sc; buildScope();
     }
     syncForm(); recalc(); save();
@@ -1876,6 +1901,16 @@ renderBrand(); // мастер из прошлого захода: форма з
 track("open");
 refreshCredits(); // бесплатная картинка дня — видна ещё до фото (только чтение)
 S.flat = loadFlat();
+window.addEventListener("storage", (e) => {
+  try {
+    if (e.key === FLAT_KEY) { S.flat = loadFlat(); if (S.flatEdit && !S.flat.some((f) => f.id === S.flatEdit)) S.flatEdit = null; renderFlat(); renderBudget(); }
+    else if (e.key === BOUGHT_KEY || e.key === DONE_KEY) {
+      const b = JSON.parse(e.newValue || "{}"); if (!b || typeof b !== "object" || Array.isArray(b)) return;
+      if (e.key === BOUGHT_KEY) bought = b; else done = b;
+      if ($("#planBox")?.open) renderPlan();
+    } else if (e.key === SAVES_KEY) renderSaves();
+  } catch {}
+});
 let flatHash = location.hash.match(/^#flat=([123])([as])?$/); // таблица квартир на /remont/
 if (!openShared()) {
   // ссылка на квартиру, а в браузере — прошлый расчёт с фото: спрашиваем, прежде чем его затереть
