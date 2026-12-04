@@ -66,7 +66,8 @@ function applyLang() {
   for (const el of document.querySelectorAll("[data-style]")) { const v = L.styles?.[el.dataset.style]; if (v) el.textContent = v; }
   for (const el of document.querySelectorAll("[data-talt]")) { const v = L.aria?.[el.dataset.talt]; if (v) el.alt = v; }
   if ($("#ptMore")) $("#ptMore").href = S.lang === "kk" ? "/kk/remont/" : "/remont/";
-  document.title = `${L.title} — ${S.lang === "kk" ? "Астана мен Алматы бағасымен смета" : "смета по ценам Астаны и Алматы"}`;
+  if ($("#aiMore")) $("#aiMore").href = S.lang === "kk" ? "/kk/remont/dizayn-interera-neyroset/" : "/remont/dizayn-interera-neyroset/";
+  document.title = `${L.title} ${S.lang === "kk" ? "нейрожелімен — қалай болады және қанша тұрады" : "с нейросетью — как будет выглядеть и сколько стоит"}`;
   $("#room").innerHTML = ROOMS.map((r) => `<option value="${r}">${L.rooms[r]}</option>`).join("");
   $("#room").value = S.inp.room;
   $("#condSeg").innerHTML = CONDS.map((c) => `<button type="button" role="radio" data-v="${c}">${L.conds[c]}</button>`).join("");
