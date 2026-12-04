@@ -47,7 +47,7 @@ export function defaultScope(inp) {
     wallFinish: "paint",
     ceilingType: "stretch", // натяжной или шпаклёвка+покраска
     floorType: "laminate",  // ламинат или плитка (санузел — всегда плитка)
-    apron: inp.room === "kitchen", // плитка-фартук над столешницей
+    apron: inp.room === "kitchen" && c !== "good", // плитка-фартук над столешницей; «почти новое» — не трогаем
   };
 }
 
@@ -257,7 +257,7 @@ export function estimate(inp, tier, P) {
 // запас: 10 % по умолчанию; человек может выбрать 5 % или без запаса
 export const RESERVES = [0, 0.05, 0.1];
 // null, "" и NaN из старых сохранений — это «не выбрано» (10 %), а не «без запаса»
-const reserveRate = (inp) => (typeof inp.reserve === "number" && RESERVES.includes(inp.reserve) ? inp.reserve : typeof inp.reserve === "string" && inp.reserve !== "" && RESERVES.includes(+inp.reserve) ? +inp.reserve : 0.1);
+export const reserveRate = (inp) => (typeof inp.reserve === "number" && RESERVES.includes(inp.reserve) ? inp.reserve : typeof inp.reserve === "string" && inp.reserve !== "" && RESERVES.includes(+inp.reserve) ? +inp.reserve : 0.1);
 
 const fmtPack = (n, per) => `${String(Math.round(n * 100) / 100).replace(".", ",")} ${{ m2: "м²", kg: "кг", l: "л", m: "м" }[per] || ""}`;
 const r1 = (x) => Math.round(x * 10) / 10;

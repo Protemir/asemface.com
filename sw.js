@@ -1,11 +1,15 @@
 // Ремонт по фото — работа без сети. Всегда сначала сеть (свежие цены и код); кэш — при обрыве
 // или если сеть молчит (страница — 6 с, скрипты/стили/цены — 4 с, и только если копия уже есть).
-const CACHE = "remont-v3";
+const CACHE = "remont-v4";
 // основное кладём сразу при установке: иначе после первого захода без сети не открыться
 const CORE = ["/", "/app.js", "/i18n.js", "/estimate.js", "/price-table.js", "/calc.js", "/checklist.js", "/style.css", "/prices.json", "/manifest.webmanifest", "/icon-192.png", "/favicon.svg"];
 self.addEventListener("install", (e) => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then((c) => Promise.all(CORE.map((u) => c.add(new Request(u, { cache: "no-cache" })).catch(() => {}))))); });
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+});
+self.addEventListener("message", (e) => {
+  const u = e.data && e.data.cache;
+  if (typeof u === "string" && /^\/[\w\/.-]*$/.test(u) && !u.startsWith("/api/") && !u.startsWith("/admin")) e.waitUntil(caches.open(CACHE).then((c) => c.add(new Request(u, { cache: "no-cache" }))).catch(() => {}));
 });
 const match = async (...a) => { try { return await caches.match(...a); } catch { return undefined; } };
 self.addEventListener("fetch", (e) => {
@@ -27,8 +31,11 @@ self.addEventListener("fetch", (e) => {
   e.respondWith(new Promise((done) => {
     let settled = false;
     const finish = (x) => { if (!settled && x) { settled = true; done(x); } };
-    // сеть молчит — отдаём копию, если она есть; если нет — ждём сеть дальше
-    const slow = setTimeout(async () => finish(await cached()), nav ? 6000 : 4000);
-    net.then((res) => { clearTimeout(slow); finish(res); }, async () => { clearTimeout(slow); finish(await offline()); });
+    // сеть молчит — отдаём копию, если она есть; если нет — ждём сеть дальше.
+    // Модули ждём дольше: новый app.js со старым estimate.js из кэша может не запуститься
+    const mixRisk = !nav && /\.(m?js|json)$/.test(u.pathname);
+    const slow = setTimeout(async () => finish(await cached()), nav ? 6000 : mixRisk ? 15000 : 4000);
+    // сбой хостинга (5xx) — лучше сохранённая копия, чем страница ошибки
+    net.then(async (res) => { clearTimeout(slow); finish(res.status >= 500 ? (await cached()) || res : res); }, async () => { clearTimeout(slow); finish(await offline()); });
   }));
 });
