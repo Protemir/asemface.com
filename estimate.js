@@ -90,7 +90,7 @@ export function estimate(inp, tier, P) {
     const own = +inp.prices?.[`${id}@${tier}`];
     const custom = own > 0 && own < 1e8;
     if (custom) price = Math.round(own);
-    mats.push({ id, name: m.name, product: t.product, unit, packWord, packLabel, qty, price, sum: Math.round(qty * price), url: t.url, verified: !!t.verified, custom, note: opts.note });
+    mats.push({ id, name: m.name, product: t.product, unit, packWord, packLabel, qty, price, sum: Math.round(qty * price), url: t.url, verified: !!t.verified, custom, note: opts.note, base: qtyBase, pack: packSize || 0 });
   };
   const work = (id, qty) => {
     const L = P.labor?.[id];
@@ -134,7 +134,7 @@ export function estimate(inp, tier, P) {
       work("laminate_lay", g.floor);
       const skirt = Math.max(0, g.perim - (+inp.doors || 0) * 0.9) * 1.05;
       mat("skirting", skirt, { per: "m" });
-      work("skirting_mount", skirt);
+      work("skirting_mount", skirt / 1.05);
     }
   }
 
@@ -158,7 +158,7 @@ export function estimate(inp, tier, P) {
       const puttyShare = inp.whitebox ? 0.5 : c === "good" ? 0.3 : (c === "needs_cosmetic" && tier === "econ") ? 0.5 : 1;
       puttyArea += finishWalls * puttyShare;
       work("putty_walls", finishWalls * puttyShare);
-      primerArea += finishWalls * 2 + (s.floor && !floorTile ? g.floor : 0);
+      primerArea += finishWalls * 2;
       if (s.wallFinish === "wallpaper") {
         const wp = P.materials?.wallpaper, wpk = wp?.tiers?.[tier]?.pack || wp?.pack || {};
         const rw = +wpk.w_m || +wp?.pack?.w_m || 1.06, rl = +wpk.l_m || +wp?.pack?.l_m || 10.05, rm2 = +wpk.m2 || +wp?.pack?.m2 || 10.65;
@@ -178,7 +178,7 @@ export function estimate(inp, tier, P) {
     workK("paint_ceiling", "paint_walls", ceilPaint, 1.3);
   }
   // под плитку стены и пол тоже грунтуют (санузел, фартук, плиточный пол)
-  primerArea += (s.walls ? wallTile : 0) + apron + (floorTile ? g.floor : 0);
+  primerArea += (s.walls ? wallTile : 0) + apron + (floorTile ? g.floor : 0) + (s.floor && !floorTile ? g.floor : 0); // и пол под ламинат
   if (puttyArea > 0) mat("putty", puttyArea * cons("putty", "putty_kg_m2"), { per: "kg" });
   if (primerArea > 0) mat("primer", primerArea * cons("primer", "primer_l_m2"), { per: "l" });
   if (paintArea > 0) mat("paint", paintArea * 2 * cons("paint", "paint_l_m2"), { per: paintPer() });
@@ -246,9 +246,10 @@ export function estimate(inp, tier, P) {
       days: labor.length ? plan({ tier, labor, materials: mats }).total : 0, perM2: g.floor ? round1000(totalL / g.floor) : 0, geo: g };
   }
   const extras = [];
-  if (matSum > 0) {
-    extras.push({ id: "consumables", sum: Math.round(matSum * 0.05) });            // расходники: валики, скотч, диски
-    extras.push({ id: "delivery", sum: Math.max(10000, Math.round(matSum * 0.03)) }); // доставка и подъём
+  const buySum = matSum - mats.filter((m) => m.id === "stretch_ceiling").reduce((a, m) => a + m.sum, 0); // натяжной везёт и ставит подрядчик
+  if (buySum > 0) {
+    extras.push({ id: "consumables", sum: Math.round(buySum * 0.05) });            // расходники: валики, скотч, диски
+    extras.push({ id: "delivery", sum: Math.max(10000, Math.round(buySum * 0.03)) }); // доставка и подъём
   }
   const sub = matSum + laborSum + extras.reduce((a, e) => a + e.sum, 0);
   const rr = reserveRate(inp);
@@ -256,6 +257,28 @@ export function estimate(inp, tier, P) {
   const total = round1000(sub * (1 + rr));
 
   return { tier, city, total, matSum, laborSum, materials: mats, labor, extras, days: labor.length ? plan({ tier, labor, materials: mats }).total : 0, perM2: g.floor ? round1000(total / g.floor) : 0, geo: g };
+}
+
+// квартира: материалы покупают одним заказом — упаковки округляем по сумме комнат, доставка одна на всех.
+// rs — сметы комнат одного уровня; возвращает итог квартиры и сколько это экономит против суммы комнат
+export function flatJoin(rs) {
+  const sum = rs.reduce((a, r) => a + (r?.total || 0), 0);
+  const buy = rs.filter((r) => r && !r.laborOnly && r.matSum > 0);
+  if (buy.length < 2) return { total: sum, saving: 0 };
+  const g = new Map();
+  for (const r of buy) for (const m of r.materials) if (m.pack > 0 && m.base > 0) {
+    const k = `${m.id}|${m.pack}|${m.price}`, e = g.get(k) || { qty: 0, base: 0, pack: m.pack, price: m.price };
+    e.qty += m.qty; e.base += m.base; g.set(k, e);
+  }
+  let packSave = 0;
+  for (const e of g.values()) packSave += Math.max(0, e.qty - Math.ceil(e.base / e.pack - 1e-9)) * e.price;
+  const ex = (r, id) => r.extras.find((x) => x.id === id)?.sum || 0;
+  const buySum = buy.reduce((a, r) => a + ex(r, "consumables") / 0.05, 0) - packSave; // сумма закупки без натяжного
+  const delivSave = buy.reduce((a, r) => a + ex(r, "delivery"), 0) - (buySum > 0 ? Math.max(10000, Math.round(buySum * 0.03)) : 0);
+  const base = buy.reduce((a, r) => a + r.matSum, 0) || 1;
+  const rr = buy.reduce((a, r) => a + ((r.extras.find((x) => x.id === "reserve")?.pct || 0) / 100) * r.matSum, 0) / base; // запас — средний по комнатам
+  const saving = Math.max(0, Math.round(((packSave * 1.05 + Math.max(0, delivSave)) * (1 + rr)) / 1000) * 1000);
+  return { total: sum - saving, saving };
 }
 
 // запас: 10 % по умолчанию; человек может выбрать 5 % или без запаса

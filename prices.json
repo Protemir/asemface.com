@@ -1,8 +1,8 @@
 {
-  "checked": "2026-11-28",
+  "checked": "2026-12-04",
   "currency": "KZT",
   "notes": {
-    "materials_source": "Kaspi Магазин, город Астана (c=710000000). Цена = минимальная цена продавцов на карточке товара в выдаче Kaspi на 28.11.2026. Ламинат, SPC и плитка на Kaspi продаются кратно упаковке, но цена указана за м² (price_unit = м²); pack_price = цена × м² в упаковке. Leroy Merlin KZ (leroymerlin.kz) недоступен — домен не резолвится.",
+    "materials_source": "Kaspi Магазин, город Астана (c=710000000). Цена = минимальная цена продавцов на карточке товара в выдаче Kaspi на 28.11.2026, пересверено 04.12.2026 (изменились 7 позиций). Ламинат, SPC и плитка на Kaspi продаются кратно упаковке, но цена указана за м² (price_unit = м²); pack_price = цена × м² в упаковке. Leroy Merlin KZ (leroymerlin.kz) недоступен — домен не резолвится.",
     "verified_meaning": "verified=true — цену видел сам на странице Kaspi (карточка в выдаче Астаны или страница товара). verified=false — оценка, источник в поле source.",
     "almaty_materials": "Цены материалов собраны для Астаны. Сверил только один товар: Kronospan Expert Choice в Алматы стоил 3500 ₸/м² против 3950 ₸/м² в Астане (−11%). Для Алматы можно брать те же цены или коэффициент ~0.9–1.0, но это не проверено по всем позициям.",
     "labor_note": "Работы — без материалов. econ = частные мастера (нижняя граница/медиана по profi.kz и объявлениям), mid = медиана прайсов компаний, premium = верх диапазона profi.kz / прайсы компаний «под ключ». Значения округлены до 50 ₸."
@@ -26,7 +26,7 @@
       "consumption": {"per_m2": 1.05, "unit": "м²"},
       "tiers": {
         "econ": {"product": "Теплорд подложка фольгированная 5 мм, рулон 35 м²", "price": 6000, "price_unit": "рулон", "pack": {"m2": 35}, "url": "https://kaspi.kz/shop/p/teplord-podlozhka-fol-girovannaja-pod-laminat-5-mm-35-kv-m-118462241/?c=710000000", "verified": true},
-        "mid": {"product": "СОЛИД подложка-гармошка оранжевая 3 мм, 10.5 м²", "price": 3759, "price_unit": "упаковка", "pack": {"m2": 10.5}, "url": "https://kaspi.kz/shop/p/solid-podlozhka-garmoshka-oranzhevaja-pod-laminat-3-mm-10-5-kv-m-103388840/?c=710000000", "verified": true},
+        "mid": {"product": "СОЛИД подложка-гармошка оранжевая 3 мм, 10.5 м²", "price": 3900, "price_unit": "упаковка", "pack": {"m2": 10.5}, "url": "https://kaspi.kz/shop/p/solid-podlozhka-garmoshka-oranzhevaja-pod-laminat-3-mm-10-5-kv-m-103388840/?c=710000000", "verified": true},
         "premium": {"product": "СОЛИД подложка-гармошка 2 мм, 10.5 м² (тонкая, годится под SPC)", "price": 4150, "price_unit": "упаковка", "pack": {"m2": 10.5}, "url": "https://kaspi.kz/shop/p/solid-podlozhka-garmoshka-pod-laminat-2-mm-10-5-kv-m-102370023/?c=710000000", "verified": true, "note": "у многих SPC подложка уже приклеена — тогда эта позиция не нужна"}
       }
     },
@@ -69,9 +69,9 @@
       "pack": {"l": 10},
       "consumption": {"per_m2": 0.15, "unit": "л на 1 м² за 1 слой", "note": "Ceresit CT 17: 0.1–0.2 л/м²; грунтуют перед штукатуркой, шпаклёвкой и покраской"},
       "tiers": {
-        "econ": {"product": "MUSTANG FARBE Tiefgrund, 10 л", "price": 2550, "price_unit": "канистра", "pack": {"l": 10}, "url": "https://kaspi.kz/shop/p/gruntovka-mustang-farbe-tiefgrund-10-l-belyi-105087411/?c=710000000", "verified": true},
+        "econ": {"product": "MUSTANG FARBE Tiefgrund, 10 л", "price": 3190, "price_unit": "канистра", "pack": {"l": 10}, "url": "https://kaspi.kz/shop/p/gruntovka-mustang-farbe-tiefgrund-10-l-belyi-105087411/?c=710000000", "verified": true},
         "mid": {"product": "Ceresit CT 17 Профи, 10 л", "price": 6600, "price_unit": "канистра", "pack": {"l": 10}, "url": "https://kaspi.kz/shop/p/gruntovka-ceresit-ct-17-profi-10-l-svetlo-zheltyi-100201728/?c=710000000", "verified": true},
-        "premium": {"product": "Bergauf TIEFGrunt, 10 л", "price": 7700, "price_unit": "канистра", "pack": {"l": 10}, "url": "https://kaspi.kz/shop/p/bergauf-tiefgrunt-10-l-101496054/?c=710000000", "verified": true}
+        "premium": {"product": "Bergauf TIEFGrunt, 10 л", "price": 7800, "price_unit": "канистра", "pack": {"l": 10}, "url": "https://kaspi.kz/shop/p/bergauf-tiefgrunt-10-l-101496054/?c=710000000", "verified": true}
       }
     },
     "paint": {
@@ -81,8 +81,8 @@
       "consumption": {"per_m2": 0.1, "unit": "л на 1 м² за 1 слой (красят в 2 слоя)"},
       "tiers": {
         "econ": {"product": "NORMA Arctic водоэмульсионная, белая, 15 кг (≈10 л, Казахстан)", "price": 9695, "price_unit": "ведро", "pack": {"kg": 15, "l": 10}, "consumption_per_m2": 0.145, "consumption_unit": "кг на 1 слой (данные карточки)", "url": "https://kaspi.kz/shop/p/norma-vodoemul-sionnaja-arctic-15-kg-belyi-tsvet-100333795/?c=710000000", "verified": true},
-        "mid": {"product": "Tikkurila Euro Power 7, база A, 7.5 л (моющаяся, матовая)", "price": 36383, "price_unit": "ведро", "pack": {"l": 7.5}, "consumption_per_m2": 0.11, "consumption_unit": "л на 1 слой (7–12 м²/л по карточке)", "url": "https://kaspi.kz/shop/p/tikkurila-vodno-dispersionnaja-euro-power-7-7-5-l-belyi-tsvet-144515852/?c=710000000", "verified": true},
-        "premium": {"product": "Dulux Bindo 7 BW, моющаяся, 4.5 л", "price": 30530, "price_unit": "ведро", "pack": {"l": 4.5}, "consumption_per_m2": 0.1, "consumption_unit": "л на 1 слой (по карточке до 14 м²/л; берём 10 — как у других уровней, с запасом)", "url": "https://kaspi.kz/shop/p/dulux-vodoemul-sionnaja-bindo-7-bw-4-5-l-belyi-100333815/?c=710000000", "verified": true}
+        "mid": {"product": "Tikkurila Euro Power 7, база A, 7.5 л (моющаяся, матовая)", "price": 38808, "price_unit": "ведро", "pack": {"l": 7.5}, "consumption_per_m2": 0.11, "consumption_unit": "л на 1 слой (7–12 м²/л по карточке)", "url": "https://kaspi.kz/shop/p/tikkurila-vodno-dispersionnaja-euro-power-7-7-5-l-belyi-tsvet-144515852/?c=710000000", "verified": true},
+        "premium": {"product": "Dulux Bindo 7 BW, моющаяся, 4.5 л", "price": 25951, "price_unit": "ведро", "pack": {"l": 4.5}, "consumption_per_m2": 0.1, "consumption_unit": "л на 1 слой (по карточке до 14 м²/л; берём 10 — как у других уровней, с запасом)", "url": "https://kaspi.kz/shop/p/dulux-vodoemul-sionnaja-bindo-7-bw-4-5-l-belyi-100333815/?c=710000000", "verified": true, "note": "цена со скидкой Kaspi 15% (без скидки 30 530) на 04.12.2026"}
       }
     },
     "wallpaper": {
@@ -135,8 +135,8 @@
       "consumption": {"per_point": 8, "unit": "м кабеля на 1 электроточку (типовая оценка для квартиры)"},
       "tiers": {
         "econ": {"product": "Пром-Кабель ВВГ-Пнг(А)-LS 3×2.5, бухта 100 м", "price": 440, "price_unit": "м", "pack_price": 43999, "pack": {"m": 100}, "url": "https://kaspi.kz/shop/p/prom-kabel-kabel-vvg-png-a--ls-3x2-5-100-m-165165566/?c=710000000", "verified": true},
-        "mid": {"product": "Энергокабель ВВГ/ВВГнг 3×2.5, бухта 100 м", "price": 486, "price_unit": "м", "pack_price": 48597, "pack": {"m": 100}, "url": "https://kaspi.kz/shop/p/energokabel-kabel-vvg-vvgng-3x2-5-100-m-118222629/?c=710000000", "verified": true},
-        "premium": {"product": "НКЗ ВВГ-Пнг(А)-LS 3×2.5, бухта 100 м", "price": 877, "price_unit": "м", "pack_price": 87700, "pack": {"m": 100}, "url": "https://kaspi.kz/shop/p/nkz-kabel-vvg-png-a--ls-3x2-5-100-m-139690228/?c=710000000", "verified": true}
+        "mid": {"product": "Энергокабель ВВГ/ВВГнг 3×2.5, бухта 100 м", "price": 486, "price_unit": "м", "pack_price": 48584, "pack": {"m": 100}, "url": "https://kaspi.kz/shop/p/energokabel-kabel-vvg-vvgng-3x2-5-100-m-118222629/?c=710000000", "verified": true},
+        "premium": {"product": "НКЗ ВВГ-Пнг(А)-LS 3×2.5, бухта 100 м", "price": 870, "price_unit": "м", "pack_price": 87000, "pack": {"m": 100}, "url": "https://kaspi.kz/shop/p/nkz-kabel-vvg-png-a--ls-3x2-5-100-m-139690228/?c=710000000", "verified": true}
       }
     },
     "spotlight": {
