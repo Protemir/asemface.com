@@ -1034,21 +1034,10 @@ async function choosePack(pack) {
   if (r.mode === "card") renderCard(r); else if (r.mode === "kaspi") renderKaspi(r); else if (r.mode === "soon") renderSoon(pack); else { step.textContent = t().payErr; S.payIntent = null; }
   step.scrollIntoView({ block: "nearest", behavior: "smooth" });
 }
-// оплата ещё не включена: лист ожидания (проверка спроса)
+// оплата ещё не включена
 function renderSoon(pack) {
   const L = t(), step = $("#payStep");
-  step.innerHTML = `<p>${esc(L.paySoon)}</p><div class="row"><input type="tel" inputmode="tel" id="payPhone" autocomplete="tel" placeholder="+7 7__ ___ __ __" aria-label="${esc(L.leadPhone)}"><button type="button" class="primary" id="payWaitBtn">${esc(L.payWaitBtn)}</button></div><p class="pay-ok" id="payMsg" role="status"></p>`;
-  try { const c = JSON.parse(localStorage.getItem(CONTACT_KEY) || "null"); if (c?.phone) $("#payPhone").value = prettyPhone(c.phone); } catch {}
-  $("#payWaitBtn").onclick = async () => {
-    const phone = normPhone($("#payPhone").value), msg = $("#payMsg");
-    if (!phone) { msg.className = "field-err"; msg.textContent = L.phoneErr; return; }
-    $("#payWaitBtn").disabled = true;
-    try {
-      const res = await fetch(API + "/api/pay/wait", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ phone, pack, device: deviceId(), lang: S.lang }) });
-      if (!res.ok) throw new Error(res.status);
-      msg.className = "pay-ok"; msg.textContent = L.payWaitOk;
-    } catch { msg.className = "field-err"; msg.textContent = L.leadBusy; $("#payWaitBtn").disabled = false; }
-  };
+  step.innerHTML = `<p>${esc(L.paySoon)}</p>`; // телефоны не собираем — только сообщаем
 }
 // оплата картой (Tiptop Pay): платёжная страница в новой вкладке — фото и смета здесь не теряются.
 // Пока окно открыто, раз в 4 с спрашиваем баланс: как только Tiptop подтвердит оплату, картинки появятся сами.
