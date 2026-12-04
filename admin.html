@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>Заявки — Ремонт по фото</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <style>
   :root { --bg: #f5f1ea; --ink: #1f1c18; --muted: #6f675d; --line: #e6dfd3; --accent: #1f6b57; }
   * { box-sizing: border-box; }
@@ -33,7 +34,7 @@
 <body>
 <main>
   <h1>Ремонт по фото — заявки и воронка</h1>
-  <form id="f"><input id="key" type="password" placeholder="Ключ администратора" autocomplete="off"><button>Показать</button><button type="button" id="csv" disabled>Скачать CSV</button></form>
+  <form id="f"><input id="key" type="password" placeholder="Ключ администратора" autocomplete="off"><button>Показать</button><button type="button" id="csv" disabled>Скачать CSV</button><button type="button" id="logout">Выйти</button></form>
   <p id="msg" class="muted"></p>
   <p id="ai" class="muted"></p>
   <div id="out"></div>
@@ -45,6 +46,9 @@ const $ = (s) => document.querySelector(s);
 const API = /(\.workers\.dev|^localhost|^127\.0\.0\.1)$/.test(location.hostname) ? "" : "https://remont-ai.protemir.workers.dev";
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const money = (n) => (Math.round(+n || 0)).toLocaleString("ru-RU") + " ₸";
+const pics = (n) => { const a = Math.abs(+n || 0) % 100, b = a % 10; return `${n} ${a > 10 && a < 20 ? "картинок" : b === 1 ? "картинка" : b >= 2 && b <= 4 ? "картинки" : "картинок"}`; };
+// коды ошибок сервера — по-человечески
+const why = (e) => ({ already: "уже обработано (обновите страницу)", busy: "этим устройством или платежом сейчас занят другой запрос — подождите пару секунд и обновите", refunded: "уже возвращено", refund_unknown: "Freedom Pay не ответил — проверьте в их кабинете", bad: "проверьте код устройства (10 знаков, например ABCDE-FGHJK) и число", forbidden: "неверный ключ", "Failed to fetch": "нет связи с сервером" }[e?.message] || e?.message || String(e));
 
 const ROOMS = { bedroom: "спальня", living: "гостиная", kitchen: "кухня", bathroom: "санузел", hallway: "прихожая", kids: "детская", office: "кабинет", other: "другое" };
 const TIERS = { econ: "эконом", mid: "средний", premium: "премиум" };
@@ -55,6 +59,7 @@ const COST = 0.017; // $ за картинку на платном тарифе 
 
 try { $("#key").value = localStorage.getItem("remont:admin") || ""; } catch {}
 $("#f").onsubmit = (e) => { e.preventDefault(); load(); };
+$("#logout").onclick = () => { try { localStorage.removeItem("remont:admin"); } catch {} $("#key").value = ""; $("#out").innerHTML = ""; $("#msg").textContent = "Вышли — ключ с этого компьютера удалён"; };
 if ($("#key").value) load();
 
 async function load() {
@@ -139,11 +144,11 @@ function render(d) {
     <p class="muted">Бесплатных картинок в сутки на весь сайт: <b>${d.freeCap ?? "—"}</b> · оплата переводом на Kaspi: <b>${d.kaspi ? "включена" : "выключена (нет файла с номером)"}</b></p>
     <p>Сегодня картинок: <b>${rendersToday}</b> (бесплатных ${td.render_free || 0}, платных ${td.render_paid || 0}) · расход на платном тарифе ≈ <b>${(rendersToday * COST).toFixed(2)}</b> · нажатий на пакеты: <b>${(td.pay_click_p3 || 0) + (td.pay_click_p10 || 0)}</b></p>
     <h2>«Я оплатил» — нужна проверка (${claims.length})</h2>
-    <div class="wrap"><table><thead><tr><th>Когда</th><th>Код устройства</th><th>Пакет</th><th class="n">Сумма</th><th></th></tr></thead><tbody>${claims.map((c) => `<tr><td>${esc(new Date(c.at).toLocaleString("ru-RU"))}</td><td><b>${esc(c.device.slice(0, 5) + "-" + c.device.slice(5))}</b></td><td>${esc(c.n)} картинок</td><td class="n">${money(c.price)}</td>
+    <div class="wrap"><table><thead><tr><th>Когда</th><th>Код устройства</th><th>Пакет</th><th class="n">Сумма</th><th></th></tr></thead><tbody>${claims.map((c) => `<tr><td>${esc(new Date(c.at).toLocaleString("ru-RU"))}</td><td><b>${esc(c.device.slice(0, 5) + "-" + c.device.slice(5))}</b></td><td>${esc(pics(c.n))}</td><td class="n">${money(c.price)}</td>
       <td><button type="button" class="grant" data-device="${esc(c.device)}" data-n="${esc(c.n)}" data-price="${esc(c.price)}" data-claim="${esc(c.id)}">Начислить ${esc(c.n)}</button></td></tr>`).join("") || `<tr><td colspan="5" class="muted">Нет</td></tr>`}</tbody></table></div>
     <h2>Начислено сразу — сверить с Kaspi, когда удобно (${autos.length})</h2>
     <p class="muted">Картинки уже у человека. Есть перевод с этим кодом — «Пришли». Нет — «Денег нет»: картинки заберём, устройство больше не получит начисление без проверки.</p>
-    <div class="wrap"><table><thead><tr><th>Когда</th><th>Код устройства</th><th>Пакет</th><th class="n">Сумма</th><th></th></tr></thead><tbody>${autos.map((c) => `<tr><td>${esc(new Date(c.at).toLocaleString("ru-RU"))}</td><td><b>${esc(c.device.slice(0, 5) + "-" + c.device.slice(5))}</b></td><td>${esc(c.n)} картинок</td><td class="n">${money(c.price)}</td>
+    <div class="wrap"><table><thead><tr><th>Когда</th><th>Код устройства</th><th>Пакет</th><th class="n">Сумма</th><th></th></tr></thead><tbody>${autos.map((c) => `<tr><td>${esc(new Date(c.at).toLocaleString("ru-RU"))}</td><td><b>${esc(c.device.slice(0, 5) + "-" + c.device.slice(5))}</b></td><td>${esc(pics(c.n))}</td><td class="n">${money(c.price)}</td>
       <td><button type="button" class="grant ok" data-device="${esc(c.device)}" data-claim="${esc(c.id)}">Пришли</button> <button type="button" class="grant no" data-device="${esc(c.device)}" data-n="${esc(c.n)}" data-claim="${esc(c.id)}">Денег нет</button></td></tr>`).join("") || `<tr><td colspan="5" class="muted">Нет</td></tr>`}</tbody></table></div>
     <form id="grantForm" class="grant-form"><input name="device" placeholder="Код устройства ABCDE-FGHJK" required><input name="n" type="number" value="3" min="-100" max="100" required><input name="note" placeholder="Заметка (за что)"><button>Начислить вручную</button></form>
     <p class="muted">Начисления: ${(d.grants || []).slice(0, 10).map((g) => `${esc(new Date(g.at).toLocaleDateString("ru-RU"))} ${esc(g.device)} ${g.n > 0 ? "+" : ""}${esc(g.n)} (баланс ${esc(g.balance)})${g.note ? " — " + esc(g.note) : ""}`).join(" · ") || "пока нет"}</p>
@@ -165,22 +170,23 @@ function render(d) {
     const r = await fetch(API + "/api/admin/credits", { method: "POST", headers: { "content-type": "application/json", "x-admin-key": $("#key").value.trim() }, body: JSON.stringify({ device, n, note, claim, revoke }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || r.status);
+    if (j.warn) alert("Начислено, но: " + j.warn);
     return j.balance;
   };
   $("#out").querySelectorAll("button.grant.ok").forEach((b) => b.onclick = async () => {
     b.disabled = true;
-    try { await grant(b.dataset.device, 0, "перевод Kaspi пришёл", b.dataset.claim); load(); } catch (e) { alert("Не сохранилось: " + e.message); b.disabled = false; }
+    try { await grant(b.dataset.device, 0, "перевод Kaspi пришёл", b.dataset.claim); load(); } catch (e) { alert("Не сохранилось: " + why(e)); b.disabled = false; }
   });
   $("#out").querySelectorAll("button.grant.no").forEach((b) => b.onclick = async () => {
-    if (!confirm(`Перевода с кодом ${b.dataset.device} нет? Забрать ${b.dataset.n} картинок и больше не начислять этому устройству сразу?`)) return;
+    if (!confirm(`Перевода с кодом ${b.dataset.device} нет? Забрать ${pics(b.dataset.n)} и больше не начислять этому устройству сразу?`)) return;
     b.disabled = true;
-    try { await grant(b.dataset.device, -b.dataset.n, "денег нет — забрали", b.dataset.claim, true); load(); } catch (e) { alert("Не сохранилось: " + e.message); b.disabled = false; }
+    try { await grant(b.dataset.device, -b.dataset.n, "денег нет — забрали", b.dataset.claim, true); load(); } catch (e) { alert("Не сохранилось: " + why(e)); b.disabled = false; }
   });
   $("#out").querySelectorAll("button.grant:not(.ok):not(.no)").forEach((b) => b.onclick = async () => {
-    if (!confirm(`Перевод ${money(+b.dataset.price || 0)} с кодом ${b.dataset.device} пришёл? Начислить ${b.dataset.n} картинок?`)) return;
+    if (!confirm(`Перевод ${money(+b.dataset.price || 0)} с кодом ${b.dataset.device} пришёл? Начислить ${pics(b.dataset.n)}?`)) return;
     b.disabled = true;
     try { const bal = await grant(b.dataset.device, +b.dataset.n, "перевод Kaspi", b.dataset.claim); b.textContent = "Начислено, баланс " + bal; }
-    catch (e) { alert("Не начислилось: " + e.message); b.disabled = false; }
+    catch (e) { alert("Не начислилось: " + why(e)); b.disabled = false; }
   });
   // возврат оплаты картой: деньги — через Freedom Pay, с баланса снимаем неизрасходованные картинки этой покупки
   $("#out").querySelectorAll("button.refund").forEach((b) => b.onclick = async () => {
@@ -192,13 +198,13 @@ function render(d) {
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error === "nothing" ? "неиспользованных картинок нет — возвращать нечего" : j.text || j.status || j.error || r.status);
       alert(`Возврат ${money(j.refunded)} оформлен, снято картинок: ${j.taken}`); load();
-    } catch (e) { alert("Возврат не прошёл: " + e.message); b.disabled = false; load(); }
+    } catch (e) { alert("Возврат не прошёл: " + why(e)); b.disabled = false; load(); }
   });
   $("#grantForm").onsubmit = async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
     try { const bal = await grant(String(fd.get("device")), +fd.get("n"), String(fd.get("note") || "")); alert("Готово, баланс " + bal); load(); }
-    catch (err) { alert("Не начислилось: " + err.message + " (код — 10 знаков, например ABCDE-FGHJK)"); }
+    catch (err) { alert("Не начислилось: " + why(err)); }
   };
 }
 </script>

@@ -160,7 +160,11 @@ export function estimate(inp, tier, P) {
       work("putty_walls", finishWalls * puttyShare);
       primerArea += finishWalls * 2 + (s.floor && !floorTile ? g.floor : 0);
       if (s.wallFinish === "wallpaper") {
-        mat("wallpaper", finishWalls * cons("wallpaper", "wallpaper_m2"), { per: "m2" });
+        const wp = P.materials?.wallpaper, wpk = wp?.tiers?.[tier]?.pack || wp?.pack || {};
+        const rw = +wpk.w_m || +wp?.pack?.w_m || 1.06, rl = +wpk.l_m || +wp?.pack?.l_m || 10.05, rm2 = +wpk.m2 || +wp?.pack?.m2 || 10.65;
+        const hh = Math.max(2, +inp.height || 2.7), perRoll = Math.max(1, Math.floor(rl / (hh + 0.1))); // +10 см на подрезку
+        const rollsByStrips = Math.ceil(finishWalls / hh / rw / perRoll - 1e-9);
+        mat("wallpaper", Math.max(finishWalls * cons("wallpaper", "wallpaper_m2"), rollsByStrips * rm2 - 1e-6), { per: "m2" });
         work("wallpaper_hang", finishWalls);
       } else {
         paintArea += finishWalls;
