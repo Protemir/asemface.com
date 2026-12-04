@@ -148,7 +148,7 @@ function render(d) {
     <form id="grantForm" class="grant-form"><input name="device" placeholder="Код устройства ABCDE-FGHJK" required><input name="n" type="number" value="3" min="-100" max="100" required><input name="note" placeholder="Заметка (за что)"><button>Начислить вручную</button></form>
     <p class="muted">Начисления: ${(d.grants || []).slice(0, 10).map((g) => `${esc(new Date(g.at).toLocaleDateString("ru-RU"))} ${esc(g.device)} ${g.n > 0 ? "+" : ""}${esc(g.n)} (баланс ${esc(g.balance)})${g.note ? " — " + esc(g.note) : ""}`).join(" · ") || "пока нет"}</p>
     <h2>Оплаты картой (${(d.payments || []).filter((p) => p.invoice).length})</h2>
-    <div class="wrap"><table><thead><tr><th>Когда</th><th>Код устройства</th><th>Пакет</th><th class="n">Сумма</th><th>Статус</th></tr></thead><tbody>${(d.payments || []).filter((p) => p.invoice).slice(0, 50).map((p) => `<tr><td>${esc(new Date(p.at).toLocaleString("ru-RU"))}</td><td>${esc(String(p.device || "").slice(0, 5) + "-" + String(p.device || "").slice(5))}</td><td>${esc(p.pack)}</td><td class="n">${money(p.price)}</td><td>${p.test ? "тест · " : ""}${esc(p.status === "done" ? "начислено" : p.status === "test_skipped" ? "не начислено (тест)" : p.status === "pending" ? "начисляется" : p.status || "")}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">Пока нет</td></tr>`}</tbody></table></div>
+    <div class="wrap"><table><thead><tr><th>Когда</th><th>Код устройства</th><th>Пакет</th><th class="n">Сумма</th><th>Статус</th><th></th></tr></thead><tbody>${(d.payments || []).filter((p) => p.invoice).slice(0, 50).map((p) => `<tr><td>${esc(new Date(p.at).toLocaleString("ru-RU"))}</td><td>${esc(String(p.device || "").slice(0, 5) + "-" + String(p.device || "").slice(5))}</td><td>${esc(p.pack)}</td><td class="n">${money(p.price)}</td><td>${p.test ? "тест · " : ""}${esc(p.status === "done" ? "начислено" : p.status === "test_skipped" ? "не начислено (тест)" : p.status === "pending" ? "начисляется" : p.status === "refunding" ? "возвращается…" : p.status === "refunded" ? `возвращено, снято ${p.taken ?? 0} карт.` : p.status === "refund_failed" ? "возврат не прошёл: " + (p.refundError || "") : p.status === "refund_unknown" ? "возврат: Freedom Pay не ответил — проверь в их кабинете" : p.status || "")}</td><td>${p.pid && (p.status === "done" || p.status === "refund_failed") ? `<button type="button" class="refund" data-mode="unused" data-pid="${esc(p.pid)}" data-price="${esc(p.price)}" data-n="${esc(p.n || "")}">Вернуть за неиспользованные</button> <button type="button" class="refund" data-mode="full" data-pid="${esc(p.pid)}" data-price="${esc(p.price)}" data-n="${esc(p.n || "")}">Вернуть всё</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="6" class="muted">Пока нет</td></tr>`}</tbody></table></div>
     <h2>Ждут оплату (${(d.waits || []).length})</h2>
     <p class="muted">${(d.waits || []).slice(0, 30).map((w) => `<a href="tel:${esc(w.phone)}">${esc(w.phone)}</a> (${esc(w.pack || "—")}, ${esc(new Date(w.at).toLocaleDateString("ru-RU"))})`).join(" · ") || "пока никого"}</p>`;
   $("#out").innerHTML = moneyHtml + `
@@ -181,6 +181,18 @@ function render(d) {
     b.disabled = true;
     try { const bal = await grant(b.dataset.device, +b.dataset.n, "перевод Kaspi", b.dataset.claim); b.textContent = "Начислено, баланс " + bal; }
     catch (e) { alert("Не начислилось: " + e.message); b.disabled = false; }
+  });
+  // возврат оплаты картой: деньги — через Freedom Pay, с баланса снимаем неизрасходованные картинки этой покупки
+  $("#out").querySelectorAll("button.refund").forEach((b) => b.onclick = async () => {
+    if (document.querySelector("button.refund[disabled]")) return;
+    if (!confirm(b.dataset.mode === "full" ? `Вернуть ВСЮ сумму ${money(+b.dataset.price || 0)} (оферта 5.1: не начислилось или не рисует по нашей вине)? С баланса снимем оставшиеся картинки этой покупки. Отменить нельзя.` : `Вернуть деньги за неиспользованные картинки (оферта 5.2, пропорционально цене ${money(+b.dataset.price || 0)} за ${b.dataset.n || "?"} шт.)? Их снимем с баланса. Отменить нельзя.`)) return;
+    $("#out").querySelectorAll(`button.refund[data-pid="${b.dataset.pid}"]`).forEach((x) => (x.disabled = true));
+    try {
+      const r = await fetch(API + "/api/admin/refund", { method: "POST", headers: { "content-type": "application/json", "x-admin-key": $("#key").value.trim() }, body: JSON.stringify({ pid: b.dataset.pid, mode: b.dataset.mode }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error === "nothing" ? "неиспользованных картинок нет — возвращать нечего" : j.text || j.status || j.error || r.status);
+      alert(`Возврат ${money(j.refunded)} оформлен, снято картинок: ${j.taken}`); load();
+    } catch (e) { alert("Возврат не прошёл: " + e.message); b.disabled = false; load(); }
   });
   $("#grantForm").onsubmit = async (e) => {
     e.preventDefault();

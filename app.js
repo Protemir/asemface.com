@@ -967,14 +967,16 @@ const refCode = () => { try { return localStorage.getItem("remont:refDone") ? ""
 {
   const q = new URLSearchParams(location.search).get("r");
   if (q != null) {
-    if (/^[A-HJ-NP-Z2-9]{10}$/.test(q) && q !== deviceId()) try { if (!localStorage.getItem("remont:refDone") && !localStorage.getItem("remont:ref")) { localStorage.setItem("remont:ref", q); track("invite_land"); } } catch {}
+    if ((/^[A-HJ-NP-Z2-9]{10}$/.test(q) && q !== deviceId()) || /^[A-Za-z0-9_-]{30,80}$/.test(q)) try { if (!localStorage.getItem("remont:refDone") && !localStorage.getItem("remont:ref")) { localStorage.setItem("remont:ref", q); track("invite_land"); } } catch {}
     try { const u = new URL(location.href); u.searchParams.delete("r"); history.replaceState(null, "", u.pathname + u.search + u.hash); } catch {}
   }
 }
+// в ссылке — код приглашения от сервера, а не код устройства (код устройства = доступ к купленным картинкам)
 function invite() {
   const L = t();
+  if (!S.credit?.invite) return;
   track("invite_share");
-  shareText(L.inviteText(`${siteOrigin()}/?r=${deviceId()}`));
+  shareText(L.inviteText(`${siteOrigin()}/?r=${S.credit.invite}`));
 }
 async function refreshCredits() {
   try { S.credit = await (await fetch(API + "/api/credits?device=" + deviceId())).json(); } catch {}
@@ -995,7 +997,7 @@ function renderBuy() {
   const n = $("#freeNote"), c = S.credit;
   n.hidden = b.hidden || (c.credits || 0) > 0 || c.freeWhy === "off";
   if (!n.hidden) n.textContent = c.freeLeft > 0 ? t().freeToday : c.freeWhy === "site" ? t().freeSite : t().freeTomorrow;
-  const noInv = !c || !c.canInvite || (c.refs || 0) >= (c.refMax || 5); // приглашать можно, когда сам уже рисовал; месячный предел — кнопку прячем
+  const noInv = !c || !c.canInvite || !c.invite || (c.refs || 0) >= (c.refMax || 5); // приглашать можно, когда сам уже рисовал; месячный предел — кнопку прячем
   $("#inviteLink").hidden = n.hidden || c.freeLeft > 0 || noInv;
   $("#inviteBtn").hidden = noInv;
 }
@@ -1047,7 +1049,7 @@ function renderCard(r) {
   step.innerHTML = `<a class="primary pay-card" id="payCard" href="${esc(r.url)}" target="_blank" rel="noopener">${esc(L.payCardBtn)}</a>
     <p class="muted small">${esc(L.payCardHint)}</p><p class="pay-ok" id="payMsg" role="status"></p>
     ${r.kaspi ? `<button type="button" class="link" id="payKaspiAlt">${esc(L.payKaspiAlt)}</button>` : ""}`;
-  $("#payCard").onclick = () => { track("pay_card_open"); $("#payMsg").textContent = L.payCardWait; waitPaid(); };
+  $("#payCard").onclick = () => { track("pay_card_open"); try { localStorage.setItem("remont:payStart", JSON.stringify({ n: S.credit?.credits || 0, at: Date.now() })); } catch {} $("#payMsg").textContent = L.payCardWait; waitPaid(); };
   if (r.kaspi) $("#payKaspiAlt").onclick = () => renderKaspi(r.kaspi);
 }
 function waitPaid() {
@@ -1773,11 +1775,30 @@ renderBrand(); // мастер из прошлого захода: форма з
 {
   // вернулись с платёжной страницы Freedom Pay
   const q = new URLSearchParams(location.search).get("paid");
+  // на какой код начислено: Freedom Pay возвращает с номером счёта (пакет-код-время). Открылось в другом браузере —
+  // переходим на тот код, но только если на этом пусто (иначе чужая ссылка «?paid=1&inv=…» увела бы человека с его картинок)
+  const invDev = (new URLSearchParams(location.search).get("inv") || "").match(/^[a-z0-9]{2,4}-([A-HJ-NP-Z2-9]{10})-[a-z0-9]{4,12}$/)?.[1];
+  // сами не переключаем (чужая ссылка увела бы покупки человека на чужой код) — показываем код и кнопку
+  if (q === "1" && invDev && invDev !== deviceId()) setTimeout(() => toast(t().payOtherDevice(codeText(invDev)), { label: t().payOtherDeviceBtn, fn: () => {
+    try { localStorage.setItem("remont:deviceOld", deviceId()); localStorage.setItem(DEV_KEY, invDev); } catch {}
+    S.device = invDev; refreshCredits();
+  } }), 4500);
   if (q === "1" || q === "0") {
     history.replaceState(null, "", location.pathname + location.hash);
     setTimeout(() => toast(q === "1" ? t().payReturnOk : t().payReturnFail), 300);
-    if (q === "1") { // подтверждение от Freedom Pay может прийти на пару секунд позже возврата — проверяем баланс несколько раз
-      let k = 0; const iv = setInterval(() => { refreshCredits(); if (++k >= 6) clearInterval(iv); }, 3000); refreshCredits();
+    if (q === "1") {
+      // подтверждение от Freedom Pay обычно приходит за секунды, но бывает и позже (их повтор — через 15 мин).
+      // Ждём 2 минуты; не дождались — говорим, что картинки придут сами, и даём код устройства для связи
+      // баланс до оплаты — запомнили при нажатии «Оплатить картой» (страница оплаты вернёт в новую вкладку)
+      let k = 0, start = null;
+      try { const p = JSON.parse(localStorage.getItem("remont:payStart") || "null"); if (p && Date.now() - p.at < 3 * 3600e3) start = +p.n || 0; } catch {}
+      const iv = setInterval(async () => {
+        await refreshCredits();
+        const now = S.credit?.credits;
+        if (start == null && Number.isFinite(now)) start = now;
+        if (Number.isFinite(now) && now > start) { clearInterval(iv); try { localStorage.removeItem("remont:payStart"); } catch {} toast(t().payAutoOk(now - start)); return; }
+        if (++k >= 30) { clearInterval(iv); toast(t().payLate(codeText(deviceId()))); }
+      }, 4000);
     }
   }
 }
