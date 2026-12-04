@@ -1,5 +1,5 @@
 import { T } from "./i18n.js";
-import { estimate, defaultScope, geometry, plan, TIERS, RESERVES, RATE } from "./estimate.js";
+import { estimate, defaultScope, geometry, plan, reserveRate, TIERS, RESERVES, RATE } from "./estimate.js";
 import { priceTableHTML, sampleHTML, faqHTML, short, fmtDate } from "./price-table.js";
 
 const $ = (s) => document.querySelector(s);
@@ -133,7 +133,7 @@ function syncForm() {
   setSeg("#floorSeg", sc.floorType);
   $("#floorField").hidden = !sc.floor || i.room === "bathroom"; // в санузле пол — всегда плитка
   $("#laborOnly").checked = !!i.laborOnly;
-  setSeg("#reserveSeg", String(RESERVES.includes(+i.reserve) ? +i.reserve : 0.1));
+  setSeg("#reserveSeg", String(reserveRate(i)));
   for (const b of document.querySelectorAll("#styles button")) b.setAttribute("aria-checked", String(b.dataset.v === S.style));
   $("#wallFinishField").hidden = i.room === "bathroom";
   const g = geometry(i);
@@ -320,7 +320,7 @@ async function analyze() {
   const gen = S.gen;
   try {
     const r = await fetch(API + "/api/analyze", { method: "POST", body: fd, signal: AbortSignal.timeout?.(90000) });
-    if (r.status === 429) throw new Error("limit");
+    if (r.status === 429) { const why = (await r.json().catch(() => ({}))).error; if (gen === S.gen && why === "busy") toast(t().anBusy); throw new Error("limit"); }
     const a = await r.json();
     if (gen !== S.gen) return;
     if (a.error) throw new Error(a.error);
@@ -772,7 +772,7 @@ function addRoom() {
   if (!S.results || S.analyzing) return; // во время анализа S.inp ещё от прошлого фото
   const inp = JSON.parse(JSON.stringify(S.inp));
   if (S.flatEdit && !S.photo && S.flat.some((f) => f.id === S.flatEdit)) {
-    if (S.flat.length >= 20) return;
+    if (S.flat.length >= 20 || Date.now() - S.flatEdit < 800) return; // второй клик двойного
     S.roomId = S.flatEdit = Date.now();
     S.flat.push({ id: S.roomId, inp });
     saveFlat(); renderBudget(); toast(t().roomAddedEdit); track("flat_add");
@@ -815,7 +815,7 @@ function renderFlat() {
   // своя квартира и есть типовая (открыли «2-комн») — сравнивать не с чем
   // «только работа» — сравнивать с полным ремонтом нечестно
   // свои цены, другой запас, «только работа», разные города, 4+ комнат — сравнение было бы нечестным
-  const plain = S.flat.every((f) => !f.inp.laborOnly && !(f.inp.prices && Object.keys(f.inp.prices).length) && (f.inp.reserve === undefined || +f.inp.reserve === 0.1) && (f.inp.city === "almaty") === (city === "almaty")) && living <= 3;
+  const plain = S.flat.every((f) => !f.inp.laborOnly && !(f.inp.prices && Object.keys(f.inp.prices).length) && reserveRate(f.inp) === 0.1 && (f.inp.city === "almaty") === (city === "almaty")) && living <= 3;
   if ($("#flatTypical")) $("#flatTypical").textContent = living && plain && Math.abs(tSum - tot[S.tier]) > 1000 ? L.typicalCmp(k, fmtNum(tArea), L.cityIn[city], fmt(tSum), L.tiers[S.tier].toLowerCase()) : "";
 }
 
@@ -831,7 +831,7 @@ function shareLink() {
     "", "", ""];
   const pr = Object.entries(i.prices || {}).filter(([k, v]) => /^[a-z_]+@(econ|mid|premium)$/.test(k) && +v > 0).map(([k, v]) => `${k}.${Math.round(v)}`).join(",");
   const br = activeBrand() ? `${activeBrand().name}|${(activeBrand().phone || "").replace(/[^\d+]/g, "")}` : "";
-  const res = String(RESERVES.includes(+i.reserve) ? Math.round(+i.reserve * 100) : 10);
+  const res = String(Math.round(reserveRate(i) * 100));
   // ссылки на сайт уходят с суммированием уже очищенных строк (как их увидит получатель)
   q[14] = pr || br ? `${res}.${tailSum(`${pr}~${cleanTail(br)}`)}` : res; q[15] = pr; q[16] = br;
   q.splice(17);
@@ -1659,6 +1659,7 @@ function bind() {
     // состояние меняет галочки «что делаем», но не выбор материалов: стены, потолок, пол остаются как выбрал человек
     const prev = { ...defaultScope(S.inp), ...(S.inp.scope || {}) };
     S.inp.scope = { ...defaultScope(S.inp), wallFinish: prev.wallFinish, ceilingType: prev.ceilingType, floorType: prev.floorType };
+    if (S.inp.room === "hallway" && S.flatEdit && S.flat.length > 1 && S.flat.some((f) => f.id === S.flatEdit)) S.inp.scope.doors = false;
     buildScope(); syncForm(); recalc();
   };
   $("#wallSeg").onclick = (e) => { const b = e.target.closest("button"); if (b) { S.inp.scope = { ...(S.inp.scope || defaultScope(S.inp)), wallFinish: b.dataset.v }; syncForm(); recalc(); } };

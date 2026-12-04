@@ -33,5 +33,6 @@ if (box) {
   const tools = document.getElementById("ckTools"); if (tools) tools.hidden = false;
   draw();
 }
-// пришли из поиска прямо сюда — страница тоже должна открываться без сети (в новостройке её часто нет)
-if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("/sw.js").catch(() => {});
+// пришли из поиска прямо сюда — страница тоже должна открываться без сети (в новостройке её часто нет).
+// Страница загрузилась раньше сервис-воркера — просим его сохранить её отдельно.
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("/sw.js").then(() => navigator.serviceWorker.ready).then((r) => r.active && r.active.postMessage({ cache: location.pathname })).catch(() => {});

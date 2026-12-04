@@ -46,4 +46,4 @@ async function run() {
 }
 run();
 // страницы цен тоже работают без сети, если человек пришёл сразу сюда
-if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("/sw.js").catch(() => {});
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("/sw.js").then(() => navigator.serviceWorker.ready).then((r) => r.active && r.active.postMessage({ cache: location.pathname })).catch(() => {});
