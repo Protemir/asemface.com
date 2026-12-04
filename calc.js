@@ -17,11 +17,15 @@ const room = (a) => { const w = Math.round(Math.sqrt(a / 1.25) * 100) / 100; ret
 
 async function run() {
   if (!cfg || !input || !out) return;
-  let P;
-  try { P = await fetch("/prices.json").then((r) => (r.ok ? r.json() : Promise.reject(r.status))); }
-  catch { if (msg) msg.textContent = cfg.lang === "kk" ? "Бағаны жүктеу мүмкін болмады" : "Не удалось загрузить цены"; return; }
+  let P = null;
+  // цены не загрузились — цифры на странице (для 20 м²) верны, но под другую площадь пересчитать нечем: пробуем снова при вводе
+  const load = async () => {
+    try { P = await fetch("/prices.json").then((r) => (r.ok ? r.json() : Promise.reject(r.status))); if (msg) msg.textContent = ""; return true; }
+    catch { if (msg) msg.textContent = cfg.lang === "kk" ? "Бағаны жүктеу мүмкін болмады" : "Не удалось загрузить цены"; return false; }
+  };
   const draw = () => {
     const v = String(input.value).trim().replace(",", ".");
+    if (/^\d+\.$/.test(v)) return; // «15,» — человек ещё вводит дробную часть, это не ошибка
     const a = /^\d+(\.\d+)?$/.test(v) ? parseFloat(v) : NaN;
     if (!(a >= 2 && a <= 150)) {
       // старые цифры не оставляем: они были бы не про введённую площадь
@@ -41,8 +45,11 @@ async function run() {
       return `<div class="${t === "mid" ? "sel" : ""}"><span>${esc(cfg.tiers[i])}</span><b>${money(r.total)}</b><small>${money(per)} ${esc(cfg.per)}</small></div>`;
     }).join("");
   };
-  input.addEventListener("input", draw);
-  draw();
+  input.addEventListener("input", async () => {
+    if (!P && !(await load())) { out.classList.add("stale"); input.setAttribute("aria-invalid", "true"); return; }
+    draw();
+  });
+  if (await load()) draw();
 }
 run();
 // страницы цен тоже работают без сети, если человек пришёл сразу сюда

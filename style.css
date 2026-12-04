@@ -627,12 +627,13 @@ a.primary.btn { color: #fff; flex: 1.3; }
 
 /* калькулятор: неверная площадь — старые цифры приглушены, рядом подсказка */
 .calc-out.stale { opacity: .35; }
+.calc-out.stale b, .calc-out.stale small { visibility: hidden; }
 .calc-msg { min-height: 1.3em; margin: 4px 0 0; font-size: 14px; color: var(--danger, #b3261e); }
 .calc-msg:empty { min-height: 0; margin: 0; }
 /* галочки работ (пол, стены, потолок…) — палец попадает */
 .scope label, .checks label { min-height: 44px; }
 /* 404: казахские ссылки — тоже кнопками по высоте */
-.seo-main p[lang="kk"] a { display: inline-block; padding: 12px 0; }
+.seo-main p[lang="kk"] a { display: inline-block; padding: 12px 0; color: var(--accent-text); font-weight: 600; }
 
 /* «Ещё» под сметой: внутри — те же раскрывашки, без второй рамки */
 details.more-all > summary small { font-weight: 500; font-size: 13px; }

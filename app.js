@@ -219,7 +219,7 @@ function renderDetails() {
   const L = t(), r = S.results[S.tier];
   const mat = r.materials.map((m) => `<li><span>${esc(matName(m))}<br>
       ${m.url ? `<a href="${esc(m.url)}" target="_blank" rel="noopener nofollow">${esc(m.product || "")} ↗</a>` : `<span class="q">${esc(m.product || "")}</span>`}
-      <span class="badge ${m.verified ? "" : "est"}">${m.verified ? L.inStore : L.estimated}</span>
+      ${m.custom ? "" : `<span class="badge ${m.verified ? "" : "est"}">${m.verified ? L.inStore : L.estimated}</span>`}
       <br><span class="q">${fmtNum(m.qty)} ${esc(matUnit(m))} × <button type="button" class="own-btn" data-own="${m.id}" aria-label="${esc(L.ownEdit)}: ${esc(matName(m))}, ${fmt(m.price)}">${fmt(m.price)}</button>${m.custom ? ` <span class="badge own">${L.ownPrice}</span><button type="button" class="own-reset" data-reset="${m.id}">${L.ownReset}</button>` : ""}</span></span><span class="s">${fmt(m.sum)}</span></li>`).join("");
   const lab = r.labor.map((w) => `<li><span>${esc(workName(w))}<br><span class="q">${fmtNum(w.qty)} ${esc(unitText(w.unit || ""))} × ${w.ownable
       ? `<button type="button" class="own-btn" data-own="${w.id}" aria-label="${esc(L.ownEdit)}: ${esc(workName(w))}, ${fmt(w.rate)}">${fmt(w.rate)}</button>${w.custom ? ` <span class="badge own">${L.ownPrice}</span><button type="button" class="own-reset" data-reset="${w.id}">${L.ownReset}</button>` : ""}`
@@ -379,7 +379,7 @@ async function render(style, again = false) {
   try {
     const r = await fetch(API + "/api/render", { method: "POST", body: fd, signal: AbortSignal.timeout?.(150000) });
     if (r.status === 429) { if (gen === S.gen) { S.noAI = true; toast(t().limit); } return; }
-    if (r.status === 402) { S.pending = null; const j = await r.json().catch(() => ({})); if (gen === S.gen && !$("#pay").open) openPay(j.reason === "site" ? "site" : "limit"); return; } // бесплатные кончились, купленных нет
+    if (r.status === 402) { S.pending = null; refreshCredits(); const j = await r.json().catch(() => ({})); if (gen === S.gen && !$("#pay").open) openPay(j.reason === "site" ? "site" : "limit"); return; } // бесплатные кончились, купленных нет
     if (r.status === 409) { if (gen === S.gen) toast(t().renderBusy); return; } // прошлая картинка ещё рисуется (другая вкладка)
     const j = await r.json();
     if (!j.image) throw new Error(j.error || "no image");
@@ -1861,13 +1861,15 @@ renderBrand(); // мастер из прошлого захода: форма з
       // баланс до оплаты — запомнили при нажатии «Оплатить картой» (страница оплаты вернёт в новую вкладку)
       let k = 0, start = null;
       try { const p = JSON.parse(localStorage.getItem("remont:payStart") || "null"); if (p && Date.now() - p.at < 3 * 3600e3) start = +p.n || 0; } catch {}
-      const iv = setInterval(async () => {
-        await refreshCredits();
-        const now = S.credit?.credits;
-        if (start == null && Number.isFinite(now)) start = now;
-        if (Number.isFinite(now) && now > start) { clearInterval(iv); try { localStorage.removeItem("remont:payStart"); } catch {} toast(t().payAutoOk(now - start)); return; }
-        if (++k >= 30) { clearInterval(iv); toast(t().payLate(codeText(deviceId()))); }
-      }, 4000);
+      if (start == null || (invDev && invDev !== deviceId())) refreshCredits(); // платили не здесь — ждать нечего
+      else {
+        const iv = setInterval(async () => {
+          await refreshCredits();
+          const now = S.credit?.credits;
+          if (Number.isFinite(now) && now > start) { clearInterval(iv); try { localStorage.removeItem("remont:payStart"); } catch {} toast(t().payAutoOk(now - start)); return; }
+          if (++k >= 30) { clearInterval(iv); toast(t().payLate(codeText(deviceId()))); }
+        }, 4000);
+      }
     }
   }
 }

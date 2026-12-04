@@ -82,7 +82,7 @@
       "tiers": {
         "econ": {"product": "NORMA Arctic водоэмульсионная, белая, 15 кг (≈10 л, Казахстан)", "price": 9695, "price_unit": "ведро", "pack": {"kg": 15, "l": 10}, "consumption_per_m2": 0.145, "consumption_unit": "кг на 1 слой (данные карточки)", "url": "https://kaspi.kz/shop/p/norma-vodoemul-sionnaja-arctic-15-kg-belyi-tsvet-100333795/?c=710000000", "verified": true},
         "mid": {"product": "Tikkurila Euro Power 7, база A, 7.5 л (моющаяся, матовая)", "price": 36383, "price_unit": "ведро", "pack": {"l": 7.5}, "consumption_per_m2": 0.11, "consumption_unit": "л на 1 слой (7–12 м²/л по карточке)", "url": "https://kaspi.kz/shop/p/tikkurila-vodno-dispersionnaja-euro-power-7-7-5-l-belyi-tsvet-144515852/?c=710000000", "verified": true},
-        "premium": {"product": "Dulux Bindo 7 BW, моющаяся, 4.5 л", "price": 30530, "price_unit": "ведро", "pack": {"l": 4.5}, "consumption_per_m2": 0.08, "consumption_unit": "л на 1 слой (до 14 м²/л по карточке)", "url": "https://kaspi.kz/shop/p/dulux-vodoemul-sionnaja-bindo-7-bw-4-5-l-belyi-100333815/?c=710000000", "verified": true}
+        "premium": {"product": "Dulux Bindo 7 BW, моющаяся, 4.5 л", "price": 30530, "price_unit": "ведро", "pack": {"l": 4.5}, "consumption_per_m2": 0.1, "consumption_unit": "л на 1 слой (по карточке до 14 м²/л; берём 10 — как у других уровней, с запасом)", "url": "https://kaspi.kz/shop/p/dulux-vodoemul-sionnaja-bindo-7-bw-4-5-l-belyi-100333815/?c=710000000", "verified": true}
       }
     },
     "wallpaper": {
