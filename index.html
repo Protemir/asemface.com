@@ -79,7 +79,7 @@
       </div>
       <div class="hero-demo">
     <div class="demo compare" id="demo">
-      <picture><source type="image/webp" srcset="/demo-before.webp"><img src="/demo-before.jpg" alt="Комната до ремонта: голые стены" data-talt="altBefore" width="768" height="1024"></picture>
+      <picture><source type="image/webp" srcset="/demo-before.webp"><img src="/demo-before.jpg" fetchpriority="high" alt="Комната до ремонта: голые стены" data-talt="altBefore" width="768" height="1024"></picture>
       <div class="after-wrap" id="demoAfter"><picture><source type="image/webp" srcset="/demo-after.webp"><img src="/demo-after.jpg" alt="Та же комната после ремонта" data-talt="altAfter" width="768" height="1024" loading="lazy"></picture></div>
       <input type="range" id="demoSlider" min="0" max="100" value="50" aria-label="До / после" data-ta="ba">
       <div class="handle" id="demoHandle"><span></span></div>
@@ -333,6 +333,7 @@
 </dialog>
 
 <div class="toast" id="toast" role="status" hidden></div>
+<link rel="modulepreload" href="/i18n.js"><link rel="modulepreload" href="/estimate.js"><link rel="modulepreload" href="/price-table.js">
 <script type="module" src="/app.js" onerror="try{navigator.sendBeacon((/(\.workers\.dev|^localhost|^127\.0\.0\.1)$/.test(location.hostname)?'':'https://remont-ai.protemir.workers.dev')+'/api/event',new Blob([JSON.stringify({e:'js_error',m:'module load'})],{type:'text/plain'}))}catch(e){}"></script>
 </body>
 </html>

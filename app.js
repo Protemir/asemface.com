@@ -780,7 +780,9 @@ function addRoom() {
   if (!S.results || S.analyzing) return; // во время анализа S.inp ещё от прошлого фото
   const inp = JSON.parse(JSON.stringify(S.inp));
   if (S.flatEdit && !S.photo && S.flat.some((f) => f.id === S.flatEdit)) {
-    if (S.flat.length >= 20 || Date.now() - S.flatEdit < 800) return; // второй клик двойного
+    const dt = Date.now() - (S.lastAdd || 0);
+    if (S.flat.length >= 20 || (dt >= 0 && dt < 800)) return; // второй клик двойного
+    S.lastAdd = Date.now();
     S.roomId = S.flatEdit = Date.now();
     S.flat.push({ id: S.roomId, inp });
     saveFlat(); renderBudget(); toast(t().roomAddedEdit); track("flat_add");
