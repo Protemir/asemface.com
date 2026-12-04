@@ -1039,8 +1039,8 @@ function renderSoon(pack) {
   const L = t(), step = $("#payStep");
   step.innerHTML = `<p>${esc(L.paySoon)}</p>`; // телефоны не собираем — только сообщаем
 }
-// оплата картой (Tiptop Pay): платёжная страница в новой вкладке — фото и смета здесь не теряются.
-// Пока окно открыто, раз в 4 с спрашиваем баланс: как только Tiptop подтвердит оплату, картинки появятся сами.
+// оплата картой (Freedom Pay): платёжная страница в новой вкладке — фото и смета здесь не теряются.
+// Пока окно открыто, раз в 4 с спрашиваем баланс: как только Freedom Pay подтвердит оплату, картинки появятся сами.
 function renderCard(r) {
   const L = t(), step = $("#payStep");
   step.innerHTML = `<a class="primary pay-card" id="payCard" href="${esc(r.url)}" target="_blank" rel="noopener">${esc(L.payCardBtn)}</a>
@@ -1770,12 +1770,12 @@ demoSlider();
 applyLang();
 renderBrand(); // мастер из прошлого захода: форма заполнена, «Ещё» раскрыто
 {
-  // вернулись с платёжной страницы Tiptop Pay
+  // вернулись с платёжной страницы Freedom Pay
   const q = new URLSearchParams(location.search).get("paid");
   if (q === "1" || q === "0") {
     history.replaceState(null, "", location.pathname + location.hash);
     setTimeout(() => toast(q === "1" ? t().payReturnOk : t().payReturnFail), 300);
-    if (q === "1") { // подтверждение от Tiptop может прийти на пару секунд позже возврата — проверяем баланс несколько раз
+    if (q === "1") { // подтверждение от Freedom Pay может прийти на пару секунд позже возврата — проверяем баланс несколько раз
       let k = 0; const iv = setInterval(() => { refreshCredits(); if (++k >= 6) clearInterval(iv); }, 3000); refreshCredits();
     }
   }
