@@ -71,7 +71,7 @@ function applyLang() {
   $("#room").innerHTML = ROOMS.map((r) => `<option value="${r}">${L.rooms[r]}</option>`).join("");
   $("#room").value = S.inp.room;
   $("#condSeg").innerHTML = CONDS.map((c) => `<button type="button" role="radio" data-v="${c}">${L.conds[c]}</button>`).join("");
-  $("#styles").innerHTML = STYLES.map((s) => `<button type="button" role="tab" data-v="${s}">${L.styles[s]}</button>`).join("");
+  $("#styles").innerHTML = STYLES.map((s) => `<button type="button" role="radio" data-v="${s}">${L.styles[s]}</button>`).join("");
   $("#leadWhen").innerHTML = L.whens.map((w) => `<option>${w}</option>`).join("");
   $("#presets").innerHTML = L.presets.map(([room, w, l]) => `<button type="button" class="chip-btn" data-room="${room}" data-w="${w}" data-l="${l}">${L.rooms[room]} ${fmtNum(w * l)} м²</button>`).join("");
   buildScope();
@@ -133,7 +133,7 @@ function syncForm() {
   $("#floorField").hidden = !sc.floor || i.room === "bathroom"; // в санузле пол — всегда плитка
   $("#laborOnly").checked = !!i.laborOnly;
   setSeg("#reserveSeg", String(RESERVES.includes(+i.reserve) ? +i.reserve : 0.1));
-  for (const b of document.querySelectorAll("#styles button")) b.setAttribute("aria-selected", String(b.dataset.v === S.style));
+  for (const b of document.querySelectorAll("#styles button")) b.setAttribute("aria-checked", String(b.dataset.v === S.style));
   $("#wallFinishField").hidden = i.room === "bathroom";
   const g = geometry(i);
   $("#area").innerHTML = `${t().area}: <b>${fmtNum(g.floor)} м²</b> · ${t().wallsArea} ${fmtNum(g.walls)} м²`;
@@ -313,7 +313,7 @@ async function analyze() {
   fd.append("lang", S.lang); // дефекты на фото — на языке интерфейса
   const gen = S.gen;
   try {
-    const r = await fetch(API + "/api/analyze", { method: "POST", body: fd });
+    const r = await fetch(API + "/api/analyze", { method: "POST", body: fd, signal: AbortSignal.timeout?.(90000) });
     if (r.status === 429) throw new Error("limit");
     const a = await r.json();
     if (gen !== S.gen) return;
@@ -365,7 +365,7 @@ async function render(style, again = false) {
   { const ref = refCode(); if (ref) fd.append("ref", ref); } // пришёл по приглашению — бонус обоим после первой картинки
   fd.append("device", deviceId()); // бесплатная картинка дня и купленные — по коду устройства
   try {
-    const r = await fetch(API + "/api/render", { method: "POST", body: fd });
+    const r = await fetch(API + "/api/render", { method: "POST", body: fd, signal: AbortSignal.timeout?.(150000) });
     if (r.status === 429) { if (gen === S.gen) { S.noAI = true; toast(t().limit); } return; }
     if (r.status === 402) { S.pending = null; const j = await r.json().catch(() => ({})); if (gen === S.gen && !$("#pay").open) openPay(j.reason === "site" ? "site" : "limit"); return; } // бесплатные кончились, купленных нет
     if (r.status === 409) { if (gen === S.gen) toast(t().renderBusy); return; } // прошлая картинка ещё рисуется (другая вкладка)
@@ -466,18 +466,19 @@ function scheduleCard() {
 }
 
 async function share() {
-  if (!S.results) return;
+  if (!S.results || S.sharing) return;
   if (!S.photo) return sendEstimate(); // смета по ссылке — фото нет, делимся текстом
   track("share");
   const blob = S.card?.key === cardKey() ? S.card.blob : await makeCard();
   const file = new File([blob], "remont-do-posle.jpg", { type: "image/jpeg" });
   const L = t(), text = L.shareText(fmt(S.results[S.tier].total) + (S.results[S.tier].laborOnly ? ` (${L.laborShort})` : ""), L.rooms[S.inp.room].toLowerCase()) + " " + siteOrigin();
   if (navigator.canShare?.({ files: [file] })) {
-    try { await navigator.share({ files: [file], text }); return; } catch (e) { if (e.name === "AbortError") return; }
+    S.sharing = true;
+    try { await navigator.share({ files: [file], text }); return; } catch (e) { if (e.name !== "NotAllowedError" && e.name !== "TypeError") return; } finally { S.sharing = false; }
   }
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob); a.download = file.name; a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   toast(L.download + " ✓");
 }
 
@@ -647,7 +648,9 @@ function writeSaves() {
     const tot = flat ? flatTotals()[S.tier] : S.results[S.tier].total;
     const old = a.find((x) => x.id === S.saveId);
     const item = { id: S.saveId, at: Date.now(), name: old?.name || "", src: S.shared && S.ownLink ? S.sharedSrc || "" : old?.src || (S.shared ? S.sharedSrc || "" : ""), inp: JSON.parse(JSON.stringify(S.inp)), tier: S.tier, flat, total: tot, flatEdit: flat ? S.flatEdit : null };
-    storeSaves([item, ...a.filter((x) => x.id !== S.saveId)].slice(0, 10));
+    // та же смета ещё раз (дважды «2-комн», та же ссылка) — без копий в списке; переименованные не трогаем
+    const sig = (x) => JSON.stringify([x.inp, x.tier, x.flat && x.flat.map(({ id, ...f }) => f)]);
+    storeSaves([item, ...a.filter((x) => x.id !== S.saveId && (x.name || sig(x) !== sig(item)))].slice(0, 10));
     renderSaves();
   }
 }
@@ -936,7 +939,7 @@ function renderLeadCta() {
 }
 // режим мастера: имя и телефон на смете (только в этом браузере)
 const BRAND_KEY = "remont:brand";
-const cleanName = (v) => [...String(v || "").replace(/[<>~|]/g, "").trim()].slice(0, 40).join("");
+const cleanName = (v) => [...String(v || "").replace(/(?!\u200D)[\p{C}\u200B-\u200F\u202A-\u202E\u2066-\u2069]/gu, "").replace(/[<>~|]/g, "").trim()].slice(0, 40).join("");
 try { const b = JSON.parse(localStorage.getItem(BRAND_KEY) || "null"); const nm = cleanName(b?.name); if (nm) S.brand = { name: nm, phone: normPhone(b.phone) || "" }; } catch {}
 const activeBrand = () => S.brand || (S.shared && !S.example && !S.ownLink && S.sharedBrand) || null;
 const brandLine = (b) => t().brandFrom(b.name, b.phone ? prettyPhone(b.phone) : "");
@@ -967,7 +970,7 @@ const refCode = () => { try { return localStorage.getItem("remont:refDone") ? ""
 {
   const q = new URLSearchParams(location.search).get("r");
   if (q != null) {
-    if ((/^[A-HJ-NP-Z2-9]{10}$/.test(q) && q !== deviceId()) || /^[A-Za-z0-9_-]{30,80}$/.test(q)) try { if (!localStorage.getItem("remont:refDone") && !localStorage.getItem("remont:ref")) { localStorage.setItem("remont:ref", q); track("invite_land"); } } catch {}
+    if (/^[A-Za-z0-9_-]{30,80}$/.test(q)) try { if (!localStorage.getItem("remont:refDone") && !localStorage.getItem("remont:ref")) { localStorage.setItem("remont:ref", q); track("invite_land"); } } catch {}
     try { const u = new URL(location.href); u.searchParams.delete("r"); history.replaceState(null, "", u.pathname + u.search + u.hash); } catch {}
   }
 }
@@ -979,12 +982,12 @@ function invite() {
   shareText(L.inviteText(`${siteOrigin()}/?r=${S.credit.invite}`));
 }
 async function refreshCredits() {
-  try { S.credit = await (await fetch(API + "/api/credits?device=" + deviceId())).json(); } catch {}
+  try { const r = await fetch(API + "/api/credits?device=" + deviceId()); const j = await r.json(); if (r.ok && Number.isFinite(j?.credits)) S.credit = j; } catch {}
   // друг пришёл по ссылке — говорим пригласившему
   if (S.credit && Number.isFinite(S.credit.refs)) {
     const mk = "remont:refs:" + new Date().toISOString().slice(0, 7);
-    let seen = 0; try { seen = +localStorage.getItem(mk) || 0; } catch {}
-    if (S.credit.refs > seen) { try { localStorage.setItem(mk, String(S.credit.refs)); } catch {} if (seen || S.credit.refs) toast(t().refBonusInviter(S.credit.refs - seen)); }
+    let seen = S.refsSeen || 0; try { seen = Math.max(seen, +localStorage.getItem(mk) || 0); } catch {}
+    if (S.credit.refs > seen) { S.refsSeen = S.credit.refs; try { localStorage.setItem(mk, String(S.credit.refs)); } catch {} if (seen || S.credit.refs) toast(t().refBonusInviter(S.credit.refs - seen)); }
   }
   renderBuy();
   if ($("#pay").open) { renderPayCode(); renderPayLead(); } // «оплата на доработке», если ответ пришёл, когда окно уже открыто
@@ -1024,14 +1027,17 @@ function renderPayLead() {
   // оплата не подключена — говорим сразу, а не после нажатия на пакет
   if (S.credit?.pay && S.credit.pay.provider === "none" && !S.credit.pay.kaspi) $("#payLead").textContent += " " + L.paySoonShort;
 }
-function renderPayCode() { $("#payCode").textContent = t().payCode(codeText(deviceId()), S.credit?.credits || 0); }
+const STORE_OK = (() => { try { localStorage.setItem("remont:t", "1"); localStorage.removeItem("remont:t"); return true; } catch { return false; } })();
+function renderPayCode() { $("#payCode").textContent = t().payCode(codeText(deviceId()), S.credit?.credits || 0) + (STORE_OK ? "" : " " + t().payNoStore); }
 
 async function choosePack(pack) {
-  S.payPack = pack; renderPay();
+  if (S.payBusy === pack) return; // счёт на этот пакет уже создаётся
+  S.payPack = pack; S.payBusy = pack; renderPay();
   $(`#packs [data-pack="${pack}"]`)?.focus();
   const step = $("#payStep"); step.hidden = false; step.textContent = "…";
   let r = { mode: "error" }; // сбой сети или 429/502 — это не «оплата скоро», а «попробуйте позже»
-  try { const res = await fetch(API + "/api/pay/intent", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ device: deviceId(), pack, lang: S.lang }) }); const j = await res.json(); if (res.ok) r = j; } catch {}
+  try { const res = await fetch(API + "/api/pay/intent", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ device: deviceId(), pack, lang: S.lang }), signal: AbortSignal.timeout?.(20000) }); const j = await res.json(); if (res.ok) r = j; } catch {}
+  if (S.payBusy === pack) S.payBusy = null;
   if (S.payPack !== pack) return; // пока ждали — выбрали другой пакет
   S.payIntent = r;
   if (r.mode === "card") renderCard(r); else if (r.mode === "kaspi") renderKaspi(r); else if (r.mode === "soon") renderSoon(pack); else { step.textContent = t().payErr; S.payIntent = null; }
@@ -1142,7 +1148,7 @@ function toast(s, action) {
   const hide = (ms) => { clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), ms); };
   el.onfocusin = el.onmouseenter = () => clearTimeout(toast.t);
   el.onfocusout = el.onmouseleave = () => hide(4000);
-  hide(action ? 6000 : 3200);
+  hide(action?.ms || (action ? 6000 : 3200));
 }
 
 // ---------- пример на первом экране ----------
@@ -1493,7 +1499,7 @@ function bindPlan() {
     a.href = URL.createObjectURL(new Blob([ics], { type: "text/calendar;charset=utf-8" }));
     a.download = "remont-plan.ics";
     document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   };
   $("#planReset").onclick = () => {
     const r = S.results?.[S.tier];
@@ -1504,9 +1510,19 @@ function bindPlan() {
 }
 
 // ---------- сверить цену бригады с этой сметой ----------
+// «1,5 млн» → 1 500 000, «850 тыс» → 850 000, «900 000,50» → 900 000
+function parseSum(v) {
+  const s = String(v || "").toLowerCase().replace(/\s|\u00a0/g, "");
+  if (/млн|mln|тыс|мың|\d[mk]\b/.test(s)) {
+    let sum = 0;
+    for (const m of s.matchAll(/(\d+(?:[.,]\d+)?)(млн|mln|m|тыс|мың|k)?/g)) sum += parseFloat(m[1].replace(",", ".")) * (/^(млн|mln|m)$/.test(m[2] || "") ? 1e6 : m[2] ? 1e3 : 1);
+    return Math.round(sum);
+  }
+  return +s.replace(/[^\d.,]/g, "").replace(/[.,]\d{1,2}$/, "").replace(/\D/g, "") || 0;
+}
 function checkQuote(byUser = false) {
   const L = t(), out = $("#quoteOut");
-  const q = +String($("#quoteIn").value).replace(/\D/g, "");
+  const q = parseSum($("#quoteIn").value);
   if (!S.results) return;
   if (!(q >= 10000)) {
     if (byUser) { out.hidden = false; out.className = "quote-out bad"; out.textContent = L.quoteBad; }
@@ -1542,7 +1558,7 @@ function downloadCsv() {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob(["\ufeff" + rows.map((row) => row.map(cell).join(";")).join("\r\n")], { type: "text/csv;charset=utf-8" }));
   a.download = `smeta-${S.inp.room}-${Math.round(r.geo.floor)}m2.csv`;
-  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   track("csv");
 }
 
@@ -1683,7 +1699,8 @@ function bind() {
     const bs = [...g.querySelectorAll("button")], i = bs.indexOf(e.target.closest("button"));
     if (i < 0) return;
     const n = bs[(i + (/Right|Down/.test(e.key) ? 1 : bs.length - 1)) % bs.length];
-    e.preventDefault(); n.focus(); n.click();
+    e.preventDefault(); n.focus();
+    if (g.id !== "styles") n.click();
   });
   $("#quote").onsubmit = (e) => { e.preventDefault(); checkQuote(true); };
   // ушли из поля — показываем значение, по которому реально считали (0,5 м → 1 м)
@@ -1707,7 +1724,10 @@ function bind() {
     }
     syncForm(); recalc(); save();
     // сменили тип комнаты — нужна картинка с другой мебелью (у каждой комнаты свои)
-    if (prev !== S.inp.room && S.photo) render(S.style);
+    if (prev !== S.inp.room && S.photo) {
+      if (S.renders[renderKey()]) render(S.style); // для этой комнаты уже нарисовано — показываем бесплатно
+      else { $("#compare").classList.add("single"); toast(t().roomRedraw(t().rooms[S.inp.room]), { label: t().roomRedrawBtn, ms: 12000, fn: () => render(S.style) }); }
+    }
   };
   for (const st of document.querySelectorAll(".stepper")) st.onclick = (e) => {
     const b = e.target.closest("button"); if (!b) return;
@@ -1779,10 +1799,14 @@ renderBrand(); // мастер из прошлого захода: форма з
   // переходим на тот код, но только если на этом пусто (иначе чужая ссылка «?paid=1&inv=…» увела бы человека с его картинок)
   const invDev = (new URLSearchParams(location.search).get("inv") || "").match(/^[a-z0-9]{2,4}-([A-HJ-NP-Z2-9]{10})-[a-z0-9]{4,12}$/)?.[1];
   // сами не переключаем (чужая ссылка увела бы покупки человека на чужой код) — показываем код и кнопку
-  if (q === "1" && invDev && invDev !== deviceId()) setTimeout(() => toast(t().payOtherDevice(codeText(invDev)), { label: t().payOtherDeviceBtn, fn: () => {
-    try { localStorage.setItem("remont:deviceOld", deviceId()); localStorage.setItem(DEV_KEY, invDev); } catch {}
-    S.device = invDev; refreshCredits();
-  } }), 4500);
+  if (q === "1" && invDev && invDev !== deviceId()) setTimeout(async () => {
+    if (!S.credit) await refreshCredits();
+    if (!S.credit || S.credit.credits > 0 || S.credit.invite || loadSaves().length) return;
+    toast(t().payOtherDevice(codeText(invDev)), { label: t().payOtherDeviceBtn, ms: 20000, fn: () => {
+      try { localStorage.setItem("remont:deviceOld", deviceId()); localStorage.setItem(DEV_KEY, invDev); } catch {}
+      S.device = invDev; refreshCredits();
+    } });
+  }, 4500);
   if (q === "1" || q === "0") {
     history.replaceState(null, "", location.pathname + location.hash);
     setTimeout(() => toast(q === "1" ? t().payReturnOk : t().payReturnFail), 300);

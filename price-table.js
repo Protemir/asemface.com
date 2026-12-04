@@ -24,6 +24,7 @@ export function fmtDate(d, lang, { year = true, short = false, dative = false } 
 // «431 тыс. ₸», «1,41 млн ₸» — полная сумма в три колонки на телефоне не влезает
 export function short(n, L) {
   const nb = " ";
+  n = Math.round(n / 1000) * 1000; // 999 600 → «1 млн», а не «1000 тыс.»
   if (n >= 1e6) return `${(Math.round(n / 1e4) / 100).toLocaleString("ru-RU")}${nb}${L.mln}${nb}₸`;
   return `${Math.round(n / 1000)}${nb}${L.thou}${nb}₸`;
 }
