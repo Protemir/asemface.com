@@ -63,6 +63,7 @@
       <span class="upload-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/></svg><span data-t="upload">Сфотографировать комнату</span></span>
       <span class="upload-hint" data-t="uploadHint">или выбрать фото из галереи · JPG, PNG</span>
     </label>
+    <p class="free-hero" id="freeHero" role="status" hidden></p>
       <div class="flat-quick" id="flatQuick"><span data-t="flatQuick">Вся квартира сразу:</span>
         <button type="button" data-k="1" data-t="flatK1">1-комн</button><button type="button" data-k="2" data-t="flatK2">2-комн</button><button type="button" data-k="3" data-t="flatK3">3-комн</button>
       </div>
@@ -99,12 +100,13 @@
     </section>
 
     <section class="gallery" aria-labelledby="galTitle">
-      <h2 id="galTitle" data-t="galTitle">Одна комната — три стиля</h2>
+      <h2 id="galTitle" data-t="galTitle">Одна комната — четыре стиля</h2>
       <p class="muted" data-t="galSub">Это та же комната с голыми стенами, что выше. Выберите стиль для своей — картинка будет по вашему фото.</p>
       <div class="gal-row">
         <figure><img src="/style-scandi.webp" width="600" height="800" loading="lazy" decoding="async" alt="Спальня после ремонта в скандинавском стиле" data-talt="altScandi"><figcaption data-style="scandi">Скандинавский</figcaption></figure>
         <figure><img src="/style-neoclassic.webp" width="600" height="800" loading="lazy" decoding="async" alt="Спальня после ремонта в стиле неоклассика" data-talt="altNeo"><figcaption data-style="neoclassic">Неоклассика</figcaption></figure>
         <figure><img src="/style-minimal.webp" width="600" height="800" loading="lazy" decoding="async" alt="Спальня после ремонта в стиле тёплый минимализм" data-talt="altMin"><figcaption data-style="minimal">Тёплый минимализм</figcaption></figure>
+        <figure><img src="/style-kazakh.webp" width="600" height="800" loading="lazy" decoding="async" alt="Спальня после ремонта в стиле казахский модерн: резное изголовье с орнаментом «бараньи рога», ковёр с тем же узором" data-talt="altKz"><figcaption data-style="kazakh">Казахский модерн</figcaption></figure>
       </div>
     </section>
 
@@ -115,7 +117,7 @@
 <thead><tr><th scope="col">Комната</th><th scope="col">Эконом</th><th scope="col">Средний</th><th scope="col">Премиум</th></tr></thead>
 <tbody><tr><th scope="row">Спальня 14 м², голые стены</th><td data-label="Эконом">431 тыс. ₸</td><td data-label="Средний">735 тыс. ₸</td><td data-label="Премиум">1,41 млн ₸</td></tr><tr><th scope="row">Гостиная 20 м², старый ремонт</th><td data-label="Эконом">462 тыс. ₸</td><td data-label="Средний">882 тыс. ₸</td><td data-label="Премиум">1,78 млн ₸</td></tr><tr><th scope="row">Кухня 9 м², старый ремонт</th><td data-label="Эконом">345 тыс. ₸</td><td data-label="Средний">596 тыс. ₸</td><td data-label="Премиум">1,22 млн ₸</td></tr><tr><th scope="row">Санузел 4 м², голые стены</th><td data-label="Эконом">366 тыс. ₸</td><td data-label="Средний">554 тыс. ₸</td><td data-label="Премиум">1,31 млн ₸</td></tr><tr><th scope="row">Спальня 12 м², освежить</th><td data-label="Эконом">173 тыс. ₸</td><td data-label="Средний">353 тыс. ₸</td><td data-label="Премиум">576 тыс. ₸</td></tr></tbody></table></div>
 <p class="muted small">В Алматы — примерно так же. Цены материалов — Kaspi на 28 ноября 2026 г.; работы — медиана прайсов бригад. Итог ±15%: точнее скажет замерщик.</p><!--prices:end--></section>
-    <p class="seo-links"><a id="ptMore" href="/remont/" data-t="ptMore">Цены по комнатам и квартирам →</a> <a id="aiMore" href="/remont/dizayn-interera-neyroset/" data-t="aiMore">Дизайн интерьера нейросетью →</a></p>
+    <p class="seo-links"><a id="ptMore" href="/remont/" data-t="ptMore">Цены по комнатам и квартирам →</a> <a id="aiMore" href="/remont/dizayn-interera-neyroset/" data-t="aiMore">Дизайн интерьера нейросетью →</a> <a id="ckMore" href="/remont/priemka-remonta/" data-t="ckMore">Чек-лист приёмки ремонта →</a></p>
 
     <section class="faq" id="faq"><!--faq:start--><h2>Вопросы</h2><details><summary>Насколько точная смета?</summary><p>Материалы — реальные цены Kaspi на дату проверки, количество считается по площади стен и пола с запасом на подрезку. Работы — медиана прайсов бригад Астаны и Алматы. Обычно итог отличается от цены бригады в пределах ±15%; точнее скажет замерщик на месте.</p></details><details><summary>Чем это лучше, чем спросить ChatGPT?</summary><p>Чат-бот называет цифры «из головы». Здесь смета считается по формулам из базы цен: у каждой позиции есть товар, количество, цена и ссылка, а итог сразу в трёх бюджетах.</p></details><details><summary>Картинка — это готовый дизайн-проект?</summary><p>Нет, это пример, как комната может выглядеть в выбранном стиле. Окна, двери и стены модель старается оставить на местах, но иногда ошибается — особенно с панорамным остеклением.</p></details><details><summary>Что не входит в смету?</summary><p>Мебель, бытовая техника, сантехника и вывоз старой мебели. Санузел и кухню считайте отдельными комнатами — для них своя плитка и работы.</p></details><details><summary>Куда уходит моё фото?</summary><p>Фото отправляется на обработку модели и на нашем сервере не сохраняется. Последний расчёт хранится только в вашем браузере, чтобы не пропал при перезагрузке.</p></details><details><summary>Это бесплатно?</summary><p>Смета и сверка цены бригады — бесплатно. Картинка «после ремонта» — одна в день бесплатно, пока не кончился общий дневной лимит сайта; больше — пакетом от 490 ₸.</p></details><!--faq:end--></section>
     <section class="final card">
@@ -207,6 +209,7 @@
         <p class="print-head" id="printHead"></p>
         <h2 data-t="budgetTitle">Смета</h2>
         <div class="tiers" id="tiers"></div>
+        <p class="tier-diff monthly" id="monthly"></p>
         <p class="sr-only" id="liveTotal" aria-live="polite"></p>
 
         <div class="est-tools">
@@ -279,6 +282,7 @@
         <p class="muted" data-t="flatHint"></p>
         <ul class="flat-list" id="flatList"></ul>
         <div class="flat-total" id="flatTotal"></div>
+        <p class="tier-diff" id="flatTypical"></p>
       </section>
 
       <div class="actions">

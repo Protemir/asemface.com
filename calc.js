@@ -45,3 +45,5 @@ async function run() {
   draw();
 }
 run();
+// страницы цен тоже работают без сети, если человек пришёл сразу сюда
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("/sw.js").catch(() => {});
