@@ -1,0 +1,37 @@
+// Чек-лист приёмки (/remont/priemka-remonta/): отметки хранятся в этом браузере, печать = PDF.
+// Без JS страница — обычный список с галочками, его можно распечатать.
+const box = document.getElementById("ck");
+const KEY = "remont:ck";
+if (box) {
+  const items = [...box.querySelectorAll("input[type=checkbox][data-k]")];
+  const out = document.getElementById("ckProgress");
+  const fmt = box.dataset.progress || "{n} / {m}";
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch {}
+  if (typeof saved !== "object" || Array.isArray(saved)) saved = {};
+  const read = () => { try { const x = JSON.parse(localStorage.getItem(KEY) || "{}"); return x && typeof x === "object" && !Array.isArray(x) ? x : {}; } catch { return {}; } };
+  const store = () => { try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch {} };
+  const draw = () => {
+    const n = items.filter((i) => i.checked).length;
+    if (out) out.textContent = fmt.replace("{n}", n).replace("{m}", items.length);
+    for (const i of items) i.closest("label")?.classList.toggle("done", i.checked);
+  };
+  for (const i of items) i.checked = saved[i.dataset.k] === 1;
+  box.addEventListener("change", (e) => {
+    const i = e.target.closest("input[data-k]"); if (!i) return;
+    saved = read(); // другая вкладка могла отметить своё
+    if (i.checked) saved[i.dataset.k] = 1; else delete saved[i.dataset.k];
+    store(); draw();
+  });
+  document.getElementById("ckPrint")?.addEventListener("click", () => window.print());
+  document.getElementById("ckReset")?.addEventListener("click", (e) => {
+    if (!items.some((i) => i.checked) || !confirm(e.currentTarget.dataset.ask || "")) return;
+    saved = {}; for (const i of items) i.checked = false;
+    store(); draw();
+  });
+  window.addEventListener("storage", (e) => { if (e.key !== KEY) return; saved = read(); for (const i of items) i.checked = saved[i.dataset.k] === 1; draw(); });
+  const tools = document.getElementById("ckTools"); if (tools) tools.hidden = false;
+  draw();
+}
+// пришли из поиска прямо сюда — страница тоже должна открываться без сети (в новостройке её часто нет)
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("/sw.js").catch(() => {});

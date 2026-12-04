@@ -1,8 +1,8 @@
-// Ремонт по фото — работа без сети. Всегда сначала сеть (свежие цены и код); кэш — при обрыве,
-// а страница — ещё и если сеть молчит 6 с (только та же страница, не главная вместо неё).
-const CACHE = "remont-v2";
+// Ремонт по фото — работа без сети. Всегда сначала сеть (свежие цены и код); кэш — при обрыве
+// или если сеть молчит (страница — 6 с, скрипты/стили/цены — 4 с, и только если копия уже есть).
+const CACHE = "remont-v3";
 // основное кладём сразу при установке: иначе после первого захода без сети не открыться
-const CORE = ["/", "/app.js", "/i18n.js", "/estimate.js", "/price-table.js", "/calc.js", "/style.css", "/prices.json", "/manifest.webmanifest", "/icon-192.png", "/favicon.svg"];
+const CORE = ["/", "/app.js", "/i18n.js", "/estimate.js", "/price-table.js", "/calc.js", "/checklist.js", "/style.css", "/prices.json", "/manifest.webmanifest", "/icon-192.png", "/favicon.svg"];
 self.addEventListener("install", (e) => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then((c) => Promise.all(CORE.map((u) => c.add(new Request(u, { cache: "no-cache" })).catch(() => {}))))); });
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
@@ -11,20 +11,24 @@ const match = async (...a) => { try { return await caches.match(...a); } catch {
 self.addEventListener("fetch", (e) => {
   const r = e.request, u = new URL(r.url);
   if (r.method !== "GET" || u.origin !== location.origin || u.pathname.startsWith("/api/") || u.pathname.startsWith("/admin")) return;
+  if (r.headers.has("range")) return; // частичные ответы (206) не кэшируем
   const nav = r.mode === "navigate";
   // страницы — по пути без ?r=, ?paid=… (иначе кэш копит каждую ссылку)
   const key = nav ? new Request(u.origin + u.pathname) : r;
   // «no-cache» — проверить у сервера: иначе HTTP-кэш смешивает старые и новые модули после выкладки
   const net = fetch(r, { cache: "no-cache" }).then((res) => {
-    if (res.ok && res.type === "basic") { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(key, copy)).catch(() => {}); }
+    if (res.status === 200 && res.type === "basic") { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(key, copy)).catch(() => {}); }
     return res;
   });
-  const offline = async () => (await match(key)) || (await match(r, { ignoreSearch: true })) || (nav ? await match("/") : undefined) || Response.error();
-  if (!nav) { e.respondWith(net.catch(offline)); return; }
+  // без сети: та же страница (и с «/» на конце); главная — только вместо главной, не вместо чужой страницы
+  const cached = async () => (await match(key)) || (nav && !u.pathname.endsWith("/") ? await match(u.origin + u.pathname + "/") : undefined) || (!nav ? await match(r, { ignoreSearch: true }) : undefined);
+  const offline = async () => (await cached()) || (nav && (u.pathname === "/" || u.pathname === "/index.html") ? await match("/") : undefined) ||
+    (nav ? new Response("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>Нет сети</title><p style='font:18px system-ui;padding:24px'>Нет сети. Эта страница ещё не открывалась на этом устройстве — откройте <a href='/'>главную</a> или попробуйте позже.</p>", { status: 503, headers: { "content-type": "text/html; charset=utf-8" } }) : Response.error());
   e.respondWith(new Promise((done) => {
     let settled = false;
     const finish = (x) => { if (!settled && x) { settled = true; done(x); } };
-    const slow = setTimeout(async () => finish(await match(key)), 6000);
+    // сеть молчит — отдаём копию, если она есть; если нет — ждём сеть дальше
+    const slow = setTimeout(async () => finish(await cached()), nav ? 6000 : 4000);
     net.then((res) => { clearTimeout(slow); finish(res); }, async () => { clearTimeout(slow); finish(await offline()); });
   }));
 });

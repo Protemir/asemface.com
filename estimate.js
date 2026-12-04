@@ -147,14 +147,15 @@ export function estimate(inp, tier, P) {
   let puttyArea = 0, primerArea = 0, paintArea = 0;
   if (s.walls) {
     // штукатурка: голые стены и старая отделка — сплошняком; эконом при старой отделке — только ремонт участков
-    let plasterShare = c === "bare" ? 1 : c === "needs_full" ? (tier === "econ" ? 0.3 : 1) : 0;
+    // предчистовая (white box, только страницы новостроек): стены уже оштукатурены и прошпаклёваны — финишный слой по половине
+    let plasterShare = inp.whitebox ? 0 : c === "bare" ? 1 : c === "needs_full" ? (tier === "econ" ? 0.3 : 1) : 0;
     const plasterArea = g.walls * plasterShare;
     if (plasterArea > 0) {
       mat("plaster", plasterArea * cons("plaster", "plaster_kg_m2"), { per: "kg" });
       work("plaster_walls", plasterArea);
     }
     if (finishWalls > 0) {
-      const puttyShare = c === "good" ? 0.3 : (c === "needs_cosmetic" && tier === "econ") ? 0.5 : 1;
+      const puttyShare = inp.whitebox ? 0.5 : c === "good" ? 0.3 : (c === "needs_cosmetic" && tier === "econ") ? 0.5 : 1;
       puttyArea += finishWalls * puttyShare;
       work("putty_walls", finishWalls * puttyShare);
       primerArea += finishWalls * 2 + (s.floor && !floorTile ? g.floor : 0);
@@ -207,7 +208,7 @@ export function estimate(inp, tier, P) {
   if (s.electric) {
     const pts = POINTS[inp.room] || 4;
     mat("socket", pts);
-    mat("cable", pts * (+P.materials?.cable?.consumption?.per_point || 8)); // берём метражом, не бухтой
+    if (!inp.whitebox) mat("cable", pts * (+P.materials?.cable?.consumption?.per_point || 8)); // берём метражом, не бухтой
     work("electric_point", pts);
   }
   if (s.ceiling || s.electric) {
@@ -255,7 +256,8 @@ export function estimate(inp, tier, P) {
 
 // запас: 10 % по умолчанию; человек может выбрать 5 % или без запаса
 export const RESERVES = [0, 0.05, 0.1];
-const reserveRate = (inp) => (RESERVES.includes(+inp.reserve) ? +inp.reserve : 0.1);
+// null, "" и NaN из старых сохранений — это «не выбрано» (10 %), а не «без запаса»
+const reserveRate = (inp) => (typeof inp.reserve === "number" && RESERVES.includes(inp.reserve) ? inp.reserve : typeof inp.reserve === "string" && inp.reserve !== "" && RESERVES.includes(+inp.reserve) ? +inp.reserve : 0.1);
 
 const fmtPack = (n, per) => `${String(Math.round(n * 100) / 100).replace(".", ",")} ${{ m2: "м²", kg: "кг", l: "л", m: "м" }[per] || ""}`;
 const r1 = (x) => Math.round(x * 10) / 10;
