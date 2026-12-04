@@ -708,3 +708,12 @@ details.more-all details.more { margin-left: 14px; margin-right: 14px; backgroun
 /* печать — без карточки установки; кнопка PDF без пары — во всю ширину */
 @media print { .install-card { display: none !important; } }
 #printEstimate { grid-column: 1 / -1; }
+
+/* подвал: контакты, оферта, политика */
+.foot-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; font-size: 13px; }
+.foot-links a { color: var(--muted); padding: 6px 0; }
+.legal h2 { font-size: 17px; margin: 20px 0 6px; }
+.legal p, .legal li { line-height: 1.55; }
+.legal ul { padding-left: 20px; }
+ul.plain { list-style: none; padding: 0; margin: 0; }
+ul.plain li { padding: 3px 0; }
