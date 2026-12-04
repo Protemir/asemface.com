@@ -27,7 +27,7 @@ self.addEventListener("fetch", (e) => {
   // без сети: та же страница (и с «/» на конце); главная — только вместо главной, не вместо чужой страницы
   const cached = async () => (await match(key)) || (nav && !u.pathname.endsWith("/") ? await match(u.origin + u.pathname + "/") : undefined) || (!nav ? await match(r, { ignoreSearch: true }) : undefined);
   const offline = async () => (await cached()) || (nav && (u.pathname === "/" || u.pathname === "/index.html") ? await match("/") : undefined) ||
-    (nav ? new Response("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>Нет сети</title><p style='font:18px system-ui;padding:24px'>Нет сети. Эта страница ещё не открывалась на этом устройстве — откройте <a href='/'>главную</a> или попробуйте позже.</p>", { status: 503, headers: { "content-type": "text/html; charset=utf-8" } }) : Response.error());
+    (nav ? new Response("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>Нет сети</title><p style='font:18px system-ui;padding:24px'>Нет сети. Эта страница ещё не открывалась на этом устройстве — откройте <a href='/'>главную</a> или попробуйте позже.</p><p lang=kk style='font:18px system-ui;padding:0 24px'>Желі жоқ. Бұл бет осы құрылғыда әлі ашылмаған — <a href='/?lang=kk'>басты бетті</a> ашыңыз немесе кейінірек көріңіз.</p>", { status: 503, headers: { "content-type": "text/html; charset=utf-8" } }) : Response.error());
   e.respondWith(new Promise((done) => {
     let settled = false;
     const finish = (x) => { if (!settled && x) { settled = true; done(x); } };

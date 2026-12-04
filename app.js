@@ -74,7 +74,7 @@ function applyLang() {
   $("#condSeg").innerHTML = CONDS.map((c) => `<button type="button" role="radio" data-v="${c}">${L.conds[c]}</button>`).join("");
   $("#styles").innerHTML = STYLES.map((s) => `<button type="button" role="radio" data-v="${s}">${L.styles[s]}</button>`).join("");
   $("#leadWhen").innerHTML = L.whens.map((w) => `<option>${w}</option>`).join("");
-  $("#presets").innerHTML = L.presets.map(([room, w, l]) => `<button type="button" class="chip-btn" data-room="${room}" data-w="${w}" data-l="${l}">${L.rooms[room]} ${fmtNum(w * l)} м²</button>`).join("");
+  $("#presets").innerHTML = L.presets.map(([room, w, l]) => `<button type="button" class="chip-btn" data-room="${room}" data-w="${w}" data-l="${l}">${L.rooms[room]} ${fmtNum(w * l)} м²</button>`).join("");
   buildScope();
   syncForm();
   if (S.results) renderBudget();
@@ -137,7 +137,7 @@ function syncForm() {
   for (const b of document.querySelectorAll("#styles button")) b.setAttribute("aria-checked", String(b.dataset.v === S.style));
   $("#wallFinishField").hidden = i.room === "bathroom";
   const g = geometry(i);
-  $("#area").innerHTML = `${t().area}: <b>${fmtNum(g.floor)} м²</b> · ${t().wallsArea} ${fmtNum(g.walls)} м²`;
+  $("#area").innerHTML = `${t().area}: <b>${fmtNum(g.floor)} м²</b> · ${t().wallsArea} ${fmtNum(g.walls)} м²`;
 }
 function setSeg(sel, v) {
   for (const b of document.querySelectorAll(sel + " button")) b.setAttribute("aria-checked", String(b.dataset.v === v));
@@ -163,7 +163,7 @@ function recalc() {
   save();
   syncOwnHash();
   const g = geometry(S.inp);
-  $("#area").innerHTML = `${t().area}: <b>${fmtNum(g.floor)} м²</b> · ${t().wallsArea} ${fmtNum(g.walls)} м²`;
+  $("#area").innerHTML = `${t().area}: <b>${fmtNum(g.floor)} м²</b> · ${t().wallsArea} ${fmtNum(g.walls)} м²`;
 }
 
 function renderBudget() {
@@ -198,11 +198,11 @@ function renderBudget() {
   {
     const dt = fmtDate(new Date(), S.lang);
     const b = activeBrand(), g0 = geometry(S.inp);
-    const what = `${L.rooms[S.inp.room]} ${fmtNum(g0.floor)} м² · ${L[S.inp.city]} · ${L.conds[S.inp.condition] || ""} · ${L.tiers[S.tier]}`;
+    const what = `${L.rooms[S.inp.room]} ${fmtNum(g0.floor)} м² · ${L[S.inp.city]} · ${L.conds[S.inp.condition] || ""} · ${L.tiers[S.tier]}`;
     $("#printHead").textContent = (b ? `${brandLine(b)} · ` : "") + what + " · " + L.printHead(dt, shareLink());
   }
   renderLeadCta();
-  $("#leadSum").textContent = `${L.rooms[S.inp.room]} · ${fmtNum(geometry(S.inp).floor)} м² · ${L[S.inp.city]} · ${L.tiers[S.tier]} ${fmt(S.results[S.tier].total)}${S.results[S.tier].laborOnly ? ` (${L.laborShort})` : ""}`
+  $("#leadSum").textContent = `${L.rooms[S.inp.room]} · ${fmtNum(geometry(S.inp).floor)} м² · ${L[S.inp.city]} · ${L.tiers[S.tier]} ${fmt(S.results[S.tier].total)}${S.results[S.tier].laborOnly ? ` (${L.laborShort})` : ""}`
     + (S.flat.length ? ` · ${L.flatLead(L.flatRooms(S.flat.length), fmt(flatTotals()[S.tier]))}` : "");
   renderFlat();
   updateDock();
@@ -261,15 +261,20 @@ async function loadPhoto(file) {
     catch { return toast(/hei[cf]/i.test(file.type + " " + file.name) ? t().heic : t().tooBig); }
   }
   // длинная сторона 1024, кратно 16 — под модель
-  const sw = bmp.width, sh = bmp.height, k = 1024 / Math.max(sw, sh);
+  const MAXR = 3, bw = bmp.width, bh = bmp.height;
+  const sw = Math.min(bw, Math.round(bh * MAXR)), sh = Math.min(bh, Math.round(bw * MAXR)), sx = (bw - sw) / 2, sy = (bh - sh) / 2;
+  const k = 1024 / Math.max(sw, sh);
   const w = Math.max(16, Math.round((sw * k) / 16) * 16), h = Math.max(16, Math.round((sh * k) / 16) * 16);
   const c = document.createElement("canvas"); c.width = w; c.height = h;
-  c.getContext("2d").drawImage(bmp, 0, 0, w, h);
+  const cx = c.getContext("2d");
+  cx.fillStyle = "#fff"; cx.fillRect(0, 0, w, h); // PNG с прозрачностью: иначе JPEG даст чёрный фон и «фото тёмное»
+  cx.drawImage(bmp, sx, sy, sw, sh, 0, 0, w, h);
   bmp.close?.();
   photoWarn(c, sw, sh, pick);
   const blob = await new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.88));
   if (pick !== S.pick) return; // пока раскодировали, выбрали другое фото
   if (!blob) return toast(t().tooBig);
+  try { localStorage.removeItem(SAVE_KEY); } catch {}
   setPhoto({ blob, w, h });
   // новое фото: старые картинки и очередь рендера больше не относятся к нему
   S.gen++; S.renders = {}; S.layout = ""; S.issues = []; S.pending = null; S.noAI = false; S.manual = false; S.roomId = null; S.saveId = null;
@@ -289,7 +294,7 @@ async function loadPhoto(file) {
   recalc();
   track("estimate");
   save();
-  if (S.manual) { busy(null); setHint(); return; }
+  if (S.manual || S.notRoom) { S.notRoom = false; busy(null); setHint(); return; }
   render(S.style);
 }
 
@@ -328,7 +333,8 @@ async function analyze() {
     S.inp.scope = defaultScope(S.inp);
     S.issues = a.issues || [];
     S.layout = a.layout || "";
-    if (!a.is_room) toast(t().notRoom);
+    S.notRoom = !a.is_room;
+    if (S.notRoom) toast(t().notRoom);
     showIssues();
   } catch (e) {
     if (gen !== S.gen) return;
@@ -429,7 +435,7 @@ async function makeCard() {
   const after = curRender() ? await img(curRender()) : null;
   const box = (im, y, h, label, color) => {
     x.save(); roundRect(x, 60, y, 960, h, 28); x.clip();
-    if (im) { const k = Math.max(960 / im.width, h / im.height); const iw = im.width * k, ih = im.height * k; x.drawImage(im, 60 + (960 - iw) / 2, y + (h - ih) / 2, iw, ih); }
+    if (im) { x.fillStyle = "#3a352f"; x.fillRect(60, y, 960, h); const k = Math.min(960 / im.width, h / im.height); const iw = im.width * k, ih = im.height * k; x.drawImage(im, 60 + (960 - iw) / 2, y + (h - ih) / 2, iw, ih); }
     else { x.fillStyle = "#3a352f"; x.fillRect(60, y, 960, h); }
     x.restore();
     x.font = "700 34px Inter, sans-serif";
@@ -445,7 +451,7 @@ async function makeCard() {
     box(before, 160, 1390, L.now.toUpperCase(), "rgba(0,0,0,.6)");
   }
   x.fillStyle = "#bdb4a7"; x.font = "500 36px Inter, sans-serif";
-  x.fillText(`${L.rooms[S.inp.room]} · ${fmtNum(r.geo.floor)} м² · ${L[S.inp.city]}`, 60, 1622);
+  x.fillText(`${L.rooms[S.inp.room]} · ${fmtNum(r.geo.floor)} м² · ${L[S.inp.city]}`, 60, 1622);
   x.fillStyle = "#fff"; x.font = "800 96px Inter, sans-serif";
   x.fillText("≈ " + fmt(r.total), 60, 1726);
   x.fillStyle = "#e8b49f"; x.font = "600 36px Inter, sans-serif";
@@ -493,7 +499,7 @@ function estimateText() {
   const L = t(), r = S.results[S.tier], g = r.geo;
   const line = (name, q, u, p, sum, url) => `• ${name} — ${fmtNum(q)} ${u} × ${fmt(p)} = ${fmt(sum)}${url ? `\n  ${url}` : ""}`;
   return [
-    `${L.estimateHead}: ${L.rooms[S.inp.room]} ${fmtNum(g.floor)} м² · ${L[S.inp.city]}`,
+    `${L.estimateHead}: ${L.rooms[S.inp.room]} ${fmtNum(g.floor)} м² · ${L[S.inp.city]}`,
     ...(activeBrand() ? [brandLine(activeBrand())] : []),
     `${L.tiers[S.tier]} · ≈ ${fmt(r.total)} · ${L.days(r.days)}`,
     "",
@@ -511,7 +517,7 @@ function estimateText() {
     ...r.extras.map((e) => `• ${(e.id === "reserve" ? L.reserveName(e.pct ?? 10) : L.extrasNames[e.id])} — ${fmt(e.sum)}`),
     "",
     `${L.total}: ${fmt(r.total)}`,
-    ...(S.flat.length ? ["", `${L.flatTitle} (${L.flatRooms(S.flat.length)}, ${fmtNum(flatArea())} м²):`, ...S.flat.map((f) => `• ${L.rooms[f.inp.room]} ${fmtNum(geometry(f.inp).floor)} м² — ${fmt(estimate(f.inp, S.tier, S.prices).total)}`), `${L.total} · ${L.tiers[S.tier]}: ${fmt(flatTotals()[S.tier])}`] : []),
+    ...(S.flat.length ? ["", `${L.flatTitle} (${L.flatRooms(S.flat.length)}, ${fmtNum(flatArea())} м²):`, ...S.flat.map((f) => `• ${L.rooms[f.inp.room]} ${fmtNum(geometry(f.inp).floor)} м² — ${fmt(estimate(f.inp, S.tier, S.prices).total)}`), `${L.total} · ${L.tiers[S.tier]}: ${fmt(flatTotals()[S.tier])}`] : []),
     "",
     `${L.openLink} ${shareLink()}`,
   ].join("\n");
@@ -534,7 +540,7 @@ function askAdvice() {
   const fl = S.flatEdit && S.flat.length > 1, ft = fl && flatTotals();
   if (!(fl ? ft.premium : S.results.premium.total)) return toast(L.askEmpty);
   const lo = S.inp.laborOnly && !fl ? ` (${L.laborShort})` : "";
-  const what = fl ? `${L.flatTitle} (${L.flatRooms(S.flat.length)}, ${fmtNum(Math.round(flatArea() * 10) / 10)} м²) · ${L[S.inp.city]}` : `${L.rooms[S.inp.room]} ${fmtNum(g.floor)} м² · ${L[S.inp.city]}`;
+  const what = fl ? `${L.flatTitle} (${L.flatRooms(S.flat.length)}, ${fmtNum(Math.round(flatArea() * 10) / 10)} м²) · ${L[S.inp.city]}` : `${L.rooms[S.inp.room]} ${fmtNum(g.floor)} м² · ${L[S.inp.city]}`;
   track("ask_advice");
   // квартиру ссылкой не передать — тогда ссылка на сайт, без кнопок ответа
   shareText(L.askText(what, ...TIERS.map((tr) => fmt(fl ? ft[tr] : S.results[tr].total) + lo), fl ? siteOrigin() + "/" : shareLink() + "&ask"));
@@ -670,7 +676,7 @@ function saveTitle(x) {
   const L = t();
   if (x.name) return x.name;
   if (x.flat) return L.savesFlat(fmtNum(x.flat.reduce((s, f) => s + geometry(f.inp).floor, 0)), L[x.inp.city] || "");
-  return `${L.rooms[x.inp.room] || ""} ${fmtNum(geometry(x.inp).floor)} м² · ${L[x.inp.city] || ""}`;
+  return `${L.rooms[x.inp.room] || ""} ${fmtNum(geometry(x.inp).floor)} м² · ${L[x.inp.city] || ""}`;
 }
 function renderSaves() {
   const L = t(), a = loadSaves();
@@ -804,11 +810,11 @@ function renderFlat() {
   $("#flatList").innerHTML = S.flat.map((f) => {
     const g = geometry(f.inp);
     const cur = f.id === S.flatEdit && !S.photo;
-    return `<li${cur ? ' class="cur"' : ""}><span><button type="button" class="fl-edit" data-edit="${f.id}"${cur ? ' aria-current="true"' : ""}>${esc(L.rooms[f.inp.room] || "")} · ${fmtNum(g.floor)} м²</button>${cur ? ` <span class="q">· ${esc(L.flatEditing)}</span>` : ""}<br><span class="q">${esc(L.conds[f.inp.condition] || "")} · ${esc(L[f.inp.city] || "")}${f.inp.laborOnly ? ` · ${esc(L.laborShort)}` : ""}</span></span>
-      <span class="s">${fmt(estimate(f.inp, S.tier, S.prices).total)}</span><button type="button" class="rm" data-id="${f.id}" aria-label="${esc(L.remove)}: ${esc(L.rooms[f.inp.room] || "")} ${fmtNum(g.floor)} м²" title="${esc(L.remove)}">×</button></li>`;
+    return `<li${cur ? ' class="cur"' : ""}><span><button type="button" class="fl-edit" data-edit="${f.id}"${cur ? ' aria-current="true"' : ""}>${esc(L.rooms[f.inp.room] || "")} · ${fmtNum(g.floor)} м²</button>${cur ? ` <span class="q">· ${esc(L.flatEditing)}</span>` : ""}<br><span class="q">${esc(L.conds[f.inp.condition] || "")} · ${esc(L[f.inp.city] || "")}${f.inp.laborOnly ? ` · ${esc(L.laborShort)}` : ""}</span></span>
+      <span class="s">${fmt(estimate(f.inp, S.tier, S.prices).total)}</span><button type="button" class="rm" data-id="${f.id}" aria-label="${esc(L.remove)}: ${esc(L.rooms[f.inp.room] || "")} ${fmtNum(g.floor)} м²" title="${esc(L.remove)}">×</button></li>`;
   }).join("");
   const tot = flatTotals();
-  $("#flatTotal").innerHTML = TIERS.map((tr) => `<div class="${tr === S.tier ? "sel" : ""}"><span>${L.tiers[tr]} · ${fmtNum(flatArea())} м²</span><b>${fmt(tot[tr])}</b></div>`).join("");
+  $("#flatTotal").innerHTML = TIERS.map((tr) => `<div class="${tr === S.tier ? "sel" : ""}"><span>${L.tiers[tr]} · ${fmtNum(flatArea())} м²</span><b>${fmt(tot[tr])}</b></div>`).join("");
   // для сравнения — типовая квартира с тем же числом жилых комнат, по тем же ценам (из таблицы на /remont/)
   const living = S.flat.filter((f) => ["living", "bedroom", "kids", "office"].includes(f.inp.room)).length;
   const k = Math.max(1, Math.min(3, living)), city = S.flat[0].inp.city === "almaty" ? "almaty" : "astana";
@@ -1186,7 +1192,7 @@ function renderDemo() {
   const r = estimate(demo, "mid", S.prices);
   $(".demo-price").hidden = !(r.total > 0);
   $("#demoTotal").textContent = "≈ " + fmt(r.total);
-  $(".demo-price span").textContent = `${t().rooms.bedroom} ${fmtNum(r.geo.floor)} м² · ${t()[demo.city]} · ${t().tiers.mid}`;
+  $(".demo-price span").textContent = `${t().rooms.bedroom} ${fmtNum(r.geo.floor)} м² · ${t()[demo.city]} · ${t().tiers.mid}`;
   $("#priceTable").innerHTML = priceTableHTML(S.prices, t(), S.lang === "kk" ? "kk-KZ" : "ru-RU", S.ptCity || "astana");
   if ($("#sample")) $("#sample").innerHTML = sampleHTML(S.prices, t());
 }
@@ -1388,7 +1394,7 @@ function planText() {
   if (!r) return "";
   const p = plan(r), start = planStart();
   const day = (n) => fmtDate(addWorkdays(n, start), S.lang, { year: false, short: true, dative: true });
-  const lines = [`${L.planTitle} — ${L.rooms[S.inp.room] || ""} ${fmtNum(geometry(S.inp).floor)} м², ${L.tiers[S.tier]}`];
+  const lines = [`${L.planTitle} — ${L.rooms[S.inp.room] || ""} ${fmtNum(geometry(S.inp).floor)} м², ${L.tiers[S.tier]}`];
   for (const s of p.stages) {
     if (!s.buy.length) continue;
     lines.push("", `${L.planSt[s.key] || s.key} — ${L.planBuyBy(day(s.from))}`);
@@ -1576,7 +1582,7 @@ function downloadCsv() {
   const L = t(), r = S.results[S.tier];
   const cell = (v) => { let x = String(v ?? ""); if (/^[=+\-@]/.test(x)) x = "'" + x; return `"${x.replace(/"/g, '""')}"`; };
   const num = (n) => String(Math.round(n * 100) / 100).replace(".", ",");
-  const rows = [...(activeBrand() ? [[brandLine(activeBrand())]] : []), [L.estimateHead, `${L.rooms[S.inp.room]} ${fmtNum(r.geo.floor)} м²`, L[S.inp.city], L.tiers[S.tier]], [],
+  const rows = [...(activeBrand() ? [[brandLine(activeBrand())]] : []), [L.estimateHead, `${L.rooms[S.inp.room]} ${fmtNum(r.geo.floor)} м²`, L[S.inp.city], L.tiers[S.tier]], [],
     [L.materials + (r.laborOnly ? ` (${L.laborOnlyNote})` : ""), L.qty, "", "₸", L.sum, "Kaspi"],
     ...r.materials.map((m) => [`${matName(m)}: ${m.product || ""}`, num(m.qty), matUnit(m), m.price, m.sum, m.url || ""]),
     [], [L.labor, L.qty, "", "₸", L.sum],
@@ -1595,13 +1601,13 @@ function waEstimate() {
   if (!S.results) return;
   const L = t(), r = S.results[S.tier];
   if (S.flatEdit && S.flat.length > 1 && !S.photo && S.prices && S.flat.some((f) => f.id === S.flatEdit)) {
-    const rows = S.flat.map((f) => `— ${L.rooms[f.inp.room] || ""} ${fmtNum(geometry(f.inp).floor)} м²: ${fmt(estimate(f.inp, S.tier, S.prices).total)}`);
+    const rows = S.flat.map((f) => `— ${L.rooms[f.inp.room] || ""} ${fmtNum(geometry(f.inp).floor)} м²: ${fmt(estimate(f.inp, S.tier, S.prices).total)}`);
     const txt = (activeBrand() ? brandLine(activeBrand()) + ". " : "") + `${L.estimateHead}: ${L.flatLead(L.flatRooms(S.flat.length), fmt(flatTotals()[S.tier]))} · ${L[S.flat[0].inp.city] || ""} · ${L.tiers[S.tier]}\n${rows.join("\n")}`;
     track("wa");
     window.open("https://wa.me/?text=" + encodeURIComponent(txt), "_blank", "noopener");
     return;
   }
-  const head = (activeBrand() ? brandLine(activeBrand()) + ". " : "") + `${L.estimateHead}: ${L.rooms[S.inp.room]} ${fmtNum(r.geo.floor)} м² · ${L[S.inp.city]} · ${L.tiers[S.tier]}${r.laborOnly ? ` · ${L.laborShort}` : ""}`;
+  const head = (activeBrand() ? brandLine(activeBrand()) + ". " : "") + `${L.estimateHead}: ${L.rooms[S.inp.room]} ${fmtNum(r.geo.floor)} м² · ${L[S.inp.city]} · ${L.tiers[S.tier]}${r.laborOnly ? ` · ${L.laborShort}` : ""}`;
   track("wa");
   window.open("https://wa.me/?text=" + encodeURIComponent(L.waText(head, fmt(r.total), shareLink())), "_blank", "noopener");
 }
@@ -1653,6 +1659,7 @@ function bind() {
       else S.flatEdit = null;
     }
     saveFlat(); if (S.flatEdit) recalc(); else renderBudget();
+    { const rms = document.querySelectorAll("#flatList .rm"); (rms[Math.min(i, rms.length - 1)] || $("#flat"))?.focus?.(); }
     toast(t().roomRemoved, { label: t().undo, fn: () => {
       if (S.flat.some((f) => f.id === gone.id || JSON.stringify(f.inp) === JSON.stringify(gone.inp))) return;
       S.flat.splice(Math.min(i, S.flat.length), 0, gone); saveFlat(); renderBudget();
@@ -1709,7 +1716,7 @@ function bind() {
       recalc();
       if (inp.matches(":focus") || document.activeElement === document.body) $(`#details [data-own="${id}"]`)?.focus();
     };
-    inp.addEventListener("keydown", (ev) => { if (ev.key === "Enter") commit(true); if (ev.key === "Escape") commit(false); });
+    inp.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); commit(true); } if (ev.key === "Escape") { ev.preventDefault(); commit(false); } });
     inp.addEventListener("blur", () => commit(true));
   });
   // таблица цен на главной: Астана / Алматы
@@ -1946,7 +1953,7 @@ document.addEventListener("drop", (e) => {
   if (f) loadPhoto(f); else toast(t().tooBig);
 });
 document.addEventListener("paste", (e) => {
-  if (e.target.closest?.("input, textarea")) return; // вставка в поле — это текст
+  if (e.target.closest?.("input:not([type=range],[type=file],[type=checkbox],[type=radio],[type=button]), textarea, [contenteditable]")) return; // вставка в поле — это текст
   const it = [...(e.clipboardData?.items || [])].find((x) => x.type.startsWith("image/"));
   const f = it?.getAsFile(); if (f) { e.preventDefault(); loadPhoto(f); }
 });
