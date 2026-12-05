@@ -261,12 +261,13 @@ export function estimate(inp, tier, P) {
 
 // квартира: материалы покупают одним заказом — упаковки округляем по сумме комнат, доставка одна на всех.
 // rs — сметы комнат одного уровня; возвращает итог квартиры и сколько это экономит против суммы комнат
+// краска и обои не складываются: в комнатах обычно разный цвет и рисунок — экономия только на общем (шпаклёвка, грунт, ламинат…)
 export function flatJoin(rs) {
   const sum = rs.reduce((a, r) => a + (r?.total || 0), 0);
   const buy = rs.filter((r) => r && !r.laborOnly && r.matSum > 0);
   if (buy.length < 2) return { total: sum, saving: 0 };
   const g = new Map();
-  for (const r of buy) for (const m of r.materials) if (m.pack > 0 && m.base > 0) {
+  for (const r of buy) for (const m of r.materials) if (m.pack > 0 && m.base > 0 && m.id !== "paint" && m.id !== "wallpaper") {
     const k = `${m.id}|${m.pack}|${m.price}`, e = g.get(k) || { qty: 0, base: 0, pack: m.pack, price: m.price };
     e.qty += m.qty; e.base += m.base; g.set(k, e);
   }

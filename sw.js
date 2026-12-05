@@ -2,7 +2,7 @@
 // или если сеть молчит (страница — 6 с, скрипты/стили/цены — 4 с, и только если копия уже есть).
 const CACHE = "remont-v4";
 // основное кладём сразу при установке: иначе после первого захода без сети не открыться
-const CORE = ["/", "/app.js", "/i18n.js", "/estimate.js", "/price-table.js", "/calc.js", "/checklist.js", "/style.css", "/prices.json", "/manifest.webmanifest", "/icon-192.png", "/favicon.svg"];
+const CORE = ["/", "/kk/", "/app.js", "/i18n.js", "/estimate.js", "/price-table.js", "/calc.js", "/checklist.js", "/style.css", "/prices.json", "/manifest.webmanifest", "/icon-192.png", "/favicon.svg"];
 self.addEventListener("install", (e) => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then((c) => Promise.all(CORE.map((u) => c.add(new Request(u, { cache: "no-cache" })).catch(() => {}))))); });
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));

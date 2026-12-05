@@ -38,7 +38,7 @@
 </script>
 <link rel="stylesheet" href="/style.css">
 <!--faqld:start--><script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Насколько точная смета?","acceptedAnswer":{"@type":"Answer","text":"Материалы — реальные цены Kaspi на дату проверки, количество считается по площади стен и пола с запасом на подрезку. Работы — медиана прайсов бригад Астаны и Алматы. Обычно итог отличается от цены бригады в пределах ±15%; точнее скажет замерщик на месте."}},{"@type":"Question","name":"Чем это лучше, чем спросить ChatGPT?","acceptedAnswer":{"@type":"Answer","text":"Чат-бот называет цифры «из головы». Здесь смета считается по формулам из базы цен: у каждой позиции есть товар, количество, цена и ссылка, а итог сразу в трёх бюджетах."}},{"@type":"Question","name":"Картинка — это готовый дизайн-проект?","acceptedAnswer":{"@type":"Answer","text":"Нет, это пример, как комната может выглядеть в выбранном стиле. Окна, двери и стены модель старается оставить на местах, но иногда ошибается — особенно с панорамным остеклением."}},{"@type":"Question","name":"Что не входит в смету?","acceptedAnswer":{"@type":"Answer","text":"Мебель, бытовая техника, сантехника и вывоз старой мебели. Санузел и кухню считайте отдельными комнатами — для них своя плитка и работы."}},{"@type":"Question","name":"Куда уходит моё фото?","acceptedAnswer":{"@type":"Answer","text":"Фото отправляется на обработку модели и на нашем сервере не сохраняется. Последний расчёт хранится только в вашем браузере, чтобы не пропал при перезагрузке."}},{"@type":"Question","name":"Это бесплатно?","acceptedAnswer":{"@type":"Answer","text":"Смета и сверка цены бригады — бесплатно. Картинка «после ремонта» — одна в день бесплатно, пока не кончился общий дневной лимит сайта; больше — пакетом от 490 ₸."}}]}</script><!--faqld:end-->
-<link rel="canonical" href="https://asemface.com/">
+<link rel="canonical" href="https://asemface.com/"><!--alt--><link rel="alternate" hreflang="ru" href="https://asemface.com/"><link rel="alternate" hreflang="kk" href="https://asemface.com/kk/"><link rel="alternate" hreflang="x-default" href="https://asemface.com/"><!--/alt-->
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Ремонт по фото","alternateName":"Ремонт по фото с нейросетью","url":"https://asemface.com/","applicationCategory":"LifestyleApplication","operatingSystem":"Any","inLanguage":["ru","kk"],"description":"Фото комнаты → нейросеть (ИИ) показывает, как она будет выглядеть после ремонта, и смета в тенге по ценам Kaspi и бригад Астаны и Алматы.","offers":{"@type":"Offer","price":"0","priceCurrency":"KZT"},"areaServed":["Астана","Алматы"]}</script>
 </head>
 <body>
@@ -66,6 +66,9 @@
     <p class="free-hero" id="freeHero" role="status" hidden></p>
       <div class="flat-quick" id="flatQuick"><span data-t="flatQuick">Вся квартира сразу:</span>
         <button type="button" data-k="1" data-t="flatK1">1-комн</button><button type="button" data-k="2" data-t="flatK2">2-комн</button><button type="button" data-k="3" data-t="flatK3">3-комн</button>
+      </div>
+      <div class="flat-quick have-quick" id="haveQuick"><span data-t="haveQuick">Ремонт уже есть:</span>
+        <button type="button" id="haveImpBtn" data-t="haveImpBtn">Улучшить</button><button type="button" id="haveCmpBtn" data-t="haveCmpBtn">Сравнить</button>
       </div>
       <div class="saves-hero" id="savesHero" hidden><b data-t="savesTitle">Мои сметы</b><ul class="saves" id="savesHeroList"></ul></div>
       <div class="alt-links">
@@ -144,6 +147,7 @@
         </label>
       </div>
       <div class="chips" id="styles" role="radiogroup" aria-label="Стиль" data-ta="style"></div>
+      <div class="seg view-seg" id="viewSeg" role="radiogroup" aria-label="Вариант картинки" data-ta="viewLabel" hidden></div>
       <div class="compare" id="compare">
         <img id="imgBefore" alt="Ваша комната сейчас" data-talt="photoBefore">
         <div class="after-wrap" id="afterWrap"><img id="imgAfter" alt=""></div>
@@ -157,6 +161,7 @@
         <button type="button" class="ghost" id="retry" data-t="retry">Ещё вариант</button>
         <label class="ghost"><input id="file2" class="sr-only" type="file" accept="image/*"><span data-t="newPhoto">Другое фото</span></label>
       </div>
+      <button type="button" class="chip-btn video-btn" id="videoBtn" hidden><span id="videoBtnT">Ролик «до/после» для TikTok и Reels</span></button>
       <button type="button" class="link buy" id="buyBtn" hidden></button>
       <p class="free-note" id="freeNote" hidden></p>
       <button type="button" class="link invite-link" id="inviteLink" data-t="inviteBtn" hidden>Пригласить друга — +1 картинка</button>
@@ -164,6 +169,38 @@
     </div>
 
     <div class="panel">
+      <section class="card have" id="have" hidden aria-labelledby="haveTitle">
+        <div class="have-head"><h2 id="haveTitle" data-t="haveTitle">У вас уже есть ремонт</h2><button type="button" class="link" id="haveOff" data-t="haveOff">Нужен ремонт с нуля</button></div>
+        <p class="muted small" data-t="haveLead">Покажем, как обновить комнату без большой стройки, и сравним с ремонтом с нуля.</p>
+        <div class="seg have-tabs" role="tablist" aria-label="Улучшить или сравнить" data-ta="haveTabs">
+          <button type="button" role="tab" id="haveTabImp" aria-controls="haveImp" data-v="improve" data-t="haveImprove">Улучшить</button>
+          <button type="button" role="tab" id="haveTabCmp" aria-controls="haveCmp" data-v="compare" data-t="haveCompare">Сравнить</button>
+        </div>
+        <div id="haveImp" role="tabpanel" aria-labelledby="haveTabImp">
+          <p class="muted small" id="haveImpLead"></p>
+          <p class="have-back" id="haveBack" hidden><span id="haveBackT"></span> <button type="button" class="chip-btn" id="haveBackBtn" data-t="haveBackBtn">Вернуться к улучшению</button></p>
+          <ul class="have-list" id="haveList"></ul>
+          <p class="have-sum" id="haveSum" role="status"></p>
+          <p class="muted small" id="haveNoFurn" data-t="haveNoFurn">Мебель и декор с картинки в смету не входят — только отделка, свет, двери и пол.</p>
+          <div class="have-design" id="haveDesign" hidden>
+            <h3 data-t="designTitle">Дизайн картинки</h3>
+            <p class="hd-t" id="hdWallT" data-t="wallTitle">Цвет стен</p>
+            <div class="chips hd-chips" id="hdWall" role="radiogroup" aria-labelledby="hdWallT"></div>
+            <p class="hd-t" id="hdAddT" data-t="addTitle">Добавить в комнату — до 3 вещей, нейросеть впишет их в стиль</p>
+            <div class="chips hd-chips" id="hdAdd" role="group" aria-labelledby="hdAddT"></div>
+            <p class="hd-t" id="hdLightT" data-t="lightTitle">Свет</p>
+            <div class="seg hd-light" id="hdLight" role="radiogroup" aria-labelledby="hdLightT"></div>
+            <p class="hd-shop small" id="hdShop" hidden></p>
+            <button type="button" class="primary hd-go" id="hdGo" hidden><span data-t="designGo">Нарисовать этот вариант</span><small data-t="designGoNote">это ещё одна картинка</small></button>
+          </div>
+        </div>
+        <div id="haveCmp" role="tabpanel" aria-labelledby="haveTabCmp" hidden>
+          <p class="muted small" id="haveCmpLead"></p>
+          <div class="have-vars" id="haveVars"></div>
+          <p class="tier-diff" id="haveMore"></p>
+          <button type="button" class="link" id="haveQuote" data-t="haveQuote">Мастер назвал цену? Сверить с рынком</button>
+        </div>
+      </section>
       <form id="check" class="card" autocomplete="off">
         <h2 data-t="checkTitle">Проверьте, всё ли верно</h2>
         <p class="muted" id="checkHint"></p>
@@ -187,6 +224,7 @@
         </div>
         <p class="area" id="area"></p>
         <div class="field"><span data-t="condition">Состояние</span><div class="seg seg4" id="condSeg" role="radiogroup" aria-label="Состояние" data-ta="cond"></div></div>
+        <button type="button" class="link have-on" id="haveOnLink" data-t="haveOnLink" hidden>Ремонт уже есть? Улучшить или сравнить</button>
         <div class="field"><span data-t="scope">Что делаем</span><div class="checks" id="scope"></div></div>
 
         <details class="more" id="matBox"><summary data-t="matTitle">Материалы</summary>
@@ -262,6 +300,14 @@
           </form>
           </details>
 
+          <details class="more" id="budBox"><summary data-t="budTitle">Есть бюджет? Покажем, что успеть</summary>
+          <form class="quote" id="bud" autocomplete="off">
+            <label for="budIn" data-t="budLabel">Сколько готовы потратить, ₸</label>
+            <div class="quote-row"><input id="budIn" inputmode="decimal" placeholder="800 000" aria-describedby="budOut"><button type="submit" class="chip-btn" data-t="budBtn">Показать</button></div>
+            <div class="quote-out" id="budOut" role="status" hidden></div>
+          </form>
+          </details>
+
           <details class="master more" id="brand">
             <summary data-t="brandLink">Я мастер — смета клиенту от моего имени</summary>
             <p class="muted small" data-t="brandHint">Ваше имя и телефон появятся в печати, в Excel, в тексте и по ссылке, которую вы отправите клиенту. Хранятся только в этом браузере.</p>
@@ -328,6 +374,7 @@
     <p class="muted" id="payLead"></p>
     <div class="packs" id="packs"></div>
     <div class="pay-step" id="payStep" hidden></div>
+    <button type="button" class="chip-btn invite" id="remindBtn" data-t="remindBtn" hidden>Напомнить утром — будет новая бесплатная</button>
     <button type="button" class="chip-btn invite" id="inviteBtn" data-t="inviteBtn">Пригласить друга — +1 картинка</button>
     <p class="muted small" id="payCode"></p>
   </div>
