@@ -53,7 +53,7 @@ const why = (e) => ({ already: "уже обработано (обновите с
 const ROOMS = { bedroom: "спальня", living: "гостиная", kitchen: "кухня", bathroom: "санузел", hallway: "прихожая", kids: "детская", office: "кабинет", other: "другое" };
 const TIERS = { econ: "эконом", mid: "средний", premium: "премиум" };
 // столбцы воронки по порядку шагов
-const FUNNEL = [["ev_open", "Открыли"], ["ev_shared_open", "По ссылке"], ["ev_example_open", "Пример"], ["ev_manual", "Без фото"], ["ev_photo", "Фото"], ["analyze_ok", "Анализ"], ["render_ok", "Картинки"], ["ev_style", "Стили"], ["ev_send_estimate", "Смета текстом"], ["ev_wa", "WhatsApp"], ["ev_quote_check", "Цена бригады"], ["ev_fb_yes", "👍"], ["ev_fb_no", "👎"], ["ev_own_price", "Своя цена"], ["ev_csv", "Excel"], ["ev_share", "Карточка"], ["ev_flat_add", "+ комната"], ["lead_ok", "Заявки"],
+const FUNNEL = [["ev_open", "Открыли"], ["ev_shared_open", "По ссылке"], ["ev_example_open", "Пример"], ["ev_manual", "Без фото"], ["ev_photo", "Фото"], ["analyze_ok", "Анализ"], ["render_ok", "Картинки"], ["ev_style", "Стили"], ["ev_send_estimate", "Смета текстом"], ["ev_wa", "WhatsApp"], ["ev_quote_check", "Цена бригады"], ["ev_have_on", "Ремонт есть"], ["ev_have_improve", "Улучшить"], ["ev_have_compare", "Сравнить"], ["ev_have_pick", "Выбрали вариант"], ["ev_have_view", "Вид картинки"], ["ev_have_design", "Дизайн: нарисовали"], ["ev_remind_ics", "Напомнить утром"], ["ev_budget_set", "Бюджет"], ["ev_budget_apply", "Бюджет: применили"], ["ev_video_make", "Ролик"], ["ev_video_share", "Ролик: поделились"], ["ev_video_save", "Ролик: скачали"], ["ev_fb_yes", "👍"], ["ev_fb_no", "👎"], ["ev_own_price", "Своя цена"], ["ev_csv", "Excel"], ["ev_share", "Карточка"], ["ev_flat_add", "+ комната"], ["lead_ok", "Заявки"],
   ["render_free", "Картинки беспл."], ["render_paid", "Картинки платн."], ["ev_pay_open", "Окно оплаты"], ["pay_click_p3", "Нажали 3 шт"], ["pay_click_p10", "Нажали 10 шт"], ["pay_wait", "Ждут оплату"], ["pay_claim", "«Я оплатил»"], ["ev_pay_card_open", "Открыли оплату картой"], ["ev_pay_card_back", "Вернулись с оплаты"], ["paid_p3", "Оплачено 3 шт"], ["paid_p10", "Оплачено 10 шт"], ["pay_fail", "Отказ карты"], ["paid_test_p3", "Тест 3 шт"], ["paid_test_p10", "Тест 10 шт"], ["grant", "Начислено"], ["ev_brand_on", "Мастер: включил"], ["ev_brand_contact", "Клиент → мастеру"], ["ev_pt_open", "Цены по комнатам"], ["ev_shop_open", "Товар Kaspi"], ["ev_plan_open", "План по дням"], ["ev_plan_date", "План: дата"], ["ev_plan_share", "План: отправили"], ["ev_plan_ics", "План: в календарь"], ["ev_diy_open", "Сделать самому"], ["ev_own_open", "Свои цены"]];
 const COST = 0.017; // $ за картинку на платном тарифе Cloudflare (вход + выход FLUX.2 klein)
 
@@ -136,6 +136,9 @@ function render(d) {
   }).join("");
   const errs = Object.entries(tot).filter(([k]) => k.startsWith("err_")).sort((a, b) => b[1] - a[1]);
   const errHtml = errs.length ? `<h2>Ошибки у посетителей</h2><div class="wrap"><table><tbody>${errs.map(([k, n]) => `<tr><td class="wrap-text">${esc(k.slice(4))}</td><td class="n">${n}</td></tr>`).join("")}</tbody></table></div>` : "";
+  const SRCN = { direct: "Напрямую / мессенджер без ссылки", site: "Со своего сайта (статьи, цены)", google: "Google", yandex: "Яндекс", bing: "Bing", instagram: "Instagram", tiktok: "TikTok", facebook: "Facebook", telegram: "Telegram", whatsapp: "WhatsApp", vk: "VK", youtube: "YouTube", "2gis": "2ГИС", kaspi: "Kaspi", krisha: "Krisha.kz", mail: "Mail.ru", chatgpt: "ChatGPT", other: "Другие сайты", tags_more: "Прочие метки (сверх 20 в день)" };
+  const srcs = Object.entries(tot).filter(([k]) => k.startsWith("src_")).sort((a, b) => b[1] - a[1]), srcAll = srcs.reduce((a, [, n]) => a + n, 0);
+  const srcHtml = srcs.length ? `<h2>Откуда приходят</h2><p class="muted">Заходы за период. Своя метка — добавьте к ссылке <code>?s=ig</code>, <code>?s=qr</code> и т. п. (латиница, до 16 знаков).</p><div class="wrap"><table><tbody>${srcs.map(([k, n]) => { const id = k.slice(4); return `<tr><td>${esc(SRCN[id] || (id.startsWith("t_") ? "метка " + id.slice(2) : id))}</td><td class="n">${n}</td><td class="n muted">${Math.round((n / srcAll) * 100)}%</td></tr>`; }).join("")}</tbody></table></div>` : "";
   const todayKey = new Date().toISOString().slice(0, 10), td = days[todayKey] || {};
   const rendersToday = (td.render_free || 0) + (td.render_paid || 0);
   const claims = (d.claims || []).filter((c) => c.status === "new");
@@ -163,7 +166,7 @@ function render(d) {
     <tbody>${leads || `<tr><td colspan="11" class="muted">Пока нет</td></tr>`}</tbody></table></div>
     <h2>Воронка по дням</h2>
     <div class="wrap"><table><thead><tr><th>День (UTC)</th>${FUNNEL.map(([, n]) => `<th class="n">${n}</th>`).join("")}</tr></thead>
-    <tbody>${totalRow}${dayRows || `<tr><td colspan="${FUNNEL.length + 1}" class="muted">Пока нет</td></tr>`}</tbody></table></div>${errHtml}`;
+    <tbody>${totalRow}${dayRows || `<tr><td colspan="${FUNNEL.length + 1}" class="muted">Пока нет</td></tr>`}</tbody></table></div>${srcHtml}${errHtml}`;
   $("#flt").onchange = () => render(lastData);
   // начислить по заявке «я оплатил» или вручную по коду
   const grant = async (device, n, note, claim, revoke) => {

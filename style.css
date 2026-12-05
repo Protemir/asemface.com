@@ -190,7 +190,7 @@ label.ghost:has(input:focus-visible) { outline: 3px solid var(--warm); outline-o
 .actions { display: grid; gap: 10px; }
 .primary, .secondary { border: 0; border-radius: 16px; min-height: 56px; padding: 12px 18px; font-weight: 700; font-size: 17px; cursor: pointer; width: 100%; }
 .primary { background: var(--warm); color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; box-shadow: 0 6px 18px rgba(201, 96, 63, .28); }
-.primary small { font-weight: 500; font-size: 13px; opacity: .92; }
+.primary small { font-weight: 500; font-size: 13px; }
 .secondary { background: var(--ink); color: var(--on-ink); }
 
 .foot { text-align: center; color: var(--muted); font-size: 13px; padding: 16px 16px 32px; }
@@ -381,7 +381,7 @@ body.has-dock .foot { padding-bottom: 96px; }
 .noscript { margin: 16px 0 0; font-weight: 600; }
 
 /* форма на время анализа фото */
-#check.wait { opacity: .55; transition: opacity .2s; }
+#check.wait, #have.wait, #viewSeg.wait { opacity: .55; transition: opacity .2s; }
 
 /* ---------- кнопки отправки: WhatsApp зелёным ---------- */
 .chip-btn.wa { background: #25d366; border-color: #25d366; color: #0b3d1f; }
@@ -602,7 +602,7 @@ a.primary.btn { color: #fff; flex: 1.3; }
 .seo .lang a { min-height: 44px; }
 .crumbs a, .links p a { display: inline-block; padding: 12px 0; }
 .crumbs { line-height: 1.2; }
-@media print { #planBox .row-btns, #planBox .plan-start, #planBox .pl-buy input { display: none !important; } }
+@media print { #planBox .row-btns, #planBox .plan-start, #planBox .pl-buy input, #addRoom { display: none !important; } .pl-buy { grid-template-columns: 1fr auto; } }
 /* калькулятор на страницах отдельных работ */
 .calc .field input { max-width: 180px; }
 .calc-out { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 10px 0 6px; }
@@ -796,3 +796,45 @@ ul.plain li { padding: 3px 0; }
 @media (max-width: 380px) { .dock { gap: 8px; padding-left: 12px; padding-right: 12px; } .dock-cta { padding: 10px 12px; font-size: 14px; } .dock-sum b { font-size: 16px; } }
 /* компьютер: колонка с фото закреплена — кнопки под картинкой («Ещё вариант», «Другое фото») должны помещаться в окно */
 @media (min-width: 1000px) { .compare > img { max-height: calc(100vh - 330px); min-height: 220px; } }
+
+/* ---------- ремонт уже есть: «Улучшить» и «Сравнить» ---------- */
+.have { border: 1.5px solid color-mix(in srgb, var(--accent) 35%, transparent); }
+.have-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; }
+.have-head .link { padding: 8px 0; min-height: 44px; font-size: 14px; }
+.have-tabs { margin: 12px 0 4px; }
+.have-tabs button[aria-selected="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.1), 0 0 0 1px var(--line); }
+.have-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.have-list li { border-top: 1px solid var(--line); }
+.have-list label { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 48px; padding: 6px 0; cursor: pointer; font-size: 15px; font-weight: 600; }
+.have-list input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
+.have-list b { font-size: 14px; white-space: nowrap; color: var(--muted); font-weight: 700; }
+.have-list label:has(input:checked) b { color: var(--ink); }
+.have-sum { margin: 8px 0 0; padding-top: 10px; border-top: 1px solid var(--line); font-weight: 700; }
+.have-vars { display: grid; gap: 8px; margin-top: 8px; }
+.have-var { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: start; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.have-var.cur { border-color: var(--accent); background: var(--accent-soft); }
+.have-var .q { display: block; font-size: 13px; color: var(--muted); font-weight: 500; overflow-wrap: anywhere; }
+.hv-p { text-align: right; }
+.hv-p b { white-space: nowrap; font-size: 16px; }
+.have-var .chip-btn, .hv-cur { grid-column: 1 / -1; justify-self: start; }
+.have-var .chip-btn { min-height: 44px; padding: 6px 18px; }
+.hv-cur { font-size: 13px; font-weight: 700; color: var(--accent-text, var(--accent)); padding: 4px 0; }
+.have-back { margin: 8px 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-weight: 600; }
+.have-on { display: block; padding: 6px 0; font-size: 14px; }
+.view-seg { margin: 0 0 10px; }
+.view-seg button small { display: block; font-size: 11px; font-weight: 500; color: var(--muted); }
+.have-quick { margin-top: 6px; }
+@media print { #have, #viewSeg, #haveQuick, #haveOnLink { display: none !important; } }
+.have-design { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.have-design h3 { margin: 0 0 2px; font-size: 17px; }
+.hd-t { margin: 12px 0 6px; font-size: 14px; font-weight: 600; color: var(--muted); }
+.hd-chips { margin-bottom: 0; }
+.hd-chips button { min-height: 44px; display: inline-flex; align-items: center; gap: 6px; white-space: normal; text-align: left; }
+.hd-chips button[aria-pressed="true"] { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
+.hd-chips .sw { width: 16px; height: 16px; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 1px rgba(0,0,0,.18); }
+.hd-shop { margin: 10px 0 0; line-height: 1.7; }
+.hd-shop a { color: var(--accent-text, var(--accent)); font-weight: 600; }
+.hd-go { margin-top: 14px; }
+#budOut .chip-btn { margin: 6px 6px 0 0; }
+.video-btn { display: flex; width: 100%; justify-content: center; margin: 8px 0 0; min-height: 44px; }
+.video-btn[disabled] { opacity: .7; cursor: progress; }
