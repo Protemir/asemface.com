@@ -440,6 +440,11 @@ body.has-dock .foot { padding-bottom: 96px; }
 .ml-title { margin: 0 0 4px; font-weight: 700; }
 .ml-out { width: 100%; box-sizing: border-box; margin: 8px 0 0; min-height: 44px; padding: 8px 10px; font: inherit; font-size: 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); }
 @media print { .ml-box, #mlNoPhone, .via-master { display: none !important; } }
+.ml-qr { display: flex; gap: 12px; align-items: center; margin: 12px 0 0; }
+.ml-qr-img { flex: 0 0 auto; width: 112px; height: 112px; max-width: 100%; background: #fff; border-radius: 8px; overflow: hidden; }
+.ml-qr-img svg { display: block; }
+.ml-qr p { margin: 0 0 6px; }
+@media (max-width: 360px) { .ml-qr { flex-direction: column; align-items: flex-start; } }
 
 /* оплата бригаде по этапам и приёмка */
 .plan-pay { margin: 8px 0 4px; padding: 10px 12px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); font-size: 14px; line-height: 1.45; }
@@ -726,6 +731,9 @@ a.primary.btn { color: #fff; flex: 1.3; }
 
 /* «Ещё» под сметой: внутри — те же раскрывашки, без второй рамки */
 details.more-all > summary small { font-weight: 500; font-size: 13px; }
+details.more-all > summary { justify-content: flex-start; }
+details.more-all > summary small { flex: 1 1 0; min-width: 0; }
+@media (max-width: 480px) { details.more-all > summary { flex-wrap: wrap; row-gap: 2px; } details.more-all > summary small { order: 3; flex-basis: 100%; } details.more-all > summary::after { order: 2; margin-left: auto; } }
 details.more-all > .chip-btn.add { display: block; width: calc(100% - 28px); margin-top: 4px; }
 details.more-all details.more { margin-left: 14px; margin-right: 14px; background: var(--card); }
 

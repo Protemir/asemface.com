@@ -770,7 +770,7 @@ function renderShopLook(show) {
   box.hidden = !show;
   if (!show) return;
   const L = t(), base = LOOK_STYLE[S.style] || LOOK_STYLE.scandi, room = LOOK_ROOM[S.inp.room] ? S.inp.room : "other";
-  const wall = LOOK_WALL[design().wall], s = wall ? { ...base, paint: wall + " матовая" } : base;
+  const wall = improveView() ? LOOK_WALL[design().wall] : null, s = wall ? { ...base, paint: wall + " матовая" } : base;
   const improve = havePick() === "improve" && S.inp.have; // при «улучшении» пол и стены не меняем
   const items = [...LOOK_ROOM[room].map(([k, q]) => [k, q(s)]),
     ...(room === "bathroom" || improve ? [] : [["floor", LOOK_COMMON.floor(s)]]), ...(room === "bathroom" ? [] : [["paint", LOOK_COMMON.paint(s)]]),
@@ -1221,8 +1221,9 @@ async function startZhk(slug, k, fin) {
   let z = null;
   try { z = (await loadZhk()).find((x) => x.slug === slug); } catch {}
   const a = z?.areas?.[k];
-  if (!z || !Array.isArray(a)) { if (!z) toast(t().zhkFail); return startFlat(k, z?.city || null); }
+  if (!z) { toast(t().zhkFail); return startFlat(k, null); }
   const f = fin === "w" ? "whitebox" : fin === "b" ? "bare" : z.finish;
+  if (!Array.isArray(a)) { if (startFlat(k, z.city, { h: z.ceil, wb: f === "whitebox", name: z.name, fin: f, noK: true }) !== false) track("zhk_open"); return; }
   const total = Math.round(((+a[0] + +a[1]) / 2) * 10) / 10;
   if (startFlat(k, z.city, { area: total * 0.9, h: z.ceil, wb: f === "whitebox", name: z.name, fin: f }) !== false) track("zhk_open");
 }
@@ -1256,7 +1257,7 @@ function startFlat(k, c, o = null) {
   window.scrollTo({ top: 0 });
   track("flat_tpl");
   const L = t();
-  const msg = o?.name ? L.zhkOpened(o.name, k, fmtNum(flatArea()), String(o.h).replace(".", ","), L.zhkFin[o.fin] || "") : L.flatReplaced;
+  const msg = o?.noK ? L.zhkNoK(o.name, k) : o?.name ? L.zhkOpened(o.name, k, fmtNum(flatArea()), String(o.h).replace(".", ","), L.zhkFin[o.fin] || "") : L.flatReplaced;
   if (prev.length) toast(msg, { label: L.undo, fn: () => {
     clearTimeout(savesTimer); savesTimer = 0;
     const nid = S.saveId; if (nid && nid !== ps.saveId) { storeSaves(loadSaves().filter((x) => x.id !== nid)); renderSaves(); }
@@ -1497,6 +1498,32 @@ function masterLink(b = S.brand) {
   if (!b?.name) return "";
   return siteOrigin() + (S.lang === "kk" ? "/kk/" : "/") + "?m=" + encodeURIComponent(b.name + "~" + String(b.phone || "").replace(/\D/g, "")) + "&s=master";
 }
+let qrMod = null;
+async function renderMlQr(link) {
+  const box = $("#mlQr"); if (!box || box.dataset.link === link) return;
+  try {
+    qrMod ??= await import("./qr.js");
+    if ($("#mlOut").value !== link) return; // пока грузили — ссылка сменилась
+    // модуль — целое число пикселей (иначе крупный код на обычном мониторе не читается)
+    const svg = qrMod.qrSvg(link, 1), n = +svg.match(/viewBox="0 0 (\d+)/)[1], k =Math.max(2, Math.ceil(112 / n));
+    box.innerHTML = qrMod.qrSvg(link, k); box.style.width = box.style.height = n * k + "px"; box.dataset.link = link; box.hidden = false;
+  } catch { box.hidden = true; }
+}
+async function saveMlQr() {
+  const link = masterLink(); if (!link) return;
+  try {
+    qrMod ??= await import("./qr.js");
+    const svg = qrMod.qrSvg(link, 1), n = +svg.match(/viewBox="0 0 (\d+)/)[1], px = Math.max(8, Math.floor(1024 / n));
+    const img = new Image(); img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+    await img.decode();
+    const c = document.createElement("canvas"); c.width = c.height = n * px;
+    const g = c.getContext("2d"); g.imageSmoothingEnabled = false; g.drawImage(img, 0, 0, c.width, c.height);
+    const blob = await new Promise((ok) => c.toBlob(ok, "image/png"));
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "qr-master-asemface.png";
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    track("master_qr");
+  } catch { toast(t().offline); }
+}
 function renderVia() {
   const v = viaBrand(), el = $("#viaMaster"); if (!el) return;
   // чужая присланная смета показывает своего мастера — строку «от мастера по ссылке» не путаем с ней
@@ -1518,6 +1545,7 @@ function renderBrand(fill = true) {
     const ok = !!(S.brand && S.brand.phone);
     $("#mlBox").hidden = !ok; $("#mlNoPhone").hidden = !S.brand || ok;
     $("#mlOut").value = ok ? masterLink() : "";
+    if (ok && $("#mlQr")) renderMlQr(masterLink());
   }
   renderVia();
 }
@@ -2661,6 +2689,7 @@ function bind() {
       try { await navigator.clipboard.writeText(link); } catch { $("#mlOut").focus(); $("#mlOut").select(); try { document.execCommand("copy"); } catch {} }
       track("master_link"); toast(t().mlCopied);
     };
+    if ($("#mlQrSave")) $("#mlQrSave").onclick = saveMlQr;
     $("#mlShare").onclick = async () => {
       const link = masterLink(); if (!link) return;
       const text = t().mlShareText(S.brand.name, link);
