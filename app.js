@@ -282,6 +282,7 @@ function renderHave() {
   if (!on || !S.prices) return;
   if (havePick() === "improve") S.inp.haveImp = { condition: S.inp.condition, room: S.inp.room, scope: { ...defaultScope(S.inp), ...(S.inp.scope || {}) } };
   const L = t(), tab = S.haveTab === "compare" ? "compare" : "improve";
+  renderHavePlus(L, tab);
   for (const b of box.querySelectorAll(".have-tabs button")) { const sel = b.dataset.v === tab; b.setAttribute("aria-selected", String(sel)); b.tabIndex = sel ? 0 : -1; }
   $("#haveImp").hidden = tab !== "improve"; $("#haveCmp").hidden = tab !== "compare";
   const sc = { ...defaultScope(S.inp), ...(S.inp.scope || {}) };
@@ -317,6 +318,23 @@ function renderHave() {
     const d = tot.full - tot.improve, x = tot.improve > 0 ? tot.full / tot.improve : 0;
     $("#haveMore").textContent = tot.improve > 0 && d >= 1000 && x >= 1.01 ? L.haveMore(short(d, L), x >= 1.95 ? L.haveTimes(fmtNum(x)) : `+${Math.round((x - 1) * 100)}%`) : "";
   }
+}
+// чем улучшение лучше ремонта с нуля — цифры из тех же смет, что во вкладке «Сравнить»
+function renderHavePlus(L, tab) {
+  const el = $("#havePlus");
+  if (!el) return;
+  el.hidden = tab !== "improve"; // во «Сравнить» те же цифры уже есть
+  if (el.hidden) return;
+  const V = haveVariants(), a = estimate(V.improve, S.tier, S.prices), b = estimate(V.full, S.tier, S.prices);
+  const d = b.total - a.total, x = a.total > 0 ? b.total / a.total : 0, li = [];
+  if (a.total > 0 && d >= 1000 && x >= 1.01) li.push(L.havePlusCost(x >= 1.95 ? L.havePlusRel(fmtNum(x)) : L.havePlusRel(0, Math.round((1 - 1 / x) * 100)), short(d, L)));
+  if (a.days > 0 && b.days > a.days) li.push(L.havePlusFast(a.days, b.days));
+  li.push(L.havePlusNoDemo);
+  if (S.photo) li.push(L.havePlusPic);
+  li.push(L.havePlusPick);
+  el.setAttribute("aria-label", L.havePlusT);
+  setHTML(el, li.map((s) => `<li>${esc(s)}</li>`).join(""));
+  el.hidden = false;
 }
 // «Улучшение / С нуля» над картинкой: нарисованное — сразу, ненарисованное — по нажатию (это ещё одна картинка)
 function renderView() {
