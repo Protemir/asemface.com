@@ -33,7 +33,7 @@ const S = {
 };
 
 function pickLang() {
-  if (/^\/kk(\/|$)/.test(location.pathname)) { try { localStorage.setItem("lang", "kk"); } catch {} return "kk"; }
+  if (/^\/kk(\/|$)/.test(location.pathname)) { try { if (!localStorage.getItem("lang")) localStorage.setItem("lang", "kk"); } catch {} return "kk"; }
   // ?lang=kk — со страниц цен на казахском
   const q = new URLSearchParams(location.search).get("lang");
   if (q === "ru" || q === "kk") {
@@ -57,6 +57,11 @@ function track(e) {
 function applyLang() {
   const L = t();
   document.documentElement.lang = S.lang === "kk" ? "kk" : "ru";
+  // главная: / ↔ /kk/ (на localhost /kk/ может не быть собрана — там адрес не трогаем)
+  if (!isLocal() && /^\/(index\.html)?$|^\/kk(\/(index\.html)?)?$/.test(location.pathname)) {
+    const home = S.lang === "kk" ? "/kk/" : "/";
+    if (location.pathname !== home) try { history.replaceState(history.state, "", home + location.search + location.hash); } catch {}
+  }
   for (const el of document.querySelectorAll("[data-t]")) {
     const v = L[el.dataset.t];
     if (typeof v === "string") el.textContent = v;
@@ -960,13 +965,35 @@ function save() {
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") { if (saveTimer) { clearTimeout(saveTimer); save.run?.(); } flushSaves(); } });
 const blobToData = (b) => new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = no; fr.readAsDataURL(b); });
 
+// размеры — в тех же пределах, что у формы и ссылок; неизвестное — значение по умолчанию
+function sanitizeInp(i) {
+  const o = i && typeof i === "object" && !Array.isArray(i) ? { ...i } : {};
+  const num = (v, lo, hi, d) => { const n = typeof v === "string" ? parseFloat(v.replace(",", ".")) : v; return typeof n === "number" && Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
+  o.city = o.city === "almaty" ? "almaty" : "astana";
+  o.room = ROOMS.includes(o.room) ? o.room : "other";
+  o.condition = CONDS.includes(o.condition) ? o.condition : "needs_full";
+  o.width = num(o.width, 1, 15, 3.2); o.length = num(o.length, 1, 15, 4.2); o.height = num(o.height, 2.2, 4.5, 2.7);
+  o.windows = Math.round(num(o.windows, 0, 6, 1)); o.doors = Math.round(num(o.doors, 1, 6, 1));
+  if (!o.scope || typeof o.scope !== "object" || Array.isArray(o.scope)) o.scope = null;
+  if (o.prices != null) {
+    const p = {};
+    if (typeof o.prices === "object" && !Array.isArray(o.prices)) for (const [k, v] of Object.entries(o.prices)) if (/^[a-z_]+@(econ|mid|premium)$/.test(k) && +v > 0 && +v < 1e8) p[k] = Math.round(+v);
+    if (Object.keys(p).length) o.prices = p; else delete o.prices;
+  }
+  if (o.reserve != null && ![0, 0.05, 0.1].includes(o.reserve)) delete o.reserve;
+  if (o.laborOnly != null) o.laborOnly = o.laborOnly === true;
+  return o;
+}
+// комнаты квартиры из хранилища: только с данными, id — число или строка
+const sanitizeFlat = (a) => (Array.isArray(a) ? a.filter((r) => r && typeof r === "object" && r.inp && typeof r.inp === "object").slice(0, 20).map((r) => ({ ...r, inp: sanitizeInp(r.inp) })) : []);
+
 async function restore() {
   let d;
   try { d = JSON.parse(localStorage.getItem(SAVE_KEY) || "null"); } catch { return false; }
   if (!d || d.v !== 1 || Date.now() - d.at > 14 * 864e5) return false;
   S.saveId = d.saveId && loadSaves().some((s) => s.id === d.saveId) ? d.saveId : null;
   if (d.manualMode && d.inp) {
-    Object.assign(S, { inp: { ...S.inp, ...d.inp }, tier: TIERS.includes(d.tier) ? d.tier : "mid", roomId: d.roomId || null });
+    Object.assign(S, { inp: sanitizeInp({ ...S.inp, ...d.inp }), tier: TIERS.includes(d.tier) ? d.tier : "mid", roomId: d.roomId || null });
     S.flatEdit = d.flatEdit && S.flat.some((f) => f.id === d.flatEdit) ? d.flatEdit : null;
     startManual(true);
     return true;
@@ -975,7 +1002,7 @@ async function restore() {
   try {
     const blob = await (await fetch(d.photo)).blob();
     S.gen++;
-    Object.assign(S, { inp: { ...S.inp, ...d.inp }, tier: TIERS.includes(d.tier) ? d.tier : "mid", style: d.style || "scandi", layout: d.layout || "", issues: d.issues || [], manual: !!d.manual, renders: d.renders || {}, roomId: d.roomId || null });
+    Object.assign(S, { inp: sanitizeInp({ ...S.inp, ...d.inp }), tier: TIERS.includes(d.tier) ? d.tier : "mid", style: STYLES.includes(d.style) ? d.style : "scandi", layout: typeof d.layout === "string" ? d.layout : "", issues: Array.isArray(d.issues) ? d.issues : [], manual: !!d.manual, renders: d.renders && typeof d.renders === "object" && !Array.isArray(d.renders) ? d.renders : {}, roomId: d.roomId || null });
     setPhoto({ blob, w: d.w, h: d.h });
     buildScope(); syncForm(); showIssues(); setHint();
     if (curRender()) showAfter(curRender());
@@ -987,7 +1014,7 @@ async function restore() {
 // ---------- вся квартира: комнаты складываются в общий итог ----------
 const FLAT_KEY = "remont:flat";
 function loadFlat() {
-  try { const a = JSON.parse(localStorage.getItem(FLAT_KEY) || "[]"); return Array.isArray(a) ? a.filter((f) => f && f.inp).slice(0, 20) : []; } catch { return []; }
+  try { const a = JSON.parse(localStorage.getItem(FLAT_KEY) || "[]"); return sanitizeFlat(a); } catch { return []; }
 }
 function saveFlat() { try { localStorage.setItem(FLAT_KEY, JSON.stringify(S.flat)); } catch {} if (S.flatEdit) autoSave(); }
 const flatArea = () => S.flat.reduce((a, f) => a + geometry(f.inp).floor, 0);
@@ -1000,7 +1027,10 @@ function flatTotals() {
 // ---------- мои сметы: последние 10 смет, сохраняются сами (без фото) ----------
 const SAVES_KEY = "remont:saves";
 function loadSaves() {
-  try { const a = JSON.parse(localStorage.getItem(SAVES_KEY) || "[]"); return Array.isArray(a) ? a.filter((x) => x && x.id && x.inp).slice(0, 10) : []; } catch { return []; }
+  try { const a = JSON.parse(localStorage.getItem(SAVES_KEY) || "[]"); return Array.isArray(a) ? a.filter((x) => x && typeof x === "object" && x.id && x.inp && typeof x.inp === "object").slice(0, 10).map((x) => {
+    const flat = sanitizeFlat(x.flat);
+    return { ...x, inp: sanitizeInp(x.inp), flat: flat.length > 1 ? flat : null, total: Number.isFinite(+x.total) ? +x.total : 0, at: Number.isFinite(+x.at) ? +x.at : Date.now(), name: typeof x.name === "string" ? x.name : "" };
+  }) : []; } catch { return []; }
 }
 function storeSaves(a) {
   try { localStorage.setItem(SAVES_KEY, JSON.stringify(a)); }
@@ -1626,7 +1656,7 @@ const siteOrigin = () => (isLocal() ? "https://" + SITE : location.origin);
 function addWorkdays(n, start = null) {
   const d = start ? new Date(start) : new Date();
   if (start) { if (d.getDay() === 0) d.setDate(d.getDate() + 1); if (n <= 1) return d; n -= 1; }
-  for (let left = n; left > 0; ) { d.setDate(d.getDate() + 1); if (d.getDay() !== 0) left--; }
+  for (let left = Math.min(n, 1000); left > 0; ) { d.setDate(d.getDate() + 1); if (d.getDay() !== 0) left--; }
   return d;
 }
 const untilText = (days) => t().until(fmtDate(addWorkdays(days, planStartDate()), S.lang, { year: false, short: true, dative: true }));
@@ -2126,9 +2156,6 @@ function watchActions() {
 function bind() {
   for (const b of document.querySelectorAll(".lang button")) b.onclick = () => {
     S.lang = b.dataset.lang; try { localStorage.setItem("lang", S.lang); } catch {} applyLang();
-    // главная: /kk/ ↔ / (на localhost /kk/ может не быть собрана — там адрес не трогаем)
-    const p = location.pathname;
-    if (!isLocal() && (p === "/" || /^\/kk\/?$/.test(p))) try { history.replaceState(history.state, "", (S.lang === "kk" ? "/kk/" : "/") + location.search + location.hash); } catch {}
   };
   $("#file").onchange = (e) => { loadPhoto(e.target.files[0]); e.target.value = ""; };
   $("#file").addEventListener("cancel", () => { S.haveIntent = 0; });
@@ -2469,7 +2496,11 @@ renderBrand(); // мастер из прошлого захода: форма з
 // откуда пришли: своя метка (?s=ig, ?s=qr…) или тип сайта, с которого перешли; ничего личного — только корзина
 function trafficSrc() {
   try {
-    const q = new URLSearchParams(location.search), tag = String(q.get("s") || q.get("utm_source") || "").toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 16);
+    const q = new URLSearchParams(location.search), utm = String(q.get("utm_source") || "").toLowerCase();
+    // utm_source=chatgpt.com, instagram, google… — это источник, а не своя метка
+    const KNOWN = { chatgpt: /chatgpt|openai/, google: /^google/, yandex: /^(yandex|ya\.ru)/, instagram: /^(instagram|ig$)/, tiktok: /^tiktok/, facebook: /^(facebook|fb$)/, telegram: /^(telegram|t\.me)/, whatsapp: /^whatsapp/, vk: /^vk/, youtube: /^(youtube|youtu\.be)/ };
+    if (!q.get("s") && utm) for (const [k, re] of Object.entries(KNOWN)) if (re.test(utm)) return k;
+    const tag = String(q.get("s") || utm).toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 16);
     if (tag) return "t_" + tag;
     if (!document.referrer) return "direct";
     const u = new URL(document.referrer);
@@ -2515,7 +2546,7 @@ if (location.hash.startsWith("#flat=")) history.replaceState(null, "", location.
 if (flatHash) try {
   const d = JSON.parse(localStorage.getItem(SAVE_KEY) || "null");
   if (d && d.manualMode && d.inp && Date.now() - d.at < 14 * 864e5) {
-    S.inp = { ...S.inp, ...d.inp }; if (TIERS.includes(d.tier)) S.tier = d.tier; S.roomId = d.roomId || null;
+    S.inp = sanitizeInp({ ...S.inp, ...d.inp }); if (TIERS.includes(d.tier)) S.tier = d.tier; S.roomId = d.roomId || null;
     S.flatEdit = d.flatEdit && S.flat.some((x) => x.id === d.flatEdit) ? d.flatEdit : null;
     S.saveId = d.saveId && loadSaves().some((x) => x.id === d.saveId) ? d.saveId : null;
   }
