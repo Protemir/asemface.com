@@ -59,8 +59,16 @@
       <span class="upload-hint" data-t="uploadHint">немесе галереядан таңдау · JPG, PNG</span>
     </label>
     <p class="free-hero" id="freeHero" role="status" hidden></p>
+    <p class="via-master" id="viaMaster" hidden></p>
       <div class="flat-quick" id="flatQuick"><span data-t="flatQuick">Бүкіл пәтер бірден:</span>
-        <button type="button" data-k="1" data-t="flatK1">1 бөлмелі</button><button type="button" data-k="2" data-t="flatK2">2 бөлмелі</button><button type="button" data-k="3" data-t="flatK3">3 бөлмелі</button>
+        <button type="button" data-k="1" data-t="flatK1">1 бөлмелі</button><button type="button" data-k="2" data-t="flatK2">2 бөлмелі</button><button type="button" data-k="3" data-t="flatK3">3 бөлмелі</button><button type="button" id="zhkBtn" aria-expanded="false" aria-controls="zhkPick" data-t="zhkBtn">Менің ТК-ымда</button>
+      </div>
+      <div class="zhk-pick" id="zhkPick" hidden>
+        <label for="zhkSel" data-t="zhkLabel">Тұрғын үй кешеніңіз</label>
+        <select id="zhkSel"></select>
+        <div class="zhk-k" id="zhkK" role="group" aria-labelledby="zhkKT"><span id="zhkKT" data-t="zhkK">Неше бөлме:</span><button type="button" data-k="1">1</button><button type="button" data-k="2">2</button><button type="button" data-k="3">3</button></div>
+        <p class="zhk-note" id="zhkInfo"></p>
+        <p class="zhk-note" data-t="zhkNote">Аудандар мен төбе биіктігі — krisha.kz және kn.kz сайттарындағы ТК карточкаларынан. Кешеніңіз жоқ болса, жоғарыдан 1–3 бөлмелі пәтерді таңдаңыз.</p>
       </div>
       <div class="flat-quick have-quick" id="haveQuick"><span data-t="haveQuick">Жөндеу бар:</span>
         <button type="button" id="haveImpBtn" data-t="haveImpBtn">Жақсарту</button><button type="button" id="haveCmpBtn" data-t="haveCmpBtn">Салыстыру</button>
@@ -115,7 +123,7 @@
 <thead><tr><th scope="col">Бөлме</th><th scope="col">Эконом</th><th scope="col">Орташа</th><th scope="col">Премиум</th></tr></thead>
 <tbody><tr><th scope="row">Жатын бөлме 14 м², жалаңаш қабырға</th><td data-label="Эконом">430 мың ₸</td><td data-label="Орташа">735 мың ₸</td><td data-label="Премиум">1,39 млн ₸</td></tr><tr><th scope="row">Қонақ бөлме 20 м², ескі жөндеу</th><td data-label="Эконом">460 мың ₸</td><td data-label="Орташа">880 мың ₸</td><td data-label="Премиум">1,75 млн ₸</td></tr><tr><th scope="row">Ас үй 9 м², ескі жөндеу</th><td data-label="Эконом">344 мың ₸</td><td data-label="Орташа">597 мың ₸</td><td data-label="Премиум">1,24 млн ₸</td></tr><tr><th scope="row">Жуынатын бөлме 4 м², жалаңаш қабырға</th><td data-label="Эконом">366 мың ₸</td><td data-label="Орташа">553 мың ₸</td><td data-label="Премиум">1,31 млн ₸</td></tr><tr><th scope="row">Жатын бөлме 12 м², жаңарту</th><td data-label="Эконом">174 мың ₸</td><td data-label="Орташа">358 мың ₸</td><td data-label="Премиум">564 мың ₸</td></tr></tbody></table></div>
 <p class="muted small">Алматыда — шамамен осындай. Материал бағасы — Kaspi, 4 декабря 2026 г.; жұмыстар — бригадалар прайсының медианасы. Жиыны ±15%: нақтысын өлшеуші айтады.</p><!--prices:end--></section>
-    <p class="seo-links"><a id="ptMore" href="/kk/remont/" data-t="ptMore">Бөлмелер мен пәтерлер бағасы →</a> <a id="aiMore" href="/kk/remont/dizayn-interera-neyroset/" data-t="aiMore">Нейрожелімен интерьер дизайны →</a> <a id="ckMore" href="/kk/remont/priemka-remonta/" data-t="ckMore">Жөндеуді қабылдау чек-листі →</a></p>
+    <p class="seo-links"><a id="ptMore" href="/kk/remont/" data-t="ptMore">Бөлмелер мен пәтерлер бағасы →</a> <a id="aiMore" href="/kk/remont/dizayn-interera-neyroset/" data-t="aiMore">Нейрожелімен интерьер дизайны →</a> <a id="ckMore" href="/kk/remont/priemka-remonta/" data-t="ckMore">Жөндеуді қабылдау чек-листі →</a> <a id="idxMore" href="/kk/remont/indeks-cen/" data-t="idxMore">Жөндеу бағасының индексі →</a></p>
 
     <section class="faq" id="faq"><!--faq:start--><h2>Сұрақтар</h2><details><summary>Смета қаншалықты дәл?</summary><p>Материалдар — тексерілген күнгі Kaspi-дің нақты бағасы, саны қабырға мен еден ауданы бойынша кесуге қормен есептеледі. Жұмыстар — Астана мен Алматы бригадалары прайсының медианасы. Әдетте жиыны бригада бағасынан ±15% шегінде ерекшеленеді; нақтысын өлшеуші айтады.</p></details><details><summary>ChatGPT-ден сұрағаннан несі артық?</summary><p>Чат-бот сандарды «ойдан» айтады. Мұнда смета баға базасындағы формулалармен есептеледі: әр позицияда тауар, саны, бағасы және сілтемесі бар, жиыны бірден үш бюджетте.</p></details><details><summary>Сурет — дайын дизайн-жоба ма?</summary><p>Жоқ, бұл таңдалған стильде бөлме қалай көрінуі мүмкін екенінің мысалы. Модель терезе, есік пен қабырғаны орнында қалдыруға тырысады, бірақ кейде қателеседі — әсіресе панорамалық әйнекпен.</p></details><details><summary>Сметаға не кірмейді?</summary><p>Жиһаз, тұрмыстық техника, сантехника және ескі жиһазды шығару. Жуынатын бөлме мен ас үйді бөлек бөлме етіп есептеңіз — оларда өз плиткасы мен жұмысы бар.</p></details><details><summary>Менің фотом қайда кетеді?</summary><p>Фото модельге өңдеуге жіберіледі және біздің серверде сақталмайды. Соңғы есеп тек сіздің браузеріңізде сақталады, бет жаңартылғанда жоғалмас үшін.</p></details><details><summary>Бұл тегін бе?</summary><p>Смета және бригада бағасын тексеру — тегін. «Жөндеуден кейін» суреті — сайттың ортақ күндік лимиті бітпесе, күніне біреуі тегін; көбірек — 490 ₸-ден бастап пакетпен.</p></details><!--faq:end--></section>
     <section class="final card">
@@ -127,10 +135,6 @@
 
   <section id="work" class="work" hidden>
     <div class="visual">
-      <details class="more saves-top" id="savesBox" hidden><summary><span data-t="savesTitle">Менің сметаларым</span> <small class="muted" id="savesCount"></small></summary>
-        <p class="muted small" data-t="savesLead">Осы браузерде өздігінен сақталады. Ашу үшін басыңыз.</p>
-        <ul class="saves" id="savesList"></ul>
-      </details>
       <div class="card shared" id="sharedBox">
         <h2 id="boxTitle">Сізге смета жіберді</h2>
         <p class="muted" id="boxText"></p>
@@ -156,11 +160,19 @@
         <button type="button" class="ghost" id="retry" data-t="retry">Тағы нұсқа</button>
         <label class="ghost"><input id="file2" class="sr-only" type="file" accept="image/*"><span data-t="newPhoto">Басқа фото</span></label>
       </div>
+      <details class="more shop-look" id="shopLook" hidden><summary data-t="lookTitle">Суреттегідей — Kaspi-ден табу</summary>
+        <p class="muted small" data-t="lookLead">Осы суреттің стиліндегі және осы бөлмеге арналған заттар. Сілтеме Kaspi іздеуіне апарады — бағасы мен қалаңызда бар-жоғы сонда.</p>
+        <ul class="look-list" id="lookList"></ul>
+      </details>
       <button type="button" class="chip-btn video-btn" id="videoBtn" hidden><span id="videoBtnT">Ролик «до/после» для TikTok и Reels</span></button>
       <button type="button" class="link buy" id="buyBtn" hidden></button>
       <p class="free-note" id="freeNote" hidden></p>
       <button type="button" class="link invite-link" id="inviteLink" data-t="inviteBtn" hidden>Досыңызды шақырыңыз — +1 сурет</button>
       <p class="issues" id="issues" hidden></p>
+      <details class="more saves-top" id="savesBox" hidden><summary><span data-t="savesTitle">Менің сметаларым</span> <small class="muted" id="savesCount"></small></summary>
+        <p class="muted small" data-t="savesLead">Осы браузерде өздігінен сақталады. Ашу үшін басыңыз.</p>
+        <ul class="saves" id="savesList"></ul>
+      </details>
     </div>
 
     <div class="panel">
@@ -257,6 +269,7 @@
           <div class="plan-start"><label for="planStart" data-t="planStart">Жұмыс басталатын күн</label><input id="planStart" type="date"></div>
           <div class="plan-prog" id="planProg" hidden><div class="bar"><span id="planBar"></span></div><p id="planProgText" role="status"></p></div>
           <p class="plan-left" id="planLeft" role="status"></p>
+          <p class="plan-pay" id="planPay" hidden></p>
           <ol class="plan" id="planList"></ol>
           <p class="muted small" data-t="planNote">Жұмыс күндері Дс–Сб. Керме төбені шпаклёвкадан кейін өлшейді; кенепті 1–3 күнде жасайды — монтаж бір күн алуы үшін алдын ала тапсырыс беріңіз. Белгілер тек осы браузерде сақталады.</p>
           <div id="planBtns"><div class="row-btns"><button type="button" class="ghost" id="planShare" data-t="planShare">Жоспарды жіберу</button><button type="button" class="ghost" id="planIcs" data-t="planIcs">Күнтізбеге</button></div>
@@ -293,6 +306,12 @@
             <div class="quote-row"><input id="quoteIn" inputmode="numeric" placeholder="900 000" aria-describedby="quoteOut"><button type="submit" class="chip-btn" data-t="quoteBtn">Салыстыру</button></div>
             <p class="quote-out" id="quoteOut" role="status" hidden></p>
           </form>
+          <form class="quote ql" id="ql" autocomplete="off">
+            <label for="qlIn" data-t="qlLabel">Бригададан смета бар ма? Мәтінін қойыңыз — әр жолын тексереміз</label>
+            <textarea id="qlIn" rows="6" spellcheck="false" aria-describedby="qlOut"></textarea>
+            <div class="ql-btns"><button type="submit" class="chip-btn" data-t="qlBtn">Жол-жолымен тексеру</button><button type="button" class="ql-ex" id="qlEx" data-t="qlEx">Мысалмен көрсету</button></div>
+            <div class="quote-out ql-out" id="qlOut" role="status" hidden></div>
+          </form>
           </details>
 
           <details class="more" id="budBox"><summary data-t="budTitle">Бюджет бар ма? Неге жететінін көрсетеміз</summary>
@@ -312,6 +331,13 @@
               <div class="row-btns"><button type="submit" class="ghost" data-t="brandSave">Сақтау</button><button type="button" class="ghost" id="brandOff" data-t="brandOff">Алып тастау</button></div>
             </form>
             <p class="pay-ok" id="brandNow" role="status"></p>
+            <div class="ml-box" id="mlBox" hidden>
+              <p class="ml-title" data-t="mlTitle">Instagram мен 2GIS-ке арналған сілтемеңіз</p>
+              <p class="muted small" data-t="mlHint">Профиль басына немесе 2GIS карточкасына қойыңыз. Клиент бөлмесінің суретін жүктейді — сурет пен сіздің атыңыз жазылған сметаны көреді, ал «Шеберге жазу» батырмасы сіздің WhatsApp-қа апарады.</p>
+              <input class="ml-out" id="mlOut" readonly aria-label="Instagram мен 2GIS-ке арналған сілтемеңіз" data-ta="mlTitle">
+              <div class="row-btns"><button type="button" class="ghost" id="mlCopy" data-t="mlCopy">Сілтемені көшіру</button><button type="button" class="ghost" id="mlShare" data-t="mlShare">Жіберу</button></div>
+            </div>
+            <p class="muted small" id="mlNoPhone" hidden data-t="mlNoPhone">Телефон қосыңыз — сонда Instagram мен 2GIS-ке арналған сілтемеңіз шығады.</p>
           </details>
         </details>
         <div class="notes"><p class="muted small" id="checked"></p> <p class="muted small" data-t="notIncluded">Кірмейді: жиһаз, техника, сантехника, ескі жиһазды шығару.</p></div>
@@ -376,7 +402,7 @@
 </dialog>
 
 <div class="toast" id="toast" role="status" hidden></div>
-<link rel="modulepreload" href="/i18n.js"><link rel="modulepreload" href="/estimate.js"><link rel="modulepreload" href="/price-table.js">
+<link rel="modulepreload" href="/i18n.js"><link rel="modulepreload" href="/estimate.js"><link rel="modulepreload" href="/price-table.js"><link rel="modulepreload" href="/quote-lines.js">
 <script type="module" src="/app.js" onerror="try{navigator.sendBeacon((/(\.workers\.dev|^localhost|^127\.0\.0\.1)$/.test(location.hostname)?'':'https://remont-ai.protemir.workers.dev')+'/api/event',new Blob([JSON.stringify({e:'js_error',m:'module load'})],{type:'text/plain'}))}catch(e){}"></script>
 </body>
 </html>

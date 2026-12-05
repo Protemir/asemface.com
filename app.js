@@ -1,6 +1,7 @@
 import { T } from "./i18n.js";
 import { estimate, defaultScope, geometry, plan, reserveRate, flatJoin, TIERS, RESERVES, RATE } from "./estimate.js";
 import { priceTableHTML, sampleHTML, faqHTML, short, fmtDate } from "./price-table.js";
+import { checkLines } from "./quote-lines.js";
 
 const $ = (s) => document.querySelector(s);
 const ROOMS = ["bedroom", "living", "kitchen", "bathroom", "hallway", "kids", "office", "other"];
@@ -73,9 +74,14 @@ function applyLang() {
   for (const el of document.querySelectorAll("[data-talt]")) { const v = L.aria?.[el.dataset.talt]; if (v) el.alt = v; }
   if ($("a.brand") && !isLocal()) $("a.brand").href = S.lang === "kk" ? "/kk/" : "/";
   if ($("#ptMore")) $("#ptMore").href = S.lang === "kk" ? "/kk/remont/" : "/remont/";
+  if ($("#idxMore")) $("#idxMore").href = S.lang === "kk" ? "/kk/remont/indeks-cen/" : "/remont/indeks-cen/";
   if ($("#ckMore")) $("#ckMore").href = S.lang === "kk" ? "/kk/remont/priemka-remonta/" : "/remont/priemka-remonta/";
   if ($("#aiMore")) $("#aiMore").href = S.lang === "kk" ? "/kk/remont/dizayn-interera-neyroset/" : "/remont/dizayn-interera-neyroset/";
   document.title = L.metaTitle;
+  $("#qlIn")?.setAttribute("placeholder", L.qlPh);
+  if (zhkList && $("#zhkPick") && !$("#zhkPick").hidden) renderZhkPick();
+  if ($("#brandForm")) renderBrand(false);
+  if ($("#qlOut") && !$("#qlOut").hidden) checkQuoteLines();
   $("#room").innerHTML = ROOMS.map((r) => `<option value="${r}">${L.rooms[r]}</option>`).join("");
   $("#room").value = S.inp.room;
   $("#condSeg").innerHTML = CONDS.map((c) => `<button type="button" role="radio" data-v="${c}">${L.conds[c]}</button>`).join("");
@@ -189,6 +195,7 @@ function renderBudget() {
   if ($("#planBox")?.open) renderPlan();
   if ($("#diyBox")?.open) renderDiy();
   if (!$("#quoteOut").hidden) checkQuote(); // цена бригады сверяется с новой сметой
+  if ($("#qlOut") && !$("#qlOut").hidden) checkQuoteLines();
   if ($("#budOut") && !$("#budOut").hidden) renderBud(); // бюджет — тоже
   const d = S.prices?.checked ? fmtDate(S.prices.checked, S.lang) : "";
   $("#checked").textContent = L.pricesChecked(d);
@@ -491,6 +498,7 @@ function setPhoto(p) {
   flushSaves();
   // своё фото — уходим из режима «смета по ссылке»
   if (S.shared) { S.shared = false; history.replaceState(null, "", location.pathname); if (!S.ownLink) { delete S.inp.prices; delete S.inp.laborOnly; delete S.inp.reserve; } }
+  delete S.inp.whitebox; // «предчистовая» из ЖК — не про эту комнату
   S.manualMode = false; S.flatEdit = null; S.sharedStart = null; S.sharedNoStart = false; S.openPlan = false; dropToast(); // дата из чужой ссылки с планом к своему фото не относится
   $(".visual").classList.remove("no-photo");
   setHint();
@@ -581,7 +589,7 @@ async function render(style, again = false) {
   if (S.renders[key] && !again) { S.pending = null; showAfter(S.renders[key]); busy(null); save(); return; }
   // нет картинки этого стиля — не показываем чужую; «Ещё вариант» — старая видна под оверлеем, пока рисуется новая
   if (!S.renders[key]) singleView();
-  if (S.noAI) { busy(null); save(); toast(t().limit, { label: t().remindShort, ms: 12000, fn: remind }); return; } // «Ещё вариант» без квоты: старая картинка остаётся
+  if (S.noAI && S.noAI === new Date().toISOString().slice(0, 10)) { busy(null); save(); toast(t().limit, { label: t().remindShort, ms: 12000, fn: remind }); return; } // «Ещё вариант» без квоты: старая картинка остаётся
   if (S.rendering) { S.pending = { style, again }; busy(t().rendering); return; }
   S.rendering = true;
   busy(t().rendering); renderDesign();
@@ -597,7 +605,7 @@ async function render(style, again = false) {
   fd.append("device", deviceId()); // бесплатная картинка дня и купленные — по коду устройства
   try {
     const r = await fetch(API + "/api/render", { method: "POST", body: fd, signal: AbortSignal.timeout?.(150000) });
-    if (r.status === 429) { if (gen === S.gen) { S.noAI = true; toast(t().limit, { label: t().remindShort, ms: 12000, fn: remind }); } return; }
+    if (r.status === 429) { if (gen === S.gen) { S.noAI = new Date().toISOString().slice(0, 10); toast(t().limit, { label: t().remindShort, ms: 12000, fn: remind }); } return; }
     if (r.status === 402) { S.pending = null; refreshCredits(); const j = await r.json().catch(() => ({})); if (gen === S.gen && !$("#pay").open) openPay(j.reason === "site" ? "site" : "limit"); return; } // бесплатные кончились, купленных нет
     if (r.status === 409) { if (gen === S.gen) toast(t().renderBusy); return; } // прошлая картинка ещё рисуется (другая вкладка)
     const j = await r.json();
@@ -737,9 +745,45 @@ function videoType() {
   for (const v of ["video/mp4;codecs=avc1.42E01E", "video/mp4", "video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"]) { try { if (MediaRecorder.isTypeSupported(v)) return v; } catch {} }
   return "";
 }
+// ---------- как на картинке: вещи стиля и комнаты → поиск Kaspi ----------
+// слова поиска по стилю (как их ищут на Kaspi); комната задаёт набор мебели
+const LOOK_STYLE = {
+  scandi: { wood: "белый дуб", sofa: "светло-серый", rug: "светлый геометрия", chairs: "скандинавские", floor: "светлый дуб", paint: "белая матовая", curtains: "лен светлые", light: "светильник скандинавский", decor: "постер скандинавский", bedding: "лен", lamp: "скандинавский", extra: ["plants"] },
+  neoclassic: { wood: "неоклассика белый", sofa: "велюровый", rug: "классический бежевый", chairs: "велюровые", floor: "елочка дуб", paint: "бежевая матовая", curtains: "бархатные", light: "люстра неоклассика латунь", decor: "зеркало в раме золото", bedding: "сатин", lamp: "латунь", extra: ["molding"] },
+  minimal: { wood: "натуральное дерево", sofa: "бежевый", rug: "бежевый ворсовый", chairs: "дерево", floor: "дуб натуральный", paint: "теплый бежевый матовая", curtains: "бежевые блэкаут", light: "светодиодная лента", decor: "ваза керамика", bedding: "бежевый лен", lamp: "дерево", extra: ["plants"] },
+  kazakh: { wood: "светлое дерево", sofa: "песочный", rug: "текемет", chairs: "дерево", floor: "светлый дуб", paint: "белая теплая матовая", curtains: "песочные", light: "светильник дерево", decor: "ваза керамика", bedding: "хлопок", lamp: "дерево", extra: ["ornament", "textile"] },
+};
+const LOOK_ROOM = {
+  bedroom: [["bed", (s) => "кровать двуспальная " + s.wood], ["nightstand", (s) => "тумба прикроватная " + s.wood], ["wardrobe", (s) => "шкаф распашной " + s.wood], ["bedding", (s) => "постельное белье " + s.bedding], ["curtains", (s) => "шторы " + s.curtains]],
+  living: [["sofa", (s) => "диван " + s.sofa], ["coffee", (s) => "журнальный столик " + s.wood], ["tvstand", (s) => "тумба под телевизор " + s.wood], ["rug", (s) => "ковер " + s.rug], ["lamp", (s) => "торшер " + s.lamp], ["curtains", (s) => "шторы " + s.curtains]],
+  kitchen: [["dining", (s) => "стол обеденный " + s.wood], ["chairs", (s) => "стулья " + s.chairs], ["curtains", (s) => "шторы для кухни " + s.curtains]],
+  bathroom: [["vanity", (s) => "тумба с раковиной " + s.wood], ["mirror", () => "зеркало для ванной с подсветкой"], ["towels", () => "полотенца набор"]],
+  hallway: [["bench", (s) => "банкетка " + s.wood], ["mirror", () => "зеркало напольное"], ["hanger", (s) => "вешалка напольная " + s.wood]],
+  kids: [["kidbed", (s) => "кровать детская " + s.wood], ["desk", (s) => "стол письменный детский " + s.wood], ["rug", () => "ковер детский"], ["shelf", (s) => "стеллаж " + s.wood]],
+  office: [["desk", (s) => "стол письменный " + s.wood], ["officechair", () => "кресло офисное"], ["shelf", (s) => "стеллаж " + s.wood], ["desklamp", (s) => "лампа настольная " + s.lamp]],
+  other: [["sofa", (s) => "диван " + s.sofa], ["rug", (s) => "ковер " + s.rug], ["shelf", (s) => "стеллаж " + s.wood]],
+};
+const LOOK_COMMON = { floor: (s) => "ламинат " + s.floor, paint: (s) => "краска интерьерная " + s.paint, light: (s) => s.light, plants: () => "кашпо напольное", decor: (s) => s.decor, molding: () => "молдинги для стен", ornament: () => "панно казахский орнамент", textile: () => "сырмак" };
+const LOOK_WALL = { warm_white: "теплая белая", beige: "бежевая", greige: "серо-бежевая", sage: "зеленая шалфей", blue_grey: "серо-голубая", terracotta: "терракотовая", graphite: "графит темно-серая" };
+function renderShopLook(show) {
+  const box = $("#shopLook"); if (!box || !$("#lookList")) return;
+  box.hidden = !show;
+  if (!show) return;
+  const L = t(), base = LOOK_STYLE[S.style] || LOOK_STYLE.scandi, room = LOOK_ROOM[S.inp.room] ? S.inp.room : "other";
+  const wall = LOOK_WALL[design().wall], s = wall ? { ...base, paint: wall + " матовая" } : base;
+  const improve = havePick() === "improve" && S.inp.have; // при «улучшении» пол и стены не меняем
+  const items = [...LOOK_ROOM[room].map(([k, q]) => [k, q(s)]),
+    ...(room === "bathroom" || improve ? [] : [["floor", LOOK_COMMON.floor(s)]]), ...(room === "bathroom" ? [] : [["paint", LOOK_COMMON.paint(s)]]),
+    ["light", LOOK_COMMON.light(s)], ...s.extra.map((k) => [k, LOOK_COMMON[k](s)]), ["decor", LOOK_COMMON.decor(s)]];
+  const seen = new Set();
+  const html = items.filter(([k]) => !seen.has(k) && seen.add(k)).map(([k, q]) => `<li><a href="https://kaspi.kz/shop/search/?text=${encodeURIComponent(q)}" target="_blank" rel="noopener nofollow" data-look="${k}">${esc(L.look[k] || k)}</a></li>`).join("");
+  setHTML($("#lookList"), html);
+}
 function renderVideoBtn() {
   const b = $("#videoBtn"); if (!b) return;
-  b.hidden = !VIDEO_OK || !S.photo || !curRender() || !S.results || !!(S.shared && S.example) || $("#compare").classList.contains("single");
+  const look = !!(S.photo && curRender() && S.results && !(S.shared && S.example) && !$("#compare").classList.contains("single"));
+  renderShopLook(look);
+  b.hidden = !VIDEO_OK || !look;
   $("#videoBtnT").textContent = S.videoBusy ? t().videoMaking : t().videoBtn; // и при смене языка посреди сборки
 }
 async function makeVideo() {
@@ -909,7 +953,7 @@ function askAdvice() {
   const what = fl ? `${L.flatTitle} (${L.flatRooms(S.flat.length)}, ${fmtNum(Math.round(flatArea() * 10) / 10)} м²) · ${L[S.inp.city]}` : `${L.rooms[S.inp.room]} ${fmtNum(g.floor)} м² · ${L[S.inp.city]}`;
   track("ask_advice");
   // квартиру ссылкой не передать — тогда ссылка на сайт, без кнопок ответа
-  shareText(L.askText(what, ...TIERS.map((tr) => fmt(fl ? ft[tr] : S.results[tr].total) + lo), fl ? siteOrigin() + "/" : shareLink() + "&ask"));
+  shareText(L.askText(what, ...TIERS.map((tr) => fmt(fl ? ft[tr] : S.results[tr].total) + lo), fl ? siteOrigin() + (S.lang === "kk" ? "/kk/" : "/") : shareLink() + "&ask"));
 }
 function renderAskVote(on) {
   const box = $("#askVote"); box.hidden = !on || !S.results;
@@ -982,6 +1026,7 @@ function sanitizeInp(i) {
   }
   if (o.reserve != null && ![0, 0.05, 0.1].includes(o.reserve)) delete o.reserve;
   if (o.laborOnly != null) o.laborOnly = o.laborOnly === true;
+  if (o.whitebox != null) { if (o.whitebox === true) o.whitebox = true; else delete o.whitebox; }
   return o;
 }
 // комнаты квартиры из хранилища: только с данными, id — число или строка
@@ -1070,7 +1115,7 @@ function writeSaves() {
   }
 }
 // служебное (что запомнено в «Улучшить», пустые поля) смету не меняет
-function cleanInp(i) { const o = { ...(i || {}) }; delete o.haveImp; delete o.havePick; delete o.haveScreed; for (const k of Object.keys(o)) if (o[k] == null) delete o[k]; return o; }
+function cleanInp(i) { const o = { ...(i || {}) }; delete o.haveImp; delete o.havePick; delete o.haveScreed; if (o.prices && typeof o.prices === "object" && !Object.keys(o.prices).length) delete o.prices; for (const k of Object.keys(o)) if (o[k] == null) delete o[k]; return o; }
 const saveSig = (x) => JSON.stringify(x.flat ? [x.tier, x.flat.map(({ id, ...f }) => ({ ...f, inp: cleanInp(f.inp) }))] : [cleanInp(x.inp), x.tier]);
 const GONE_KEY = "remont:savesGone";
 function goneSigs() { try { const a = JSON.parse(localStorage.getItem(GONE_KEY) || "[]"); return Array.isArray(a) ? a.filter((g) => g && Date.now() - g.at < 864e5).map((g) => g.sig) : []; } catch { return []; } }
@@ -1151,9 +1196,39 @@ const FLAT_TPL = {
   3: [["living", 4, 5, 2], ["bedroom", 3.3, 4, 1], ["kids", 3, 3.8, 1], ["kitchen", 3.2, 3.5, 1], ["bathroom", 1.7, 2.3, 0], ["bathroom", 1.5, 1.7, 0], ["hallway", 1.6, 6, 0, 5]],
 };
 const flatCity = (c) => (c === "a" ? "almaty" : c === "s" ? "astana" : null);
-function startFlat(k, c) {
-  const tpl = FLAT_TPL[k]; if (!tpl) return;
-  if (S.photo && !confirm(t().openConfirm)) return;
+function renderZhkPick() {
+  if (!zhkList) return;
+  const L = t(), sel = $("#zhkSel"), cur = sel.value;
+  sel.innerHTML = ["astana", "almaty"].map((c) => `<optgroup label="${esc(L[c])}">${zhkList.filter((z) => z.city === c).map((z) => `<option value="${esc(z.slug)}">${esc(z.name)}</option>`).join("")}</optgroup>`).join("");
+  if (cur && zhkList.some((z) => z.slug === cur)) sel.value = cur;
+  else { const z = zhkList.find((x) => x.city === S.inp.city); if (z) sel.value = z.slug; }
+  renderZhkInfo();
+}
+function renderZhkInfo() {
+  const L = t(), z = zhkList?.find((x) => x.slug === $("#zhkSel").value);
+  $("#zhkInfo").textContent = z ? L.zhkInfo(z, (z.alt ? [z.finish, z.alt] : [z.finish]).map((f) => L.zhkFin[f]).join(" / ")) : "";
+  for (const b of document.querySelectorAll("#zhkK button")) b.disabled = !z?.areas?.[b.dataset.k];
+}
+// ЖК: список с площадями и потолками (собирает tools/gen-seo.mjs из zhk-data.mjs)
+let zhkList = null;
+async function loadZhk() {
+  if (zhkList) return zhkList;
+  const r = await fetch("/zhk.json", { cache: "no-cache" }); if (!r.ok) throw new Error("zhk " + r.status);
+  const a = await r.json(); if (!Array.isArray(a)) throw new Error("zhk");
+  return (zhkList = a.filter((z) => z && /^[a-z0-9-]{2,40}$/.test(z.slug) && ["astana", "almaty"].includes(z.city) && z.ceil >= 2.4 && z.ceil <= 4.5 && z.areas));
+}
+async function startZhk(slug, k, fin) {
+  let z = null;
+  try { z = (await loadZhk()).find((x) => x.slug === slug); } catch {}
+  const a = z?.areas?.[k];
+  if (!z || !Array.isArray(a)) { if (!z) toast(t().zhkFail); return startFlat(k, z?.city || null); }
+  const f = fin === "w" ? "whitebox" : fin === "b" ? "bare" : z.finish;
+  const total = Math.round(((+a[0] + +a[1]) / 2) * 10) / 10;
+  if (startFlat(k, z.city, { area: total * 0.9, h: z.ceil, wb: f === "whitebox", name: z.name, fin: f }) !== false) track("zhk_open");
+}
+function startFlat(k, c, o = null) {
+  const tpl = FLAT_TPL[k]; if (!tpl) return false;
+  if (S.photo && !confirm(t().openConfirm)) return false;
   flushSaves();
   if (S.photo) { URL.revokeObjectURL(S.photo.url); S.photo = null; S.renders = {}; S.gen++; renderBuy(); }
   if (S.analyzing) { S.analyzing = false; setFormWait(false); busy(null); }
@@ -1163,10 +1238,15 @@ function startFlat(k, c) {
   S.saveId = null;
   if (S.shared) { S.shared = false; history.replaceState(null, "", location.pathname); }
   S.example = S.ownLink = S.askLink = S.ptLink = false; S.sharedStart = null; S.sharedNoStart = false; S.openPlan = false; dropToast(); 
+  // ЖК: шаблон растягиваем до площади пола квартиры (санузлы как есть), потолки ЖК, новостройка — как на страницах ЖК
+  const base = tpl.reduce((s, r) => s + r[1] * r[2], 0), wet = tpl.filter((r) => r[0] === "bathroom").reduce((s, r) => s + r[1] * r[2], 0);
+  const kx = o?.area ? Math.sqrt(Math.max(0.4, (o.area - wet) / (base - wet))) : 1;
   S.flat = tpl.map(([room, width, length, windows, doors = 1], j) => {
-    const inp = { city, room, width, length, height: 2.7, windows, doors, condition: "needs_full" };
+    const kk = room === "bathroom" ? 1 : kx;
+    const inp = { city, room, width: Math.min(15, Math.round(width * kk * 100) / 100), length: Math.min(15, Math.round(length * kk * 100) / 100), height: o?.h || 2.7, windows, doors, condition: o ? "bare" : "needs_full" };
     inp.scope = defaultScope(inp);
     if (room === "hallway") inp.scope.doors = false; // проёмы прихожей — это двери комнат, они уже в комнатах
+    if (o?.wb) { inp.whitebox = true; inp.scope.screed = false; } // предчистовая: стяжка и штукатурка уже есть
     return { id: t0 + j, inp };
   });
   saveFlat();
@@ -1176,13 +1256,14 @@ function startFlat(k, c) {
   window.scrollTo({ top: 0 });
   track("flat_tpl");
   const L = t();
-  if (prev.length) toast(L.flatReplaced, { label: L.undo, fn: () => {
+  const msg = o?.name ? L.zhkOpened(o.name, k, fmtNum(flatArea()), String(o.h).replace(".", ","), L.zhkFin[o.fin] || "") : L.flatReplaced;
+  if (prev.length) toast(msg, { label: L.undo, fn: () => {
     clearTimeout(savesTimer); savesTimer = 0;
     const nid = S.saveId; if (nid && nid !== ps.saveId) { storeSaves(loadSaves().filter((x) => x.id !== nid)); renderSaves(); }
     Object.assign(S, ps, { flat: prev });
     saveFlat(); buildScope(); syncForm(); recalc();
   } });
-  else toast(L.flatReplaced);
+  else toast(msg);
   S.scrollFlat = true;
   requestAnimationFrame(() => { const fl = $("#flat"); if (!fl || fl.hidden) return; S.scrollFlat = false; fl.scrollIntoView({ behavior: "smooth", block: "start" }); fl.setAttribute("tabindex", "-1"); fl.focus({ preventScroll: true }); });
 }
@@ -1249,7 +1330,7 @@ const cleanTail = (s) => s.replace(/[\uD800-\uDFFF]/g, (c, i, str) => (/[\uD800-
 function shareLink() {
   const i = S.inp, sc = { ...defaultScope(i), ...(i.scope || {}) };
   const bits = SCOPE_KEYS.map((k) => (sc[k] ? 1 : 0)).join("");
-  const q = [i.city === "almaty" ? "a" : "s", i.room, i.width, i.length, i.height, i.windows, i.doors, i.condition, bits, sc.wallFinish === "wallpaper" ? "w" : "p", S.tier, sc.ceilingType === "paint" ? "c" : "s", sc.floorType === "tile" ? "t" : "l", i.laborOnly ? "o" : "m",
+  const q = [i.city === "almaty" ? "a" : "s", i.room, i.width, i.length, i.height, i.windows, i.doors, i.condition, bits, sc.wallFinish === "wallpaper" ? "w" : "p", S.tier, sc.ceilingType === "paint" ? "c" : "s", sc.floorType === "tile" ? "t" : "l", i.whitebox ? (i.laborOnly ? "x" : "w") : i.laborOnly ? "o" : "m",
     "", "", ""];
   const pr = Object.entries(i.prices || {}).filter(([k, v]) => /^[a-z_]+@(econ|mid|premium)$/.test(k) && +v > 0).map(([k, v]) => `${k}.${Math.round(v)}`).join(",");
   const br = activeBrand() ? `${activeBrand().name}|${(activeBrand().phone || "").replace(/[^\d+]/g, "")}` : "";
@@ -1258,7 +1339,7 @@ function shareLink() {
   q[14] = pr || br ? `${res}.${tailSum(`${pr}~${cleanTail(br)}`)}` : res; q[15] = pr; q[16] = br;
   q.splice(17);
   const qs = q.join("~").replace(/~+$/, "");
-  return `${siteOrigin()}/#e=${encodeURIComponent(qs.replace(/[\uD800-\uDFFF]/g, (c, i, str) => (/[\uD800-\uDBFF]/.test(c) && /[\uDC00-\uDFFF]/.test(str[i + 1] || "")) || (/[\uDC00-\uDFFF]/.test(c) && /[\uD800-\uDBFF]/.test(str[i - 1] || "")) ? c : ""))}`;
+  return `${siteOrigin()}${S.lang === "kk" ? "/kk/" : "/"}#e=${encodeURIComponent(qs.replace(/[\uD800-\uDFFF]/g, (c, i, str) => (/[\uD800-\uDBFF]/.test(c) && /[\uDC00-\uDFFF]/.test(str[i + 1] || "")) || (/[\uDC00-\uDFFF]/.test(c) && /[\uD800-\uDBFF]/.test(str[i - 1] || "")) ? c : ""))}`;
 }
 function openShared() {
   const m = location.hash.match(/^#e=([^&]+)/);
@@ -1280,7 +1361,8 @@ function openShared() {
   if (/^[01]{6,7}$/.test(p[8])) SCOPE_KEYS.forEach((k, j) => { if (j < p[8].length) inp.scope[k] = p[8][j] === "1"; });
   if (p[11] === "c") inp.scope.ceilingType = "paint";
   if (p[12] === "t") inp.scope.floorType = "tile";
-  if (p[13] === "o") inp.laborOnly = true;
+  if (p[13] === "o" || p[13] === "x") inp.laborOnly = true;
+  if ((p[13] === "w" || p[13] === "x") && cond === "bare") inp.whitebox = true;
   const [resv, sum] = String(p[14] || "").split(".");
   if (["0", "5", "10"].includes(resv)) inp.reserve = +resv / 100;
   // хвост обрезан (сумма не сходится) — свои цены и мастера не берём: лучше рыночные цены, чем искажённые
@@ -1374,7 +1456,7 @@ function phoneError(show) {
 const CONTACT_KEY = "remont:contact";
 // Смету прислал мастер (по ссылке) — клиент связывается с ним, а не уходит к нам в заявку: иначе мастер не станет пользоваться сервисом
 function brandContact() {
-  const sb = S.shared && !S.example && !S.ownLink && S.sharedBrand;
+  const sb = (S.shared && !S.example && !S.ownLink && S.sharedBrand) || (!(S.shared && S.example) && viaBrand());
   if (!sb) return null;
   const d = (sb.phone || "").replace(/\D/g, "");
   return d ? { name: sb.name, href: `https://wa.me/${d}` } : null;
@@ -1390,15 +1472,54 @@ function renderLeadCta() {
 const BRAND_KEY = "remont:brand";
 const cleanName = (v) => [...String(v || "").replace(/(?!\u200D)[\p{C}\u200B-\u200F\u202A-\u202E\u2066-\u2069]/gu, "").replace(/[<>~|]/g, "").trim()].slice(0, 40).join("");
 try { const b = JSON.parse(localStorage.getItem(BRAND_KEY) || "null"); const nm = cleanName(b?.name); if (nm) S.brand = { name: nm, phone: normPhone(b.phone) || "" }; } catch {}
-const activeBrand = () => S.brand || (S.shared && !S.example && !S.ownLink && S.sharedBrand) || null;
+const VIA_KEY = "remont:via", VIA_DAYS = 30;
+// ?m=Имя~77011234567 — имя без служебных знаков, телефон только казахстанский +7 и 10 цифр
+function parseVia(v) {
+  const i = String(v || "").lastIndexOf("~");
+  const name = cleanName(i < 0 ? v : String(v).slice(0, i)), d = i < 0 ? "" : String(v).slice(i + 1).replace(/\D/g, "");
+  return name ? { name, phone: /^7\d{10}$/.test(d) ? "+" + d : "" } : null;
+}
+S.via = null;
+try {
+  const m = new URLSearchParams(location.search).get("m");
+  if (m != null) {
+    S.via = parseVia(m); S.viaNew = !!S.via;
+    if (S.via) localStorage.setItem(VIA_KEY, JSON.stringify({ ...S.via, at: Date.now() }));
+    // ?m= из адреса убираем: перезагрузка не считается новым приходом, мастер и так запомнен
+    const q = new URLSearchParams(location.search); q.delete("m"); history.replaceState(history.state, "", location.pathname + (q.toString() ? "?" + q : "") + location.hash);
+  }
+  else { const o = JSON.parse(localStorage.getItem(VIA_KEY) || "null"); if (o && Date.now() - (+o.at || 0) < VIA_DAYS * 864e5) S.via = parseVia(o.name + "~" + String(o.phone || "").replace(/\D/g, "")); else if (o) localStorage.removeItem(VIA_KEY); }
+} catch {}
+// сам мастер (своё имя в этом браузере) — его бренд главнее; присланная смета — бренд того, кто прислал
+const viaBrand = () => (!S.brand && S.via) || null;
+const activeBrand = () => S.brand || (S.shared && !S.example && !S.ownLink && S.sharedBrand) || (!(S.shared && S.example) && viaBrand()) || null;
+function masterLink(b = S.brand) {
+  if (!b?.name) return "";
+  return siteOrigin() + (S.lang === "kk" ? "/kk/" : "/") + "?m=" + encodeURIComponent(b.name + "~" + String(b.phone || "").replace(/\D/g, "")) + "&s=master";
+}
+function renderVia() {
+  const v = viaBrand(), el = $("#viaMaster"); if (!el) return;
+  // чужая присланная смета показывает своего мастера — строку «от мастера по ссылке» не путаем с ней
+  const off = !v || (S.shared && !S.example && !S.ownLink && S.sharedBrand);
+  el.hidden = !!off;
+  if (!off) el.textContent = t().viaMaster(v.name, v.phone ? prettyPhone(v.phone).replace(/ /g, " ") : "");
+}
 const brandLine = (b) => t().brandFrom(b.name, b.phone ? prettyPhone(b.phone) : "");
 function renderBrand(fill = true) {
   const L = t(), f = $("#brandForm");
   if (fill) { f.name.value = S.brand?.name || ""; f.phone.value = S.brand?.phone ? prettyPhone(S.brand.phone) : ""; }
+  if (!fill && $("#brandNow").className === "field-err") { const k = $("#brandNow").dataset.err; if (k && L[k]) $("#brandNow").textContent = L[k]; } else {
   $("#brandNow").className = "pay-ok";
-  $("#brandNow").textContent = S.brand ? L.brandFrom(S.brand.name, S.brand.phone ? prettyPhone(S.brand.phone) : "") : "";
+  $("#brandNow").textContent = S.brand ? L.brandFrom(S.brand.name, S.brand.phone ? prettyPhone(S.brand.phone).replace(/ /g, " ") : "") : "";
+  }
   $("#brandOff").hidden = !S.brand;
   if (S.brand && fill) { $("#brand").open = true; $("#moreBox").open = true; }
+  if ($("#mlBox")) {
+    const ok = !!(S.brand && S.brand.phone);
+    $("#mlBox").hidden = !ok; $("#mlNoPhone").hidden = !S.brand || ok;
+    $("#mlOut").value = ok ? masterLink() : "";
+  }
+  renderVia();
 }
 
 // ---------- оплата картинок: код устройства, баланс, окно пакетов, перевод на Kaspi ----------
@@ -1741,6 +1862,12 @@ function planStart() {
   if (x.getDay() === 0) x.setDate(x.getDate() + 1);
   return x;
 }
+// оплата бригаде: доля работ этапа (по нашим расценкам; проценты переносятся на цену любой бригады)
+function stagePay(r, s) {
+  const all = r.labor.reduce((a, l) => a + l.sum, 0);
+  const sum = r.labor.filter((l) => s.works.includes(l.id)).reduce((a, l) => a + l.sum, 0);
+  return { sum: sum > 0 ? Math.max(1000, Math.round(sum / 1000) * 1000) : 0, pct: all > 0 ? Math.max(1, Math.round((sum / all) * 100)) : 0, all };
+}
 function renderPlan() {
   const L = t(), r = S.results?.[S.tier];
   if (!r) return;
@@ -1749,7 +1876,11 @@ function renderPlan() {
   { const m = new Date(); m.setDate(m.getDate() - 120); $("#planStart").min = isoDay(m); }
   const day = (n, dative) => fmtDate(addWorkdays(n, start), S.lang, { year: false, short: true, dative });
   $("#planBtns").hidden = !p.stages.length; // на пустой смете отправлять и копировать нечего
+  const payAll = r.labor.reduce((a, l) => a + l.sum, 0);
+  if ($("#planPay")) $("#planPay").hidden = !(p.stages.length && payAll > 0);
+  if (payAll > 0 && $("#planPay")) setHTML($("#planPay"), `${esc(L.planPayHead(fmt(payAll), fmt(Math.round(payAll * 0.3 / 1000) * 1000)))} <a href="${S.lang === "kk" ? "/kk" : ""}/remont/priemka-remonta/" target="_blank" rel="noopener">${esc(L.planChkAll)}</a>`);
   if (!p.stages.length) { $("#planList").innerHTML = `<li class="muted">${esc(L.planEmpty)}</li>`; $("#planLeft").textContent = ""; $("#planProg").hidden = true; return; }
+  const openChk = new Set([...$("#planList").querySelectorAll(".pl-chk[open]")].map((d) => d.dataset.st)); // раскрытые проверки не схлопываем при перерисовке
   $("#planList").innerHTML = p.stages.map((s) => {
     const when = s.from === s.to ? day(s.from) : `${day(s.from)} – ${day(s.to)}`;
     const works = s.works.map((id, k) => { const w = L.work[id] || id; return k ? w.charAt(0).toLowerCase() + w.slice(1) : w; }).join(", ");
@@ -1760,6 +1891,8 @@ function renderPlan() {
     const dk = doneKey(s), dn = !!done[dk];
     return `<li class="pl-st${dn ? " done" : ""}"><label class="pl-done"><input type="checkbox" data-done="${esc(dk)}"${dn ? " checked" : ""} aria-label="${esc(L.planDone + ": " + (L.planSt[s.key] || s.key))}"><span>${esc(L.planDone)}</span></label><div class="pl-h"><b>${esc(L.planSt[s.key] || s.key)}</b><span class="pl-d">${esc(L.planDays(s.from, s.to))} · ${esc(when)}</span></div>
       ${works ? `<p class="q">${esc(works)}${s.dry ? ` · ${esc(L.planDry(s.dry))}` : ""}</p>` : ""}
+      ${(() => { const pay = stagePay(r, s), ch = L.planChecks?.[s.key]; return (pay.sum > 0 ? `<p class="pl-pay">${esc(L.planPay(fmt(pay.sum)))} <span>· ${esc(L.planPayPct(pay.pct))}</span></p>` : "")
+        + (ch && (s.works.length || s.key === "ceiling") ? `<details class="pl-chk" data-st="${esc(s.key)}"${openChk.has(s.key) ? " open" : ""}><summary>${esc(L.planChk)}</summary><ul>${ch.map((c) => `<li>${esc(c)}</li>`).join("")}</ul></details>` : ""); })()}
       ${buys ? `<p class="pl-by">${esc(L.planBuyBy(day(s.from, true)))}</p><ul class="pl-list">${buys}</ul>` : ""}</li>`;
   }).join("");
   renderPlanLeft();
@@ -1871,7 +2004,9 @@ function planIcs() {
     const from = addWorkdays(s.from, start);
     const works = s.works.map((id, k) => { const w = L.work[id] || id; return k ? w.charAt(0).toLowerCase() + w.slice(1) : w; }).join(", ");
     const buys = s.buy.map((m) => `${L.mat[m.id] || m.name}: ${fmtNum(m.qty)} ${matUnit(m)} — ${fmt(m.sum)}`).join("\n");
-    const desc = [works, buys ? `${L.planBuyBy(fmtDate(from, S.lang, { year: false, dative: true }))}:\n${buys}` : ""].filter(Boolean).join("\n\n");
+    const pay = stagePay(r, s), ch = s.works.length || s.key === "ceiling" ? L.planChecks?.[s.key] || [] : [];
+    const payTxt = [pay.sum > 0 ? `${L.planPay(fmt(pay.sum))} · ${L.planPayPct(pay.pct)}` : "", ch.length ? `${L.planChk}:\n${ch.map((c) => "— " + c).join("\n")}` : ""].filter(Boolean).join("\n");
+    const desc = [works, payTxt, buys ? `${L.planBuyBy(fmtDate(from, S.lang, { year: false, dative: true }))}:\n${buys}` : ""].filter(Boolean).join("\n\n");
     // рабочие дни этапа подряд, без воскресений
     const runs = [];
     for (let n = Math.floor(s.from); n <= Math.max(Math.floor(s.from), Math.ceil(s.to)); n++) {
@@ -2101,6 +2236,55 @@ function checkQuote(byUser = false) {
   if (byUser) track("quote_check");
 }
 
+// ---------- смета бригады по строчкам: расценки против рынка, ошибки счёта, объём, чего нет ----------
+function ourLabor() {
+  // часть квартиры — сравниваем со всей квартирой (бригада обычно присылает смету целиком)
+  const flat = S.flatEdit && S.flat.length > 1;
+  if (!flat) return { flat, labor: S.results[S.tier].labor };
+  const m = new Map();
+  for (const f of S.flat) for (const l of estimate(f.inp, S.tier, S.prices).labor) { const o = m.get(l.id); if (o) { o.qty = Math.round((o.qty + l.qty) * 10) / 10; o.sum += l.sum; } else m.set(l.id, { ...l }); }
+  return { flat, labor: [...m.values()] };
+}
+function checkQuoteLines(byUser = false) {
+  const L = t(), out = $("#qlOut"), txt = $("#qlIn").value;
+  if (!S.results || !S.prices) return;
+  if (!txt.trim()) { out.hidden = true; return; }
+  const ours = ourLabor();
+  const res = checkLines(txt, { P: S.prices, city: S.inp.city, ours: { labor: ours.labor } });
+  const items = res.rows.filter((r) => r.kind === "labor" || r.kind === "mat" || r.kind === "unknown");
+  if (!res.found) { out.hidden = false; out.className = "quote-out ql-out bad"; out.textContent = L.qlEmpty; if (byUser) track("quote_lines"); return; }
+  const U = L.qlUnits, unitTxt = (u) => U[u] ?? "";
+  const nameOf = (r) => (r.kind === "labor" ? L.work[r.key] : r.kind === "mat" ? L.mat[r.key] : "") || "";
+  const li = (r) => {
+    const v = [];
+    if (r.mathErr) v.push(`<span class="ql-v ql-err">${esc(L.qlMath(fmt(r.mathErr.expect)))}</span>`);
+    if (r.verdict) {
+      const cls = r.verdict.lvl === "ok" ? "ql-ok" : r.verdict.lvl === "high" ? "ql-high" : "ql-warn";
+      const txt = r.verdict.lvl === "high" ? L.qlHigh(r.verdict.pct) : r.verdict.lvl === "low" ? L.qlLow(r.verdict.pct) : r.kind === "mat" ? L.qlOkMat : L.qlOk(L.tiers[r.verdict.tier]);
+      const mk = r.kind === "labor" ? L.qlMarket(fmtNum(r.market.econ), fmt(r.market.premium), unitTxt(r.unit)) : L.qlMarket(fmtNum(r.market.lo), fmt(r.market.hi), unitTxt(r.unit));
+      v.push(`<span class="ql-v ${cls}">${esc(txt)}</span> <span class="q">· ${esc(mk)}</span>`);
+    }
+    if (r.qtyMore) v.push(`<span class="ql-v ql-warn">${esc(L.qlMore(fmtNum(r.qtyMore.ours) + " " + unitTxt(r.unit), r.qtyMore.pct))}</span>`);
+    if (r.kind === "unknown") v.push(`<span class="ql-v q">${esc(L.qlUnknown)}</span>`);
+    else if (!v.length) v.push(`<span class="ql-v q">${esc(L.qlUnknown)}</span>`);
+    const nm = nameOf(r);
+    return `<li>${nm ? `<b>${esc(nm)}</b>` : ""}<span class="ql-line">${esc(r.line.slice(0, 160))}</span>${v.join("<br>")}</li>`;
+  };
+  const bad = items.filter((r) => r.mathErr || r.verdict?.lvl === "high" || r.qtyMore).length;
+  let h = `<p class="ql-sum">${esc(L.qlHead(res.found, items.length))} ${esc(L.qlScope(ours.flat))}</p>`;
+  // сначала то, что требует внимания
+  h += `<ul>${items.slice().sort((a, b) => (+!!(b.mathErr || b.verdict?.lvl === "high" || b.qtyMore || b.verdict?.lvl === "low")) - (+!!(a.mathErr || a.verdict?.lvl === "high" || a.qtyMore || a.verdict?.lvl === "low"))).map(li).join("")}</ul>`;
+  if (res.total && res.linesSum && items.every((r) => r.sum != null)) {
+    const diff = Math.abs(res.total - res.linesSum);
+    h += diff > Math.max(1000, res.total * 0.01) ? `<p class="ql-warn">${esc(L.qlTotalDiff(fmt(res.linesSum), fmt(res.total), fmt(diff)))}</p>` : `<p class="ql-ok">${esc(L.qlTotalOk(fmt(res.total)))}</p>`;
+  }
+  if (res.prepay?.pct) h += `<p class="${res.prepay.pct > 30 ? "ql-warn" : "ql-ok"}">${esc(L.qlPrepay(res.prepay.pct))}</p>`;
+  if (res.missing.length) h += `<p><b>${esc(L.qlMissing)}</b> ${esc(res.missing.map((k) => (L.work[k] || k).toLowerCase()).join(", "))}. ${esc(L.qlMissingNote)}</p>`;
+  h += `<p class="ql-note">${esc(L.qlNote)}</p>`;
+  out.hidden = false; out.className = "quote-out ql-out" + (bad ? " has-bad" : ""); out.innerHTML = h;
+  if (byUser) track("quote_lines");
+}
+
 function downloadCsv() {
   if (!S.results) return;
   const L = t(), r = S.results[S.tier];
@@ -2147,7 +2331,15 @@ function updateDock() {
   document.body.classList.toggle("has-dock", !!r && !$("#work").hidden);
   if (r) { $("#dockTier").textContent = `${t().tiers[S.tier]} · ${r.days} ${t().daysShort}${r.laborOnly ? ` · ${t().laborShort}` : ""}`; $("#dockTotal").textContent = "≈ " + fmt(r.total); }
 }
+// колонка с картинкой (компьютер): помещается в окно — липнет под шапкой; выше окна — липнет низом, всё под картинкой достижимо
+function stickVisual() {
+  const v = $(".visual"); if (!v) return;
+  const set = () => { const top = Math.min(72, innerHeight - v.offsetHeight - 12); v.style.setProperty("--vis-top", Math.round(top) + "px"); };
+  if ("ResizeObserver" in window) new ResizeObserver(set).observe(v);
+  addEventListener("resize", set); set();
+}
 function watchActions() {
+  stickVisual();
   if (!("IntersectionObserver" in window)) return;
   new IntersectionObserver((es) => { actionsVisible = es.some((e) => e.isIntersecting); updateDock(); }).observe($(".actions"));
 }
@@ -2200,6 +2392,7 @@ function bind() {
   $("#condSeg").onclick = (e) => {
     const b = e.target.closest("button"); if (!b) return;
     S.inp.condition = b.dataset.v; S.inp.havePick = null;
+    if (b.dataset.v !== "bare") delete S.inp.whitebox;
     // состояние меняет галочки «что делаем», но не выбор материалов: стены, потолок, пол остаются как выбрал человек
     const prev = { ...defaultScope(S.inp), ...(S.inp.scope || {}) };
     S.inp.scope = haveFill({ ...defaultScope(S.inp), wallFinish: prev.wallFinish, ceilingType: prev.ceilingType, floorType: prev.floorType });
@@ -2275,6 +2468,10 @@ function bind() {
     if (g.id !== "styles") n.click();
   });
   $("#quote").onsubmit = (e) => { e.preventDefault(); checkQuote(true); };
+  if ($("#ql") && $("#qlEx")) {
+  $("#ql").onsubmit = (e) => { e.preventDefault(); checkQuoteLines(true); };
+  $("#qlEx").onclick = () => { $("#qlIn").value = t().qlExample; checkQuoteLines(true); $("#qlOut").scrollIntoView({ behavior: "smooth", block: "nearest" }); };
+  }
   if ($("#bud")) {
     try { const b = localStorage.getItem(BUD_KEY); if (b) $("#budIn").value = b; } catch {}
     $("#bud").onsubmit = (e) => {
@@ -2429,19 +2626,49 @@ function bind() {
   $("#savesList").onclick = onSavesClick;
   $("#savesHeroList").onclick = onSavesClick;
   $("#flatQuick").onclick = (e) => { const b = e.target.closest("button[data-k]"); if (b) startFlat(+b.dataset.k); };
+  if ($("#zhkBtn") && $("#zhkPick")) {
+  $("#zhkBtn").onclick = async () => {
+    const box = $("#zhkPick"), open = box.hidden;
+    box.hidden = !open; $("#zhkBtn").setAttribute("aria-expanded", String(open));
+    if (!open) return;
+    try { await loadZhk(); renderZhkPick(); $("#zhkSel").focus(); } catch { box.hidden = true; $("#zhkBtn").setAttribute("aria-expanded", "false"); toast(t().zhkFail); }
+  };
+  $("#zhkSel").onchange = () => renderZhkInfo();
+  $("#zhkK").onclick = (e) => { const b = e.target.closest("button[data-k]"); const sl = $("#zhkSel").value; if (b && sl) startZhk(sl, +b.dataset.k); };
+  }
+  $("#planList").addEventListener("click", (e) => { const d = e.target.closest?.(".pl-chk > summary")?.parentElement; if (d && !d.open) track("plan_check"); });
+  if ($("#shopLook") && $("#lookList")) {
+  $("#shopLook").addEventListener("toggle", () => { if ($("#shopLook").open) track("shop_look"); });
+  $("#lookList").addEventListener("click", (e) => { if (e.target.closest("a[data-look]")) track("shop_look_go"); });
+  }
   $("#buyBtn").onclick = () => openPay("more");
   if ($("#remindBtn")) $("#remindBtn").onclick = remind;
   $("#brandForm").onsubmit = (e) => {
     e.preventDefault();
     const fd = new FormData(e.target), L = t();
     const name = cleanName(fd.get("name"));
-    if (!name) { $("#brandNow").className = "field-err"; $("#brandNow").textContent = L.brandNeedName; return; }
+    if (!name) { $("#brandNow").className = "field-err"; $("#brandNow").dataset.err = "brandNeedName"; $("#brandNow").textContent = L.brandNeedName; return; }
     const rawPhone = String(fd.get("phone") || "").trim(), phone = normPhone(rawPhone) || "";
-    if (rawPhone && !phone) { $("#brandNow").className = "field-err"; $("#brandNow").textContent = L.phoneErr; return; }
+    if (rawPhone && !phone) { $("#brandNow").className = "field-err"; $("#brandNow").dataset.err = "phoneErr"; $("#brandNow").textContent = L.phoneErr; return; }
     S.brand = { name, phone };
     try { localStorage.setItem(BRAND_KEY, JSON.stringify(S.brand)); } catch {}
     track("brand_on"); renderBrand(); if (S.results) renderBudget();
   };
+  if ($("#mlCopy")) {
+    $("#mlOut").addEventListener("focus", () => $("#mlOut").select());
+    $("#mlCopy").onclick = async () => {
+      const link = masterLink(); if (!link) return;
+      try { await navigator.clipboard.writeText(link); } catch { $("#mlOut").focus(); $("#mlOut").select(); try { document.execCommand("copy"); } catch {} }
+      track("master_link"); toast(t().mlCopied);
+    };
+    $("#mlShare").onclick = async () => {
+      const link = masterLink(); if (!link) return;
+      const text = t().mlShareText(S.brand.name, link);
+      track("master_link");
+      if (navigator.share) { try { await navigator.share({ text }); } catch {} return; }
+      window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank", "noopener");
+    };
+  }
   $("#brandOff").onclick = () => { S.brand = null; try { localStorage.removeItem(BRAND_KEY); } catch {} renderBrand(); if (S.results) renderBudget(); };
   $("#payClose").onclick = () => $("#pay").close();
   $("#packs").onclick = (e) => { const b = e.target.closest("[data-pack]"); if (b) choosePack(b.dataset.pack); };
@@ -2457,21 +2684,12 @@ watchActions();
 demoSlider();
 applyLang();
 renderBrand(); // мастер из прошлого захода: форма заполнена, «Ещё» раскрыто
+if (S.viaNew) track("master_open");
 {
   // вернулись с платёжной страницы Freedom Pay
   const q = new URLSearchParams(location.search).get("paid");
-  // на какой код начислено: Freedom Pay возвращает с номером счёта (пакет-код-время). Открылось в другом браузере —
-  // переходим на тот код, но только если на этом пусто (иначе чужая ссылка «?paid=1&inv=…» увела бы человека с его картинок)
-  const invDev = (new URLSearchParams(location.search).get("inv") || "").match(/^[a-z0-9]{2,4}-([A-HJ-NP-Z2-9]{10})-[a-z0-9]{4,12}$/)?.[1];
-  // сами не переключаем (чужая ссылка увела бы покупки человека на чужой код) — показываем код и кнопку
-  if (q === "1" && invDev && invDev !== deviceId()) setTimeout(async () => {
-    if (!S.credit) await refreshCredits();
-    if (!S.credit || S.credit.credits > 0 || S.credit.invite || loadSaves().length) return;
-    toast(t().payOtherDevice(codeText(invDev)), { label: t().payOtherDeviceBtn, ms: 20000, fn: () => {
-      try { localStorage.setItem("remont:deviceOld", deviceId()); localStorage.setItem(DEV_KEY, invDev); } catch {}
-      S.device = invDev; refreshCredits();
-    } });
-  }, 4500);
+  // код устройства в адресе возврата не передаём и по ссылке на другой код не переключаем: чужая ссылка увела бы покупки.
+  // Открыли возврат в другом браузере — картинки на том, где платили; перенос — через поддержку по коду (оферта 4.2)
   if (q === "1" || q === "0") {
     history.replaceState(null, "", location.pathname + location.hash);
     setTimeout(() => toast(q === "1" ? t().payReturnOk : t().payReturnFail), 300);
@@ -2481,7 +2699,7 @@ renderBrand(); // мастер из прошлого захода: форма з
       // баланс до оплаты — запомнили при нажатии «Оплатить картой» (страница оплаты вернёт в новую вкладку)
       let k = 0, start = null;
       try { const p = JSON.parse(localStorage.getItem("remont:payStart") || "null"); if (p && Date.now() - p.at < 3 * 3600e3) start = +p.n || 0; } catch {}
-      if (start == null || (invDev && invDev !== deviceId())) refreshCredits(); // платили не здесь — ждать нечего
+      if (start == null) refreshCredits(); // платили не в этом браузере — ждать нечего
       else {
         const iv = setInterval(async () => {
           await refreshCredits();
@@ -2534,7 +2752,9 @@ window.addEventListener("storage", (e) => {
     } else if (e.key === SAVES_KEY) renderSaves();
   } catch {}
 });
-let flatHash = location.hash.match(/^#flat=([123])([as])?$/); // таблица квартир на /remont/
+const FLAT_HASH = /^#(?:flat=([123])([as])?|zhk=([a-z0-9-]{2,40})~([123])(?:~([bw]))?)$/; // таблица квартир на /remont/, страницы ЖК
+let flatHash = location.hash.match(FLAT_HASH);
+const goFlatHash = (m) => (m[3] ? startZhk(m[3], +m[4], m[5]) : startFlat(+m[1], flatCity(m[2])));
 if (!openShared()) {
   // ссылка на квартиру, а в браузере — прошлый расчёт с фото: спрашиваем, прежде чем его затереть
   let hp = false; if (flatHash) try { hp = !!JSON.parse(localStorage.getItem(SAVE_KEY) || "null")?.photo; } catch {}
@@ -2542,7 +2762,7 @@ if (!openShared()) {
 } // restore асинхронный — иначе старое фото перекрыло бы квартиру
 else if (S.linkCut) setTimeout(() => toast(t().linkCut), 400);
 renderSaves();
-if (location.hash.startsWith("#flat=")) history.replaceState(null, "", location.pathname + location.search);
+if (/^#(flat|zhk)=/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
 if (flatHash) try {
   const d = JSON.parse(localStorage.getItem(SAVE_KEY) || "null");
   if (d && d.manualMode && d.inp && Date.now() - d.at < 14 * 864e5) {
@@ -2551,7 +2771,7 @@ if (flatHash) try {
     S.saveId = d.saveId && loadSaves().some((x) => x.id === d.saveId) ? d.saveId : null;
   }
 } catch {}
-if (flatHash) { startFlat(+flatHash[1], flatCity(flatHash[2])); }
+if (flatHash) goFlatHash(flatHash);
 function openPlanIfAsked() {
   if (S.planPast) { S.planPast = false; setTimeout(() => toast(t().planPast), S.linkCut ? 3700 : 700); }
   if (!S.openPlan) return;
@@ -2621,7 +2841,7 @@ document.addEventListener("paste", (e) => {
 });
 // вторая ссылка на смету в той же вкладке меняет только #, без перезагрузки
 window.addEventListener("hashchange", () => {
-  const fk = location.hash.match(/^#flat=([123])([as])?$/); if (fk) { history.replaceState(null, "", location.pathname + location.search); startFlat(+fk[1], flatCity(fk[2])); return; }
+  const fk = location.hash.match(FLAT_HASH); if (fk) { history.replaceState(null, "", location.pathname + location.search); goFlatHash(fk); return; }
   if (openShared()) { if (S.prices) recalc(); if (S.linkCut) toast(t().linkCut); openPlanIfAsked(); return; }
   if (S.shared && !/^#e=/.test(location.hash)) location.reload(); // вернулись «Назад» со сметы по ссылке
 });

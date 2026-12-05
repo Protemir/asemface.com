@@ -64,8 +64,16 @@
       <span class="upload-hint" data-t="uploadHint">или выбрать фото из галереи · JPG, PNG</span>
     </label>
     <p class="free-hero" id="freeHero" role="status" hidden></p>
+    <p class="via-master" id="viaMaster" hidden></p>
       <div class="flat-quick" id="flatQuick"><span data-t="flatQuick">Вся квартира сразу:</span>
-        <button type="button" data-k="1" data-t="flatK1">1-комн</button><button type="button" data-k="2" data-t="flatK2">2-комн</button><button type="button" data-k="3" data-t="flatK3">3-комн</button>
+        <button type="button" data-k="1" data-t="flatK1">1-комн</button><button type="button" data-k="2" data-t="flatK2">2-комн</button><button type="button" data-k="3" data-t="flatK3">3-комн</button><button type="button" id="zhkBtn" aria-expanded="false" aria-controls="zhkPick" data-t="zhkBtn">В моём ЖК</button>
+      </div>
+      <div class="zhk-pick" id="zhkPick" hidden>
+        <label for="zhkSel" data-t="zhkLabel">Ваш жилой комплекс</label>
+        <select id="zhkSel"></select>
+        <div class="zhk-k" id="zhkK" role="group" aria-labelledby="zhkKT"><span id="zhkKT" data-t="zhkK">Сколько комнат:</span><button type="button" data-k="1">1</button><button type="button" data-k="2">2</button><button type="button" data-k="3">3</button></div>
+        <p class="zhk-note" id="zhkInfo"></p>
+        <p class="zhk-note" data-t="zhkNote">Площади и потолки — из карточек ЖК на krisha.kz и kn.kz. Нет вашего ЖК — выберите 1–3-комн выше.</p>
       </div>
       <div class="flat-quick have-quick" id="haveQuick"><span data-t="haveQuick">Ремонт уже есть:</span>
         <button type="button" id="haveImpBtn" data-t="haveImpBtn">Улучшить</button><button type="button" id="haveCmpBtn" data-t="haveCmpBtn">Сравнить</button>
@@ -120,7 +128,7 @@
 <thead><tr><th scope="col">Комната</th><th scope="col">Эконом</th><th scope="col">Средний</th><th scope="col">Премиум</th></tr></thead>
 <tbody><tr><th scope="row">Спальня 14 м², голые стены</th><td data-label="Эконом">430 тыс. ₸</td><td data-label="Средний">735 тыс. ₸</td><td data-label="Премиум">1,39 млн ₸</td></tr><tr><th scope="row">Гостиная 20 м², старый ремонт</th><td data-label="Эконом">460 тыс. ₸</td><td data-label="Средний">880 тыс. ₸</td><td data-label="Премиум">1,75 млн ₸</td></tr><tr><th scope="row">Кухня 9 м², старый ремонт</th><td data-label="Эконом">344 тыс. ₸</td><td data-label="Средний">597 тыс. ₸</td><td data-label="Премиум">1,24 млн ₸</td></tr><tr><th scope="row">Санузел 4 м², голые стены</th><td data-label="Эконом">366 тыс. ₸</td><td data-label="Средний">553 тыс. ₸</td><td data-label="Премиум">1,31 млн ₸</td></tr><tr><th scope="row">Спальня 12 м², освежить</th><td data-label="Эконом">174 тыс. ₸</td><td data-label="Средний">358 тыс. ₸</td><td data-label="Премиум">564 тыс. ₸</td></tr></tbody></table></div>
 <p class="muted small">В Алматы — примерно так же. Цены материалов — Kaspi на 4 декабря 2026 г.; работы — медиана прайсов бригад. Итог ±15%: точнее скажет замерщик.</p><!--prices:end--></section>
-    <p class="seo-links"><a id="ptMore" href="/remont/" data-t="ptMore">Цены по комнатам и квартирам →</a> <a id="aiMore" href="/remont/dizayn-interera-neyroset/" data-t="aiMore">Дизайн интерьера нейросетью →</a> <a id="ckMore" href="/remont/priemka-remonta/" data-t="ckMore">Чек-лист приёмки ремонта →</a></p>
+    <p class="seo-links"><a id="ptMore" href="/remont/" data-t="ptMore">Цены по комнатам и квартирам →</a> <a id="aiMore" href="/remont/dizayn-interera-neyroset/" data-t="aiMore">Дизайн интерьера нейросетью →</a> <a id="ckMore" href="/remont/priemka-remonta/" data-t="ckMore">Чек-лист приёмки ремонта →</a> <a id="idxMore" href="/remont/indeks-cen/" data-t="idxMore">Индекс цен ремонта →</a></p>
 
     <section class="faq" id="faq"><!--faq:start--><h2>Вопросы</h2><details><summary>Насколько точная смета?</summary><p>Материалы — реальные цены Kaspi на дату проверки, количество считается по площади стен и пола с запасом на подрезку. Работы — медиана прайсов бригад Астаны и Алматы. Обычно итог отличается от цены бригады в пределах ±15%; точнее скажет замерщик на месте.</p></details><details><summary>Чем это лучше, чем спросить ChatGPT?</summary><p>Чат-бот называет цифры «из головы». Здесь смета считается по формулам из базы цен: у каждой позиции есть товар, количество, цена и ссылка, а итог сразу в трёх бюджетах.</p></details><details><summary>Картинка — это готовый дизайн-проект?</summary><p>Нет, это пример, как комната может выглядеть в выбранном стиле. Окна, двери и стены модель старается оставить на местах, но иногда ошибается — особенно с панорамным остеклением.</p></details><details><summary>Что не входит в смету?</summary><p>Мебель, бытовая техника, сантехника и вывоз старой мебели. Санузел и кухню считайте отдельными комнатами — для них своя плитка и работы.</p></details><details><summary>Куда уходит моё фото?</summary><p>Фото отправляется на обработку модели и на нашем сервере не сохраняется. Последний расчёт хранится только в вашем браузере, чтобы не пропал при перезагрузке.</p></details><details><summary>Это бесплатно?</summary><p>Смета и сверка цены бригады — бесплатно. Картинка «после ремонта» — одна в день бесплатно, пока не кончился общий дневной лимит сайта; больше — пакетом от 490 ₸.</p></details><!--faq:end--></section>
     <section class="final card">
@@ -132,10 +140,6 @@
 
   <section id="work" class="work" hidden>
     <div class="visual">
-      <details class="more saves-top" id="savesBox" hidden><summary><span data-t="savesTitle">Мои сметы</span> <small class="muted" id="savesCount"></small></summary>
-        <p class="muted small" data-t="savesLead">Сохраняются сами, в этом браузере. Нажмите, чтобы открыть.</p>
-        <ul class="saves" id="savesList"></ul>
-      </details>
       <div class="card shared" id="sharedBox">
         <h2 id="boxTitle">С вами поделились сметой</h2>
         <p class="muted" id="boxText"></p>
@@ -161,11 +165,19 @@
         <button type="button" class="ghost" id="retry" data-t="retry">Ещё вариант</button>
         <label class="ghost"><input id="file2" class="sr-only" type="file" accept="image/*"><span data-t="newPhoto">Другое фото</span></label>
       </div>
+      <details class="more shop-look" id="shopLook" hidden><summary data-t="lookTitle">Как на картинке — найти на Kaspi</summary>
+        <p class="muted small" data-t="lookLead">Вещи в стиле этой картинки и под эту комнату. Ссылка ведёт в поиск Kaspi — там цены и наличие в вашем городе.</p>
+        <ul class="look-list" id="lookList"></ul>
+      </details>
       <button type="button" class="chip-btn video-btn" id="videoBtn" hidden><span id="videoBtnT">Ролик «до/после» для TikTok и Reels</span></button>
       <button type="button" class="link buy" id="buyBtn" hidden></button>
       <p class="free-note" id="freeNote" hidden></p>
       <button type="button" class="link invite-link" id="inviteLink" data-t="inviteBtn" hidden>Пригласить друга — +1 картинка</button>
       <p class="issues" id="issues" hidden></p>
+      <details class="more saves-top" id="savesBox" hidden><summary><span data-t="savesTitle">Мои сметы</span> <small class="muted" id="savesCount"></small></summary>
+        <p class="muted small" data-t="savesLead">Сохраняются сами, в этом браузере. Нажмите, чтобы открыть.</p>
+        <ul class="saves" id="savesList"></ul>
+      </details>
     </div>
 
     <div class="panel">
@@ -262,6 +274,7 @@
           <div class="plan-start"><label for="planStart" data-t="planStart">Начало работ</label><input id="planStart" type="date"></div>
           <div class="plan-prog" id="planProg" hidden><div class="bar"><span id="planBar"></span></div><p id="planProgText" role="status"></p></div>
           <p class="plan-left" id="planLeft" role="status"></p>
+          <p class="plan-pay" id="planPay" hidden></p>
           <ol class="plan" id="planList"></ol>
           <p class="muted small" data-t="planNote"></p>
           <div id="planBtns"><div class="row-btns"><button type="button" class="ghost" id="planShare" data-t="planShare">Отправить план</button><button type="button" class="ghost" id="planIcs" data-t="planIcs">В календарь</button></div>
@@ -298,6 +311,12 @@
             <div class="quote-row"><input id="quoteIn" inputmode="numeric" placeholder="900 000" aria-describedby="quoteOut"><button type="submit" class="chip-btn" data-t="quoteBtn">Сверить</button></div>
             <p class="quote-out" id="quoteOut" role="status" hidden></p>
           </form>
+          <form class="quote ql" id="ql" autocomplete="off">
+            <label for="qlIn" data-t="qlLabel">Есть смета от бригады? Вставьте её текст — проверим каждую строку</label>
+            <textarea id="qlIn" rows="6" spellcheck="false" aria-describedby="qlOut"></textarea>
+            <div class="ql-btns"><button type="submit" class="chip-btn" data-t="qlBtn">Проверить по строчкам</button><button type="button" class="ql-ex" id="qlEx" data-t="qlEx">Показать на примере</button></div>
+            <div class="quote-out ql-out" id="qlOut" role="status" hidden></div>
+          </form>
           </details>
 
           <details class="more" id="budBox"><summary data-t="budTitle">Есть бюджет? Покажем, что успеть</summary>
@@ -317,6 +336,13 @@
               <div class="row-btns"><button type="submit" class="ghost" data-t="brandSave">Сохранить</button><button type="button" class="ghost" id="brandOff" data-t="brandOff">Убрать</button></div>
             </form>
             <p class="pay-ok" id="brandNow" role="status"></p>
+            <div class="ml-box" id="mlBox" hidden>
+              <p class="ml-title" data-t="mlTitle">Ваша ссылка для Instagram и 2GIS</p>
+              <p class="muted small" data-t="mlHint">Поставьте в шапку профиля или в карточку 2GIS. Клиент загружает фото своей комнаты — видит картинку и смету с вашим именем, а кнопка «Написать мастеру» ведёт в ваш WhatsApp.</p>
+              <input class="ml-out" id="mlOut" readonly aria-label="Ссылка" data-ta="mlTitle">
+              <div class="row-btns"><button type="button" class="ghost" id="mlCopy" data-t="mlCopy">Скопировать ссылку</button><button type="button" class="ghost" id="mlShare" data-t="mlShare">Отправить</button></div>
+            </div>
+            <p class="muted small" id="mlNoPhone" hidden data-t="mlNoPhone">Добавьте телефон — тогда появится ваша ссылка для Instagram и 2GIS.</p>
           </details>
         </details>
         <div class="notes"><p class="muted small" id="checked"></p> <p class="muted small" data-t="notIncluded"></p></div>
@@ -381,7 +407,7 @@
 </dialog>
 
 <div class="toast" id="toast" role="status" hidden></div>
-<link rel="modulepreload" href="/i18n.js"><link rel="modulepreload" href="/estimate.js"><link rel="modulepreload" href="/price-table.js">
+<link rel="modulepreload" href="/i18n.js"><link rel="modulepreload" href="/estimate.js"><link rel="modulepreload" href="/price-table.js"><link rel="modulepreload" href="/quote-lines.js">
 <script type="module" src="/app.js" onerror="try{navigator.sendBeacon((/(\.workers\.dev|^localhost|^127\.0\.0\.1)$/.test(location.hostname)?'':'https://remont-ai.protemir.workers.dev')+'/api/event',new Blob([JSON.stringify({e:'js_error',m:'module load'})],{type:'text/plain'}))}catch(e){}"></script>
 </body>
 </html>
