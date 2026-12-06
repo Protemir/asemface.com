@@ -325,12 +325,14 @@ function renderHavePlus(L, tab) {
   if (!el) return;
   el.hidden = tab !== "improve"; // во «Сравнить» те же цифры уже есть
   if (el.hidden) return;
-  const V = haveVariants(), a = estimate(V.improve, S.tier, S.prices), b = estimate(V.full, S.tier, S.prices);
+  // цифры — про ту смету, что сейчас на экране (список и итог под блоком), а не про запомненный вариант «Улучшить»
+  const big = havePick() === "full" || ["bare", "needs_full"].includes(S.inp.condition);
+  const a = estimate(S.inp, S.tier, S.prices), b = estimate(haveVariants().full, S.tier, S.prices);
   const d = b.total - a.total, x = a.total > 0 ? b.total / a.total : 0, li = [];
-  if (a.total > 0 && d >= 1000 && x >= 1.01) li.push(L.havePlusCost(x >= 1.95 ? L.havePlusRel(fmtNum(x)) : L.havePlusRel(0, Math.round((1 - 1 / x) * 100)), short(d, L)));
-  if (a.days > 0 && b.days > a.days) li.push(L.havePlusFast(a.days, b.days));
-  li.push(L.havePlusNoDemo);
-  if (S.photo) li.push(L.havePlusPic);
+  if (!big && a.total > 0 && d >= 1000 && x >= 1.01) li.push(L.havePlusCost(x >= 1.95 ? L.havePlusRel(fmtNum(x)) : L.havePlusRel(0, Math.round((1 - 1 / x) * 100)), short(d, L)));
+  if (!big && a.days > 0 && b.days > a.days) li.push(L.havePlusFast(a.days, b.days));
+  if (!big && !a.labor.some((l) => l.id === "demolition" || l.id === "screed")) li.push(L.havePlusNoDemo); // стяжку/снос человек может отметить сам
+  if (S.photo) li.push(S.inp.room === "bathroom" ? L.havePlusPicBath : L.havePlusPic); // в санузле цвет стен не меняем
   li.push(L.havePlusPick);
   el.setAttribute("aria-label", L.havePlusT);
   setHTML(el, li.map((s) => `<li>${esc(s)}</li>`).join(""));
@@ -789,7 +791,7 @@ function renderShopLook(show) {
   if (!show) return;
   const L = t(), base = LOOK_STYLE[S.style] || LOOK_STYLE.scandi, room = LOOK_ROOM[S.inp.room] ? S.inp.room : "other";
   const wall = improveView() ? LOOK_WALL[design().wall] : null, s = wall ? { ...base, paint: wall + " матовая" } : base;
-  const improve = havePick() === "improve" && S.inp.have; // при «улучшении» пол и стены не меняем
+  const improve = improveView(); // как на картинке: в виде «Улучшение» пол прежний (не по варианту в смете)
   const items = [...LOOK_ROOM[room].map(([k, q]) => [k, q(s)]),
     ...(room === "bathroom" || improve ? [] : [["floor", LOOK_COMMON.floor(s)]]), ...(room === "bathroom" ? [] : [["paint", LOOK_COMMON.paint(s)]]),
     ["light", LOOK_COMMON.light(s)], ...s.extra.map((k) => [k, LOOK_COMMON[k](s)]), ["decor", LOOK_COMMON.decor(s)]];
@@ -1909,10 +1911,13 @@ function planStart() {
   return x;
 }
 // оплата бригаде: доля работ этапа (по нашим расценкам; проценты переносятся на цену любой бригады)
+const payRound = (all) => (all >= 50000 ? 1000 : 100);
 function stagePay(r, s) {
   const all = r.labor.reduce((a, l) => a + l.sum, 0);
   const sum = r.labor.filter((l) => s.works.includes(l.id)).reduce((a, l) => a + l.sum, 0);
-  return { sum: sum > 0 ? Math.max(1000, Math.round(sum / 1000) * 1000) : 0, pct: all > 0 ? Math.max(1, Math.round((sum / all) * 100)) : 0, all };
+  // небольшие суммы (один потолок в «Эконом») — до сотен, иначе этап выходил дороже всей работы, а аванс — 0 ₸
+  const st = payRound(all), r1 = sum > 0 ? Math.min(all, Math.max(st, Math.round(sum / st) * st)) : 0;
+  return { sum: r1, pct: all > 0 ? Math.max(1, Math.round((sum / all) * 100)) : 0, all };
 }
 function renderPlan() {
   const L = t(), r = S.results?.[S.tier];
@@ -1924,7 +1929,7 @@ function renderPlan() {
   $("#planBtns").hidden = !p.stages.length; // на пустой смете отправлять и копировать нечего
   const payAll = r.labor.reduce((a, l) => a + l.sum, 0);
   if ($("#planPay")) $("#planPay").hidden = !(p.stages.length && payAll > 0);
-  if (payAll > 0 && $("#planPay")) setHTML($("#planPay"), `${esc(L.planPayHead(fmt(payAll), fmt(Math.round(payAll * 0.3 / 1000) * 1000)))} <a href="${S.lang === "kk" ? "/kk" : ""}/remont/priemka-remonta/" target="_blank" rel="noopener">${esc(L.planChkAll)}</a>`);
+  if (payAll > 0 && $("#planPay")) setHTML($("#planPay"), `${esc(L.planPayHead(fmt(payAll), fmt(Math.max(payRound(payAll), Math.round(payAll * 0.3 / payRound(payAll)) * payRound(payAll)))))} <a href="${S.lang === "kk" ? "/kk" : ""}/remont/priemka-remonta/" target="_blank" rel="noopener">${esc(L.planChkAll)}</a>`);
   if (!p.stages.length) { $("#planList").innerHTML = `<li class="muted">${esc(L.planEmpty)}</li>`; $("#planLeft").textContent = ""; $("#planProg").hidden = true; return; }
   const openChk = new Set([...$("#planList").querySelectorAll(".pl-chk[open]")].map((d) => d.dataset.st)); // раскрытые проверки не схлопываем при перерисовке
   $("#planList").innerHTML = p.stages.map((s) => {
@@ -2503,6 +2508,15 @@ function bind() {
     try { localStorage.removeItem(SAVE_KEY); } catch {}
     location.href = home;
   };
+  // логотип = главная: из сметы (своей, чужой, примера) — на первый экран, расчёт остаётся (кнопка «Вернуться к расчёту»)
+  const brand = $("header .brand");
+  if (brand) brand.onclick = (e) => {
+    if (e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; // в новой вкладке — как обычная ссылка
+    e.preventDefault();
+    if ($("#work").hidden) { scrollTo({ top: 0, behavior: "smooth" }); return; }
+    if (saveTimer) { clearTimeout(saveTimer); save.run?.(); }
+    location.href = (S.lang === "kk" && !isLocal() ? "/kk/" : "/") + "?home";
+  };
   // стрелки в переключателях-«радио», как у обычных радиокнопок
   document.addEventListener("keydown", (e) => {
     const g = e.target.closest?.('[role="radiogroup"]');
@@ -2802,10 +2816,22 @@ window.addEventListener("storage", (e) => {
 const FLAT_HASH = /^#(?:flat=([123])([as])?|zhk=([a-z0-9-]{2,40})~([123])(?:~([bw]))?)$/; // таблица квартир на /remont/, страницы ЖК
 let flatHash = location.hash.match(FLAT_HASH);
 const goFlatHash = (m) => (m[3] ? startZhk(m[3], +m[4], m[5]) : startFlat(+m[1], flatCity(m[2])));
+// логотип из сметы ведёт на главный экран (?home): прошлый расчёт не открываем сами, а предлагаем кнопкой «Вернуться к расчёту»
+// то же, если пришли на главную с наших внутренних страниц (логотип, «Ремонт по фото» в крошках, «Сфотографировать комнату»)
+const fromInner = (() => { try { if (performance.getEntriesByType("navigation")[0]?.type !== "navigate") return false; /* F5 и «назад» помнят старый referrer — там расчёт открываем */ const r = new URL(document.referrer); return r.origin === location.origin && !/^\/(kk\/?)?(index\.html)?$/.test(r.pathname) && !/^\/admin/.test(r.pathname); } catch { return false; } })();
+const wentHome = new URLSearchParams(location.search).has("home") || fromInner;
+if (wentHome) try { const u = new URL(location.href); u.searchParams.delete("home"); history.replaceState(history.state, "", u.pathname + u.search + u.hash); } catch {}
+function showLastBack() {
+  let d = null; try { d = JSON.parse(localStorage.getItem(SAVE_KEY) || "null"); } catch {}
+  const btn = $("#lastBack");
+  if (!btn || !d || d.v !== 1 || Date.now() - d.at > 14 * 864e5 || !(d.photo || (d.manualMode && d.inp))) return;
+  btn.hidden = false;
+  btn.onclick = async () => { btn.hidden = true; if (!(await restore())) toast(t().lastGone); };
+}
 if (!openShared()) {
   // ссылка на квартиру, а в браузере — прошлый расчёт с фото: спрашиваем, прежде чем его затереть
   let hp = false; if (flatHash) try { hp = !!JSON.parse(localStorage.getItem(SAVE_KEY) || "null")?.photo; } catch {}
-  if (!flatHash || (hp && !confirm(t().openConfirm))) { flatHash = null; restore(); }
+  if (!flatHash || (hp && !confirm(t().openConfirm))) { flatHash = null; if (wentHome) showLastBack(); else restore(); }
 } // restore асинхронный — иначе старое фото перекрыло бы квартиру
 else if (S.linkCut) setTimeout(() => toast(t().linkCut), 400);
 renderSaves();

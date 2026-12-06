@@ -775,6 +775,7 @@ details.more-all details.more { margin-left: 14px; margin-right: 14px; backgroun
 .saves .q { font-size: 13px; color: var(--muted); }
 .saves b { white-space: nowrap; font-size: 15px; }
 .saves .sv-ren, .saves .rm { min-width: 44px; min-height: 44px; background: none; border: 0; font-size: 18px; color: var(--muted); cursor: pointer; }
+.last-back { display: block; margin: 12px auto 0; min-height: 44px; padding: 8px 12px; font-size: 15px; font-weight: 700; }
 .saves-hero { margin: 14px 0 4px; text-align: left; }
 .saves-hero > b { display: block; text-align: center; font-size: 15px; color: var(--muted); font-weight: 600; }
 

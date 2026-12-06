@@ -8,7 +8,7 @@ const NB = `(?<![${L}])`, NA = `(?![${L}])`;
 const W = `[${L}]*`;
 const re = (s, f = "i") => new RegExp(s.replaceAll("\\W*", W).replaceAll("<B>", NB).replaceAll("<E>", NA), f);
 
-const NUM = /\d{1,3}(?:[   ]\d{3}(?!\d))+(?:[.,]\d+)?|\d{1,3}(?:\.\d{3})+(?![\d.,])|\d+(?:[.,]\d+)?/g;
+const NUM = /\d{1,3}(?:[   ]\d{3}(?!\d))+(?:[.,]\d+)?|\d{1,3}(?:\.\d{3})+(?![\d.,])|\d{1,3}(?:,\d{3})+(?![\d.,])|\d+(?:[.,]\d+)?/g;
 // размеры, характеристики, телефоны, даты, номера строк — не количество и не цена
 const NOISE = [
   /\d+(?:[.,]\d+)?\s*[x×х*]\s*\d+(?:[.,]\d+)?(?:\s*[x×х*]\s*\d+(?:[.,]\d+)?)?(?=\s*(?:мм|см)|\s+(?:мм|см))/gi,
@@ -31,7 +31,7 @@ const UNIT = [
 ];
 const MONEY = re("^\\s*(?:тг|₸|тенге|теңге|kzt)");
 const VERB = re("(?:<B>алу<E>|сөгу|укладк|уклад|монтаж|установк|устан|поклейк|поклей|покраск|окраск|покрас|шпаклевание|штукатурени|демонтаж|снятие|стяжк|выравнив|затирк|работ|жұмыс|төсеу|орнату|жапсыру|сылау|бояу|шығару|бұзу|подключ|разводк|штробл|сверлен|вывоз|вынос|сборк|замен|нанесени)");
-const TOTAL = re("(?:итого|всего|<B>итог<E>|общая сумма|барлығы|жиыны|қорытынды)");
+const TOTAL = re("(?:итого|всего|<B>итог<E>|общая сумма|общая стоимость|к оплате|^\\s*сумма<E>|барлығы|жиыны|қорытынды|жалпы сома|төлеуге|<B>total<E>)");
 const PREPAY = re("(?:аванс|предоплат|алдын ала)");
 const BRAND = re("(?:kronospan|knauf|кнауф|legrand|schneider|ceresit|tarkett|egger|swiss krono|класс|<B>бренд|производ|материал)");
 
@@ -66,8 +66,13 @@ const MATS = [
 export const LABOR_UNIT = { demolition: "m2", debris: "lot", screed: "m2", laminate_lay: "m2", skirting_mount: "lm", plaster_walls: "m2", putty_walls: "m2", paint_walls: "m2", wallpaper_hang: "m2", tile_lay: "m2", door_install: "pcs", electric_point: "pcs", light_install: "pcs" };
 const OUR_UNIT = { "м²": "m2", "п.м.": "lm", "шт": "pcs", "комната": "lot", "м": "m" };
 
-const toNum = (s) => parseFloat((/^\d{1,3}(?:\.\d{3})+$/.test(s) ? String(s).replace(/\./g, "") : String(s)).replace(/[   ]/g, "").replace(",", "."));
+// «2.000» и «36,000» (английский Excel, Google Таблицы) — тысячи; «1,5» — дробь
+const toNum = (s) => parseFloat((/^\d{1,3}(?:[.,]\d{3})+$/.test(s) ? String(s).replace(/[.,]/g, "") : String(s)).replace(/[   ]/g, "").replace(",", "."));
 const near = (a, b, tol) => a > 0 && b > 0 && Math.abs(a - b) / b <= tol;
+// насколько цена вне рыночной вилки (0 — внутри); по ней решаем, что число в строке — цена за единицу или сумма
+const off = (r, lo, hi) => (!(r > 0) ? Infinity : r < lo ? Math.log(lo / r) : r > hi ? Math.log(r / hi) : 0);
+// одно число и количество: «Ламинат 20 м2 36 000» — 36 000 это сумма (1 800 за м²), а не цена за м²
+const sumOrRate = (x, qty, lo, hi) => (qty > 0 && off(x / qty, lo, hi) < off(x, lo, hi) ? "sum" : "rate");
 
 function unitOf(s) { for (const [u, r] of UNIT) if (r.test(s)) return u; return ""; }
 
@@ -134,10 +139,16 @@ export function checkLines(text, ctx) {
   const raw = String(text || "").replace(/\r/g, "").split(/\n/).map((x) => x.replace(/^\s*\d{1,3}\s*[.)]?\t+(?=[^\t\d])/, "").replace(/\t+/g, " ; ").replace(/\s+/g, " ").trim());
   for (let i = 0; i < raw.length - 1; i++) {
     const head = raw[i].replace(/^\d{1,3}\s*[.)]\s+/, "");
-    if (head && !/\d/.test(head) && head.length <= 120 && new RegExp(`^[${L}]`).test(raw[i + 1]) && raw[i + 1][0] === raw[i + 1][0].toLowerCase() && raw[i + 1][0] !== raw[i + 1][0].toUpperCase()) { raw[i + 1] = raw[i] + " " + raw[i + 1]; raw[i] = ""; }
+    if (head && (!/\d/.test(head) || /^[^\d]+ \d{1,2}$/.test(head)) && head.length <= 120 && new RegExp(`^[${L}]`).test(raw[i + 1]) && raw[i + 1][0] === raw[i + 1][0].toLowerCase() && raw[i + 1][0] !== raw[i + 1][0].toUpperCase()) { raw[i + 1] = raw[i] + " " + raw[i + 1]; raw[i] = ""; }
   }
-  const lines = raw.filter((x) => x && /\d/.test(x)).slice(0, 120);
-  const totals = []; let discount = 0;
+  const isItem = (p) => /\d/.test(p) && (LABOR.some(([, r]) => r.test(p)) || MATS.some(([, r]) => r.test(p)) || TOTAL.test(p) || PREPAY.test(p));
+  const split = (x) => {
+    if (x.includes(" ; ")) return [x]; // строка таблицы (табы) — не делим
+    const parts = x.split(new RegExp(`[,;](?=\\s*[${L}])|\\.(?=\\s+[${L}])`, "i")).map((p) => p.trim()).filter(Boolean);
+    return parts.length >= 2 && parts.every(isItem) ? parts : [x];
+  };
+  const lines = raw.flatMap((x) => (x ? split(x) : [])).filter((x) => x && /\d/.test(x)).slice(0, 120);
+  const totals = []; let discount = 0, discPct = 0, pctRows = [];
   for (const line of lines) {
     if (PREPAY.test(line)) {
       const pct = line.match(/(\d{1,3})\s*%/), ns = numbers(line);
@@ -145,10 +156,26 @@ export function checkLines(text, ctx) {
       if (prepay) rows.push({ line, kind: "prepay", ...prepay });
       continue;
     }
-    const ns = numbers(line);
+    const ns = numbers(line).slice(-8); // в строке сметы больше 8 чисел не бывает; без предела перебор q×r=s зависал на мусоре
     if (!ns.length) continue;
-    if (/скидк|жеңілдік/i.test(line)) { discount += Math.max(...ns.map((n) => n.v)); rows.push({ line, kind: "discount", sum: Math.max(...ns.map((n) => n.v)) }); continue; }
-    if (TOTAL.test(line) && !LABOR.some(([, r]) => r.test(line)) && !MATS.some(([, r]) => r.test(line))) { total = Math.max(...ns.map((n) => n.v)); totals.push(total); rows.push({ line, kind: "total", sum: total }); continue; }
+    const disc = /скидк|жеңілдік/i.test(line);
+    if (disc && TOTAL.test(line)) { // «Итого со скидкой 72 000»: итог после скидки; скидка — разница с прошлым «Итого», если отдельной строки не было
+      const v = Math.max(...ns.map((n) => n.v));
+      if (total != null && v < total && !discount && !discPct) discount = total - v;
+      total = v; totals.length = 0; totals.push(v); rows.push({ line, kind: "total", sum: v }); continue;
+    }
+    if (disc) {
+      const pct = line.match(/(\d{1,2}(?:[.,]\d+)?)\s*%/), big = ns.filter((n) => !pct || n.v !== toNum(pct[1])).map((n) => n.v).filter((v) => v >= 100);
+      if (big.length) { discount += Math.max(...big); rows.push({ line, kind: "discount", sum: Math.max(...big) }); }
+      else if (pct && toNum(pct[1]) < 100) { discPct += toNum(pct[1]); const row = { line, kind: "discount", sum: null }; pctRows.push(row); rows.push(row); }
+      continue;
+    }
+    if (TOTAL.test(line) && !LABOR.some(([, r]) => r.test(line)) && !MATS.some(([, r]) => r.test(line))) {
+      const v = Math.max(...ns.map((n) => n.v));
+      // «К оплате» после скидки: это итог всей сметы, прошлые «Итого» — до скидки
+      if ((discount || discPct) && totals.length && v < total) totals.length = 0;
+      total = v; totals.push(v); rows.push({ line, kind: "total", sum: v }); continue;
+    }
     const unit = unitOf(line), verb = VERB.test(line), matUnit = unit === "bag" || BRAND.test(line);
     const lab = LABOR.find(([, r]) => r.test(line)), mat = MATS.find(([, r]) => r.test(line));
     // работа или материал: глагол работы → работа; фасовка или бренд → материал; иначе — что нашлось
@@ -157,8 +184,12 @@ export function checkLines(text, ctx) {
     if (kind === "unknown" && (/срок|дн(?:ей|я)|күн|дата|гарант|кепіл|тел|звон|whatsapp|ватсап/i.test(line) || Math.max(...ns.map((n) => n.v)) < 1000)) continue;
     // «Розетки 6 шт по 2500» без глагола: если цена похожа на работу — работа
     if (kind === "labor" && mat && !verb) {
-      const R = P.labor?.[lab[0]]?.[city], n = parseNums(ns), r = n.rate ?? n.x;
-      if (!(R && r && r <= R.premium * 1.3)) kind = "mat";
+      // «Ламинат 20 м2 36 000»: что ближе к рынку — работа или материал (и цена ли это за м² или сумма)
+      const R = P.labor?.[lab[0]]?.[city], T = P.materials?.[mat[0]]?.tiers, n = parseNums(ns);
+      const ps = ["econ", "mid", "premium"].map((t) => T?.[t]?.price).filter((x) => x > 0);
+      const fit = (lo, hi) => (n.rate != null ? off(n.rate, lo, hi) : n.x != null ? Math.min(off(n.x, lo, hi), n.qty ? off(n.x / n.qty, lo, hi) : Infinity) : Infinity);
+      const dl = R ? fit(R.econ, R.premium) : Infinity, dm = ps.length ? fit(Math.min(...ps), Math.max(...ps)) : Infinity;
+      if (!(R && dl <= dm && dl <= Math.log(1.3))) kind = "mat";
     }
     let row;
     if (kind === "labor") {
@@ -167,7 +198,10 @@ export function checkLines(text, ctx) {
       const RW = P.labor?.[lab[0]]?.[city], R = ceil && RW ? { econ: Math.round(RW.econ * 1.3), mid: Math.round(RW.mid * 1.3), premium: Math.round(RW.premium * 1.3) } : RW;
       const u = unit && unit !== "m" && unit !== "bag" ? unit : LABOR_UNIT[lab[0]];
       const n = parseNums(ns);
-      if (n.x != null) { if (R && n.x >= R.econ * 0.3 && n.x <= R.premium * 3) n.rate = n.x; else n.sum = n.x; }
+      if (n.x != null) {
+        if (R && n.qty) n[sumOrRate(n.x, n.qty, R.econ, R.premium)] = n.x;
+        else if (R && n.x >= R.econ * 0.3 && n.x <= R.premium * 3) n.rate = n.x; else n.sum = n.x;
+      }
       if (LABOR_UNIT[lab[0]] === "lot" && n.qty == null) n.qty = 1;
       if (n.rate == null && n.sum != null && n.qty) n.rate = Math.round(n.sum / n.qty);
       if (n.sum == null && n.rate != null && n.qty) n.sum = Math.round(n.rate * n.qty);
@@ -181,7 +215,10 @@ export function checkLines(text, ctx) {
     } else if (kind === "mat") {
       const [key, , mu] = mat, T = P.materials?.[key]?.tiers;
       const n = parseNums(ns);
-      if (n.x != null) { const hi = Math.max(0, ...["econ", "mid", "premium"].map((t) => T?.[t]?.price || 0)); if (hi && n.qty && n.x > hi * 3 && n.x / n.qty <= hi * 3) n.sum = n.x; else n.rate = n.x; }
+      if (n.x != null) {
+        const ps = ["econ", "mid", "premium"].map((t) => T?.[t]?.price).filter((x) => x > 0);
+        if (ps.length && n.qty) n[sumOrRate(n.x, n.qty, Math.min(...ps), Math.max(...ps))] = n.x; else n.rate = n.x;
+      }
       if (n.rate == null && n.sum != null && n.qty) n.rate = Math.round(n.sum / n.qty);
       if (n.sum == null && n.rate != null && n.qty) n.sum = Math.round(n.rate * n.qty);
       if (key === "stretch_ceiling") seen.add(key);
@@ -202,9 +239,14 @@ export function checkLines(text, ctx) {
     }
     rows.push(row);
   }
-  const linesSum = Math.round(rows.filter((r) => r.kind === "labor" || r.kind === "mat" || r.kind === "unknown").reduce((a, r) => a + (r.sum || 0), 0)) - discount;
+  const items = Math.round(rows.filter((r) => r.kind === "labor" || r.kind === "mat" || r.kind === "unknown").reduce((a, r) => a + (r.sum || 0), 0));
+  if (discPct) { const d = Math.round((items * discPct) / 100); for (const r of pctRows) r.sum = Math.round((d * (toNum(r.line.match(/(\d{1,2}(?:[.,]\d+)?)\s*%/)[1]) / discPct))); discount += d; }
+  const linesSum = items - discount;
   // «Итого» по разделам без общего: сходится их сумма — значит, смета сходится
-  if (totals.length > 1 && !near(total, linesSum, 0.01)) { const all = totals.reduce((a, x) => a + x, 0); if (near(all, linesSum, 0.01)) total = all; }
+  if (totals.length > 1 && !near(total, linesSum, 0.01)) {
+    const all = totals.reduce((a, x) => a + x, 0), any = totals.find((x) => near(x, linesSum, 0.01));
+    if (near(all, linesSum, 0.01)) total = all; else if (any) total = any;
+  }
   const missing = (ctx.ours?.labor || []).filter((l) => l.sum > 0 && !seen.has(l.id)).map((l) => l.id);
   return { rows, missing, total, linesSum, prepay, found: rows.filter((r) => r.kind === "labor" || r.kind === "mat").length };
 }
