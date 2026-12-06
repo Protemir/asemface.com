@@ -136,7 +136,7 @@ function buildScope() {
 function syncForm() {
   const i = S.inp;
   $("#room").value = i.room;
-  $("#width").value = i.width; $("#length").value = i.length; $("#height").value = i.height;
+  $("#width").value = dn(i.width); $("#length").value = dn(i.length); $("#height").value = dn(i.height);
   for (const st of document.querySelectorAll(".stepper")) st.querySelector("output").textContent = i[st.dataset.id];
   setSeg("#citySeg", i.city); setSeg("#condSeg", i.condition);
   const sc = { ...defaultScope(i), ...(i.scope || {}) };
@@ -155,6 +155,10 @@ function syncForm() {
 function setSeg(sel, v) {
   for (const b of document.querySelectorAll(sel + " button")) b.setAttribute("aria-checked", String(b.dataset.v === v));
 }
+
+function dn(v) { return String(v).replace(".", ","); } // 3.7 → «3,7» в полях (объявление — поднимается, syncForm зовут раньше)
+// фокус на первый видимый заголовок сметы: с клавиатуры и для скринридера понятно, куда попали
+function focusHead(sel = "#work h2") { const h = [...document.querySelectorAll(sel)].find((x) => x.offsetParent); if (h) { h.setAttribute("tabindex", "-1"); h.focus({ preventScroll: true }); } }
 
 function readForm() {
   const n = (id, lo, hi, d) => { const v = parseFloat(String($(id).value).replace(",", ".")); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; };
@@ -490,6 +494,7 @@ async function loadPhoto(file) {
   S.haveNow = !!S.haveIntent && Date.now() - S.haveIntent < 3 * 60e3; S.haveIntent = 0;
   S.inp.have = S.haveNow || keepHave; S.inp.haveView = "improve"; S.inp.haveDesign = null; S.inp.havePick = null; S.inp.haveImp = null; S.inp.haveScreed = null; // дизайн и выбор прошлого фото к новому не относятся
   if (S.haveNow) S.haveTab = "improve";
+  renderView(); // пока идёт анализ, переключатель не показывает вид прошлого фото
   resetRoomExtras();
   track("photo");
   $("#issues").hidden = true;
@@ -1840,7 +1845,7 @@ function fromArea() {
   if (l > 15) { l = 15; w = Math.min(15, Math.round((a / 15) * 100) / 100); }
   l = Math.max(1, l);
   S.inp.width = w; S.inp.length = l;
-  $("#width").value = w; $("#length").value = l;
+  $("#width").value = dn(w); $("#length").value = dn(l);
   recalc(); save();
 }
 
@@ -2418,7 +2423,7 @@ function bind() {
       S.inp = JSON.parse(JSON.stringify(f.inp)); S.roomId = S.flatEdit = f.id;
       $("#areaIn").value = "";
       if (!S.manualMode) startManual(true); else { buildScope(); syncForm(); recalc(); }
-      $("#check").scrollIntoView({ behavior: "smooth", block: "start" });
+      $("#check").scrollIntoView({ behavior: "smooth", block: "start" }); focusHead("#check h2");
       return;
     }
     const b = e.target.closest(".rm"); if (!b) return;
@@ -2434,6 +2439,7 @@ function bind() {
     toast(t().roomRemoved, { label: t().undo, fn: () => {
       if (S.flat.some((f) => f.id === gone.id)) return;
       S.flat.splice(Math.min(i, S.flat.length), 0, gone); saveFlat(); renderBudget();
+      $(`#flatList .fl-edit[data-edit="${gone.id}"]`)?.focus();
     } });
   };
   $("#slider").oninput = (e) => setSlider(+e.target.value);
@@ -2560,7 +2566,7 @@ function bind() {
     // площадь вне 2–150 м² раньше молча игнорировалась — подтягиваем к границе, чтобы смета пересчиталась
     if (e.target.matches("#areaIn")) {
       const a = parseFloat(String(e.target.value).replace(",", "."));
-      if (Number.isFinite(a) && !(a >= 2 && a <= 150)) { e.target.value = String(Math.min(150, Math.max(2, a))); fromArea(); }
+      if (Number.isFinite(a) && !(a >= 2 && a <= 150)) { e.target.value = dn(Math.min(150, Math.max(2, a))); fromArea(); }
     }
   });
   $("#check").onsubmit = (e) => e.preventDefault();
@@ -2617,7 +2623,7 @@ function bind() {
     waEstimate();
   };
   $("#leadPhone").addEventListener("blur", () => { const p = normPhone($("#leadPhone").value); if (p) { $("#leadPhone").value = prettyPhone(p); phoneError(false); } });
-  $("#noPhotoBtn").onclick = () => startManual();
+  $("#noPhotoBtn").onclick = () => { startManual(); focusHead(); };
   // старая страница из кэша сервис-воркера с новым app.js: этих блоков нет — привязки пропускаем, а не валим всё приложение
   if ($("#have") && $("#viewSeg") && $("#haveImpBtn") && $("#haveDesign")) {
   $("#haveImpBtn").onclick = () => { S.haveIntent = Date.now(); S.haveTab = "improve"; $("#file").click(); };
@@ -2625,7 +2631,7 @@ function bind() {
     S.inp = { ...S.inp, have: true, haveView: "improve", haveDesign: null, condition: "good", scope: null, prices: S.inp.prices };
     S.inp.scope = defaultScope(S.inp); S.haveTab = "compare"; S.flatEdit = null; S.roomId = null;
     startManual(); track("have_compare");
-    const go = (n) => { const h = $("#have"); if (h && !h.hidden) h.scrollIntoView({ block: "start" }); else if (n < 60) setTimeout(() => go(n + 1), 100); };
+    const go = (n) => { const h = $("#have"); if (h && !h.hidden) { h.scrollIntoView({ block: "start" }); $("#haveTabCmp")?.focus({ preventScroll: true }); } else if (n < 60) setTimeout(() => go(n + 1), 100); };
     requestAnimationFrame(() => go(0));
   };
   $("#haveOff").onclick = () => { setHave(false); $("#condSeg button[aria-checked=true]")?.focus(); };
@@ -2828,7 +2834,7 @@ function showLastBack() {
   const btn = $("#lastBack");
   if (!btn || !d || d.v !== 1 || Date.now() - d.at > 14 * 864e5 || !(d.photo || (d.manualMode && d.inp))) return;
   btn.hidden = false;
-  btn.onclick = async () => { btn.hidden = true; if (!(await restore())) { toast(t().lastGone); return; } const h = [...document.querySelectorAll("#work h2")].find((x) => x.offsetParent); if (h) { h.setAttribute("tabindex", "-1"); h.focus({ preventScroll: true }); } };
+  btn.onclick = async () => { btn.hidden = true; if (!(await restore())) { toast(t().lastGone); return; } scrollTo({ top: 0 }); focusHead(); };
 }
 if (!openShared()) {
   // ссылка на квартиру, а в браузере — прошлый расчёт с фото: спрашиваем, прежде чем его затереть
@@ -2918,7 +2924,7 @@ document.addEventListener("paste", (e) => {
 window.addEventListener("hashchange", () => {
   const fk = location.hash.match(FLAT_HASH); if (fk) { history.replaceState(null, "", location.pathname + location.search); goFlatHash(fk); return; }
   const fromHero = $("#work").hidden;
-  if (openShared()) { if (fromHero && !S.sharedFromHero) S.sharedFromHero = true; if (S.prices) recalc(); if (S.linkCut) toast(t().linkCut); openPlanIfAsked(); return; }
+  if (openShared()) { if (fromHero && !S.sharedFromHero) S.sharedFromHero = true; if (S.prices) recalc(); if (S.linkCut) toast(t().linkCut); openPlanIfAsked(); requestAnimationFrame(() => focusHead()); return; }
   if (S.shared && !/^#e=/.test(location.hash)) { if (S.sharedFromHero) location.replace(location.pathname + "?home"); else location.reload(); } // вернулись «Назад» со сметы по ссылке
 });
 
