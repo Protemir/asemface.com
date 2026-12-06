@@ -475,7 +475,9 @@ body.has-dock .foot { padding-bottom: 96px; }
   .top .brand > .ai-tag { display: none; }
   .lang button { padding: 6px 9px; }
 }
-@media (max-width: 360px) { html[lang="kk"] .top .brand > span { font-size: 13px; } }
+@media (max-width: 360px) { html[lang="kk"] .top .brand > span { font-size: 13px; } html[lang="kk"] .top .brand { gap: 6px; } html[lang="kk"] .lang button { padding: 6px 7px; } }
+.tap-links a { display: flex; align-items: center; min-height: 44px; }
+@media (max-width: 340px) { html[lang="kk"] .top .brand > span { font-size: 12.5px; } }
 /* 4: строка «Сегодня 1 картинка бесплатно» приходит позже — место под неё держим заранее */
 .free-hero { min-height: 2.9em; }
 .free-hero[hidden] { display: block; visibility: hidden; }
@@ -805,7 +807,7 @@ details.more-all details.more { margin-left: 14px; margin-right: 14px; backgroun
 .install-card > div { flex: 1 1 100%; }
 .install-card .rm { position: absolute; top: 4px; right: 4px; }
 /* правимая комната квартиры — подсветка без сдвига (сдвиг выталкивал строку за край на узком экране) */
-#flatList li.cur { padding-left: 0; box-shadow: none; background: color-mix(in srgb, var(--accent) 10%, transparent); border-radius: 10px; }
+#flatList li.cur { padding-left: 8px; box-shadow: none; background: color-mix(in srgb, var(--accent) 10%, transparent); border-radius: 10px; }
 /* «Мои сметы»: сумма под названием, кнопки справа — влезает в 320 px */
 .saves li { display: grid; grid-template-columns: minmax(0, 1fr) 44px 44px; grid-template-rows: auto auto; column-gap: 2px; row-gap: 0; }
 .saves .sv-open { grid-column: 1; grid-row: 1; min-height: 0; padding-top: 4px; }

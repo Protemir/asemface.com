@@ -418,7 +418,7 @@ function setHave(on) {
 }
 
 // названия и единицы строк сметы на языке интерфейса (в базе цен они по-русски и длинные)
-const matName = (m) => (t().mat[m.id] || m.name) + (m.note ? ` (${t().notes[m.note] || m.note})` : "");
+const matName = (m) => { const nm = t().mat[m.id] || m.name, nt = m.note ? t().notes[m.note] || m.note : ""; return nt && !nm.toLowerCase().includes(nt.toLowerCase()) ? `${nm} (${nt})` : nm; };
 const workName = (w) => t().work[w.id] || w.name;
 const unitText = (u) => t().units[u] || u;
 const matUnit = (m) => (m.packWord ? `${unitText(m.packWord)} ${m.packLabel}` : unitText(m.unit || ""));
@@ -2432,7 +2432,7 @@ function bind() {
     saveFlat(); if (S.flatEdit) recalc(); else renderBudget();
     { const rms = document.querySelectorAll("#flatList .rm"); (rms[Math.min(i, rms.length - 1)] || $("#flat"))?.focus?.(); }
     toast(t().roomRemoved, { label: t().undo, fn: () => {
-      if (S.flat.some((f) => f.id === gone.id || JSON.stringify(f.inp) === JSON.stringify(gone.inp))) return;
+      if (S.flat.some((f) => f.id === gone.id)) return;
       S.flat.splice(Math.min(i, S.flat.length), 0, gone); saveFlat(); renderBudget();
     } });
   };
@@ -2501,7 +2501,7 @@ function bind() {
   };
   $("#restart").onclick = () => {
     const home = S.lang === "kk" && !isLocal() ? "/kk/" : "/";
-    if (S.shared) { location.href = home; return; } // смотрели чужую/пример — свой расчёт не трогаем
+    if (S.shared) { location.href = home + "?home"; return; } // смотрели чужую/пример — свой расчёт не трогаем
     if (!confirm(S.photo ? t().restartConfirm : t().restartConfirmManual)) return;
     // начать заново: забываем последний расчёт (квартира остаётся) и возвращаемся на главную
     clearTimeout(saveTimer); S.noSave = true;
@@ -2510,6 +2510,8 @@ function bind() {
   };
   // логотип = главная: из сметы (своей, чужой, примера) — на первый экран, расчёт остаётся (кнопка «Вернуться к расчёту»)
   const brand = $("header .brand");
+  const brandHref = () => { brand.href = (S.lang === "kk" && !isLocal() ? "/kk/" : "/") + ($("#work").hidden ? "" : "?home"); };
+  if (brand) for (const ev of ["pointerdown", "focus", "contextmenu"]) brand.addEventListener(ev, brandHref);
   if (brand) brand.onclick = (e) => {
     if (e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; // в новой вкладке — как обычная ссылка
     e.preventDefault();
@@ -2826,7 +2828,7 @@ function showLastBack() {
   const btn = $("#lastBack");
   if (!btn || !d || d.v !== 1 || Date.now() - d.at > 14 * 864e5 || !(d.photo || (d.manualMode && d.inp))) return;
   btn.hidden = false;
-  btn.onclick = async () => { btn.hidden = true; if (!(await restore())) toast(t().lastGone); };
+  btn.onclick = async () => { btn.hidden = true; if (!(await restore())) { toast(t().lastGone); return; } const h = [...document.querySelectorAll("#work h2")].find((x) => x.offsetParent); if (h) { h.setAttribute("tabindex", "-1"); h.focus({ preventScroll: true }); } };
 }
 if (!openShared()) {
   // ссылка на квартиру, а в браузере — прошлый расчёт с фото: спрашиваем, прежде чем его затереть
@@ -2915,8 +2917,9 @@ document.addEventListener("paste", (e) => {
 // вторая ссылка на смету в той же вкладке меняет только #, без перезагрузки
 window.addEventListener("hashchange", () => {
   const fk = location.hash.match(FLAT_HASH); if (fk) { history.replaceState(null, "", location.pathname + location.search); goFlatHash(fk); return; }
-  if (openShared()) { if (S.prices) recalc(); if (S.linkCut) toast(t().linkCut); openPlanIfAsked(); return; }
-  if (S.shared && !/^#e=/.test(location.hash)) location.reload(); // вернулись «Назад» со сметы по ссылке
+  const fromHero = $("#work").hidden;
+  if (openShared()) { if (fromHero && !S.sharedFromHero) S.sharedFromHero = true; if (S.prices) recalc(); if (S.linkCut) toast(t().linkCut); openPlanIfAsked(); return; }
+  if (S.shared && !/^#e=/.test(location.hash)) { if (S.sharedFromHero) location.replace(location.pathname + "?home"); else location.reload(); } // вернулись «Назад» со сметы по ссылке
 });
 
 // без цен смета пустая — повторяем загрузку и честно говорим, если сеть не пускает

@@ -61,14 +61,14 @@
     <p class="free-hero" id="freeHero" role="status" hidden></p>
     <p class="via-master" id="viaMaster" hidden></p>
       <div class="flat-quick" id="flatQuick"><span data-t="flatQuick">Бүкіл пәтер бірден:</span>
-        <button type="button" data-k="1" data-t="flatK1">1 бөлмелі</button><button type="button" data-k="2" data-t="flatK2">2 бөлмелі</button><button type="button" data-k="3" data-t="flatK3">3 бөлмелі</button><button type="button" id="zhkBtn" aria-expanded="false" aria-controls="zhkPick" data-t="zhkBtn">Менің ТК-ымда</button>
+        <button type="button" data-k="1" data-t="flatK1">1 бөлмелі</button><button type="button" data-k="2" data-t="flatK2">2 бөлмелі</button><button type="button" data-k="3" data-t="flatK3">3 бөлмелі</button><button type="button" id="zhkBtn" aria-expanded="false" aria-controls="zhkPick" data-t="zhkBtn">Менің ТҮК-ім</button>
       </div>
       <div class="zhk-pick" id="zhkPick" hidden>
         <label for="zhkSel" data-t="zhkLabel">Тұрғын үй кешеніңіз</label>
         <select id="zhkSel"></select>
         <div class="zhk-k" id="zhkK" role="group" aria-labelledby="zhkKT"><span id="zhkKT" data-t="zhkK">Неше бөлме:</span><button type="button" data-k="1">1</button><button type="button" data-k="2">2</button><button type="button" data-k="3">3</button></div>
         <p class="zhk-note" id="zhkInfo"></p>
-        <p class="zhk-note" data-t="zhkNote">Аудандар мен төбе биіктігі — krisha.kz және kn.kz сайттарындағы ТК карточкаларынан. Кешеніңіз жоқ болса, жоғарыдан 1–3 бөлмелі пәтерді таңдаңыз.</p>
+        <p class="zhk-note" data-t="zhkNote">Аудандар мен төбе биіктігі — krisha.kz және kn.kz сайттарындағы ТҮК карточкаларынан. Кешеніңіз жоқ болса, жоғарыдан 1–3 бөлмелі пәтерді таңдаңыз.</p>
       </div>
       <div class="flat-quick have-quick" id="haveQuick"><span data-t="haveQuick">Жөндеу бар:</span>
         <button type="button" id="haveImpBtn" data-t="haveImpBtn">Жақсарту</button><button type="button" id="haveCmpBtn" data-t="haveCmpBtn">Салыстыру</button>
@@ -219,13 +219,13 @@
         </div>
         <label class="field"><span data-t="room">Бөлме</span><select id="room"></select></label>
         <div class="grid3">
-          <label class="field"><span data-t="width">Ені, м</span><input id="width" type="number" inputmode="decimal" step="0.1" min="1" max="15"></label>
-          <label class="field"><span data-t="length">Ұзындығы, м</span><input id="length" type="number" inputmode="decimal" step="0.1" min="1" max="15"></label>
-          <label class="field"><span data-t="height">Төбесі, м</span><input id="height" type="number" inputmode="decimal" step="0.05" min="2.2" max="4.5"></label>
+          <label class="field"><span data-t="width">Ені, м</span><input id="width" type="text" inputmode="decimal" autocomplete="off" spellcheck="false"></label>
+          <label class="field"><span data-t="length">Ұзындығы, м</span><input id="length" type="text" inputmode="decimal" autocomplete="off" spellcheck="false"></label>
+          <label class="field"><span data-t="height">Төбесі, м</span><input id="height" type="text" inputmode="decimal" autocomplete="off" spellcheck="false"></label>
         </div>
 
         <details class="more mini"><summary data-t="areaOnly">Тек ауданын білемін</summary>
-  <label class="field area-in"><span data-t="areaIn">…немесе еден ауданы, м²</span><input id="areaIn" type="number" inputmode="decimal" step="0.5" min="2" max="150" placeholder="12"></label>
+  <label class="field area-in"><span data-t="areaIn">…немесе еден ауданы, м²</span><input id="areaIn" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="12"></label>
         </details>
         <div class="grid2">
           <div class="field"><span data-t="windows">Терезе</span><div class="stepper" data-id="windows"><button type="button" data-d="-1" aria-label="−">−</button><output>1</output><button type="button" data-d="1" aria-label="+">+</button></div></div>

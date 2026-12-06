@@ -224,13 +224,13 @@
         </div>
         <label class="field"><span data-t="room">Комната</span><select id="room"></select></label>
         <div class="grid3">
-          <label class="field"><span data-t="width">Ширина, м</span><input id="width" type="number" inputmode="decimal" step="0.1" min="1" max="15"></label>
-          <label class="field"><span data-t="length">Длина, м</span><input id="length" type="number" inputmode="decimal" step="0.1" min="1" max="15"></label>
-          <label class="field"><span data-t="height">Потолок, м</span><input id="height" type="number" inputmode="decimal" step="0.05" min="2.2" max="4.5"></label>
+          <label class="field"><span data-t="width">Ширина, м</span><input id="width" type="text" inputmode="decimal" autocomplete="off" spellcheck="false"></label>
+          <label class="field"><span data-t="length">Длина, м</span><input id="length" type="text" inputmode="decimal" autocomplete="off" spellcheck="false"></label>
+          <label class="field"><span data-t="height">Потолок, м</span><input id="height" type="text" inputmode="decimal" autocomplete="off" spellcheck="false"></label>
         </div>
 
         <details class="more mini"><summary data-t="areaOnly">Знаю только площадь</summary>
-  <label class="field area-in"><span data-t="areaIn">…или площадь пола, м²</span><input id="areaIn" type="number" inputmode="decimal" step="0.5" min="2" max="150" placeholder="12"></label>
+  <label class="field area-in"><span data-t="areaIn">…или площадь пола, м²</span><input id="areaIn" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="12"></label>
         </details>
         <div class="grid2">
           <div class="field"><span data-t="windows">Окна</span><div class="stepper" data-id="windows"><button type="button" data-d="-1" aria-label="−">−</button><output>1</output><button type="button" data-d="1" aria-label="+">+</button></div></div>
