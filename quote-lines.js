@@ -32,8 +32,8 @@ const UNIT = [
   ["m", re("(?:\\d\\s*м<E>(?![²2.])|<B>метр\\W*)")],
 ];
 const MONEY = re("^\\s*(?:тг|₸|тенге|теңге|kzt)");
-const VERB = re("(?:<B>алу<E>|сөгу|укладк|уклад|монтаж|установк|устан|поклейк|поклей|покраск|окраск|покрас|шпаклевание|штукатурени|демонтаж|снятие|стяжк|выравнив|затирк|работ|жұмыс|төсеу|орнату|жапсыру|сылау|бояу|шығару|бұзу|подключ|разводк|штробл|сверлен|вывоз|вынос|сборк|замен|нанесени)");
-const TOTAL = re("(?:итого|всего|<B>итог<E>|общая сумма|общая стоимость|к оплате|^\\s*сумма<E>|барлығы|жиыны|қорытынды|жалпы сома|төлеуге|<B>total<E>)");
+const VERB = re("(?:<B>алу<E>|сөгу|укладк|уклад|монтаж|установк|устан|поклейк|поклей|покраск|окраск|покрас|шпаклевание|штукатурени|демонтаж|снятие|стяжк|выравнив|затирк|работ|жұмыс|төсеу|орнату|жапсыру|сылау|бояу|шығару|бұзу|подключ|разводк|штробл|сверлен|вывоз|вынос|сборк|замен|нанесени|прокладк|протяжк)");
+const TOTAL = re("(?:итого|всего|<B>итог<E>|общая сумма|общая стоимость|к оплате|^\\s*сумма<E>|^\\s*стоимость<E>|^\\s*(?:работ[аы]?|материал[ыа]?|жұмыс|материалдар)\\s*[:=—–-]|барлы[ғг]ы|барлық сома|жалпы құн|жиыны|қорытынды|жалпы сома|төлеуге|<B>total<E>)");
 const PREPAY = re("(?:аванс|предоплат|алдын ала)");
 const BRAND = re("(?:kronospan|knauf|кнауф|legrand|schneider|ceresit|tarkett|egger|swiss krono|класс|<B>бренд|производ|материал)");
 
@@ -83,11 +83,12 @@ function numbers(line) {
   for (const r of NOISE) s = s.replace(r, (m) => (/^[мm]/i.test(m) ? (/[3³]$/.test(m) ? " м³ " : " м² ") : " "));
   s = s.replace(re("(\\d+(?:[.,]\\d+)?)\\s*(?:млн\\.?|миллион\\W*)", "gi"), (m, n) => " " + String(Math.round(toNum(n) * 1e6)) + " ");
   s = s.replace(re("(\\d+(?:[.,]\\d+)?)\\s*(?:тыс\\.?|тысяч\\W*|к<E>(?!\\s*(?:кв|комн))|т\\.\\s*(?:тг|т|р)<E>\\.?)", "gi"), (m, n) => " " + String(Math.round(toNum(n) * 1000)) + " ");
-  const out = [];
+  const out = [], alts = [];
   for (const m of s.matchAll(NUM)) {
     const money = MONEY.test(s.slice(m.index + m[0].length));
     // четыре группы и больше — это два числа подряд: делим там, где новое число не начинается с нуля
     const g = m[0].split(/[ \u00A0\u202F]/);
+    if (g.length >= 3 && g.length <= 7) alts.push({ at: out.length, len: g.length >= 4 ? 2 : 1, opts: splits(g).map((a) => a.map((v) => ({ v, money }))) });
     if (g.length >= 4) {
       let i = 2; while (i < g.length - 1 && /^0/.test(g[i])) i++;
       for (const part of [g.slice(0, i).join(""), g.slice(i).join("")]) { const v = toNum(part); if (Number.isFinite(v) && v > 0) out.push({ v, money }); }
@@ -95,7 +96,34 @@ function numbers(line) {
     }
     const v = toNum(m[0]); if (Number.isFinite(v) && v > 0) out.push({ v, money });
   }
+  Object.defineProperty(out, "alts", { value: alts });
   return out;
+}
+// варианты деления «a bbb ccc …» на 1–3 числа (новое число не начинается с нуля)
+function splits(g) {
+  const out = [], n = g.length, val = (a, b) => toNum(g.slice(a, b).join(""));
+  for (let i = 1; i < n; i++) {
+    if (!/^0/.test(g[i])) out.push([val(0, i), val(i, n)]);
+    for (let j = i + 1; j < n; j++) if (!/^0/.test(g[i]) && !/^0/.test(g[j])) out.push([val(0, i), val(i, j), val(j, n)]);
+  }
+  return out.filter((a) => a.every((v) => Number.isFinite(v) && v > 0));
+}
+
+function layerTriple(ns, line) {
+  const m = line && line.match(LAYERS); if (!m) return null;
+  const k = +m[1], v = ns.map((n) => n.v), last = v[v.length - 1];
+  if (!(k >= 2 && k <= 5)) return null;
+  for (let i = 0; i < v.length - 1; i++) for (let j = i + 1; j < v.length - 1; j++) if (v[i] <= v[j] && near(v[i] * v[j] * k, last, 0.01)) return { qty: v[i], rate: v[j], sum: last };
+  return null;
+}
+const tripleOk = (list, line) => { if (layerTriple(list.slice(-8), line)) return true; const n = parseNums(list.slice(-8)); return n.qty != null && n.rate != null && n.sum != null && !n.bad; };
+function pickNs(ns, line) {
+  if (!ns.alts?.length || tripleOk(ns, line)) return ns;
+  for (const a of ns.alts.slice(0, 3)) for (const o of a.opts) {
+    const list = [...ns.slice(0, a.at), ...o, ...ns.slice(a.at + a.len)];
+    if (tripleOk(list, line)) return list;
+  }
+  return ns;
 }
 
 function parseNums(ns) {
@@ -137,10 +165,10 @@ function laborVerdict(r, R) {
 }
 
 // «в т.ч.», «Оплачено», «Остаток», реквизиты — не позиции и не итог
-const SKIP = re("(?:<B>в\\s*т\\.?\\s*ч<E>|в том числе|оплачено|оплатил|<B>внесен|<B>остат|<B>долг<E>|<B>(?:иин|бин|иик|бик|кбе)<E>)");
+const SKIP = re("(?:^\\s*(?:в\\s*т\\.?\\s*ч<E>|в том числе|остаток|остатка|внесено|долг<E>)|<B>оплачено<E>|<B>оплатил[аи]?<E>|<B>(?:иин|бин|иик|бик|кбе)<E>)");
 // служебные строки: срок, дата, гарантия, телефон («тел» — только отдельным словом, не в «смесителя»)
 const SERVICE = re("(?:срок|<B>дн(?:ей|я)<E>|<B>күн|<B>дата<E>|гарант|кепіл|<B>тел(?:ефон\\W*)?<E>|звон|whatsapp|ватсап)");
-const TOTAL_START = re("^\\s*(?:итого|всего|барлығы|жиыны|қорытынды)");
+const TOTAL_START = re("^\\s*(?:итого|всего|барлы[ғг]ы|барлық|жиыны|қорытынды|жалпы|стоимость<E>)");
 const DISC = /скидк|жеңілдік/i;
 // одно число, и сразу за ним единица: «Ламинат 20 м2» — это объём, цены в строке нет
 const QTY1 = re("\\d\\s*(?:м\\^?[2²3³]|кв\\.?\\s*м|п\\.?\\s*м|пог|шт<E>|штук|дана<E>|компл|меш|рулон|<B>м<E>)");
@@ -176,17 +204,19 @@ export function checkLines(text, ctx) {
     const parts = x.split(new RegExp(`[,;](?=\\s*[${L}])|\\.(?=\\s+[${L}])`, "i")).map((p) => p.trim()).filter(Boolean);
     return parts.length >= 2 && parts.every(isItem) ? parts : [x];
   };
-  const lines = raw.flatMap((x) => (x ? split(x) : [])).filter((x) => x && /\d/.test(x)).slice(0, 120);
+  const lines = raw.flatMap((x) => (x ? split(x) : [])).filter((x) => x && /\d/.test(x)).slice(0, 400);
   const totals = []; let discount = 0, discPct = 0, pctRows = [];
+  let since = 0; const gaps = [];
   for (const line of lines) {
-    if (PREPAY.test(line)) {
+    const pp = line.search(PREPAY);
+    if (pp >= 0 && !(pp > 0 && (LABOR.some(([, r]) => r.test(line)) || MATS.some(([, r]) => r.test(line))))) {
       const pct = line.match(/(\d{1,3})\s*%/), ns = numbers(line);
       prepay = pct && +pct[1] <= 100 ? { pct: +pct[1] } : ns.length ? { sum: Math.max(...ns.map((n) => n.v)) } : null;
       if (prepay) rows.push({ line, kind: "prepay", ...prepay });
       continue;
     }
     if (SKIP.test(line)) continue;
-    const ns = numbers(line).slice(-8); // в строке сметы больше 8 чисел не бывает; без предела перебор q×r=s зависал на мусоре
+    const ns = pickNs(numbers(line), line).slice(-8); // в строке сметы больше 8 чисел не бывает; без предела перебор q×r=s зависал на мусоре
     if (!ns.length) continue;
     const hasItem = LABOR.some(([, r]) => r.test(line)) || MATS.some(([, r]) => r.test(line));
     const dpos = line.search(DISC), tpos = line.search(TOTAL);
@@ -196,7 +226,7 @@ export function checkLines(text, ctx) {
     if (disc && tpos >= 0 && tpos < dpos && !/сумм\S*\s+скидк/i.test(line)) { // скидка — разница с прошлым «Итого», если отдельной строки не было
       const v = Math.max(...ns.map((n) => n.v));
       if (total != null && v < total && !discount && !discPct) discount = total - v;
-      total = v; totals.length = 0; totals.push(v); rows.push({ line, kind: "total", sum: v }); continue;
+      total = v; totals.length = 0; gaps.length = 0; totals.push(v); gaps.push(since); since = 0; rows.push({ line, kind: "total", sum: v }); continue;
     }
     if (disc) {
       const pct = line.match(/(\d{1,2}(?:[.,]\d+)?)\s*%/), big = ns.filter((n) => !pct || n.v !== toNum(pct[1])).map((n) => n.v).filter((v) => v >= 100);
@@ -205,18 +235,21 @@ export function checkLines(text, ctx) {
       continue;
     }
     // «Итого по покраске 50 000», «Итого плитка: 72 000» — подытог раздела, а не позиция
-    if (tpos >= 0 && (!hasItem || (TOTAL_START.test(line) && !unitOf(line)))) {
+    if (tpos >= 0 && (!hasItem || TOTAL_START.test(line))) {
       const v = Math.max(...ns.map((n) => n.v));
+      if (v < 1000) continue;
       // «К оплате» после скидки: это итог всей сметы, прошлые «Итого» — до скидки
-      if ((discount || discPct) && totals.length && v < total) totals.length = 0;
-      total = v; totals.push(v); rows.push({ line, kind: "total", sum: v }); continue;
+      if ((discount || discPct) && totals.length && v < total) { totals.length = 0; gaps.length = 0; }
+      total = v; totals.push(v); gaps.push(since); since = 0; rows.push({ line, kind: "total", sum: v }); continue;
     }
     const unit = unitOf(line), verb = VERB.test(line), matUnit = unit === "bag" || BRAND.test(line);
-    const lab = LABOR.find(([, r]) => r.test(line)), mat = MATS.find(([, r]) => r.test(line));
+    let lab = LABOR.find(([, r]) => r.test(line)), mat = MATS.find(([, r]) => r.test(line));
+    if (/входн|металлич|сейф|кіре ?беріс/i.test(line)) { if (lab?.[0] === "door_install") lab = undefined; if (mat?.[0] === "door") mat = undefined; }
     const qtyOnly = ns.length === 1 && QTY1.test(line);
-    const pn = () => (qtyOnly ? { qty: ns[0].v } : parseNums(ns));
+    const pn = () => (qtyOnly ? { qty: ns[0].v } : layerTriple(ns, line) || parseNums(ns));
     // работа или материал: глагол работы → работа; фасовка или бренд → материал; иначе — что нашлось
     let kind = lab && verb ? "labor" : mat && (matUnit || !lab) ? "mat" : lab && !matUnit ? "labor" : mat ? "mat" : "unknown";
+    if (kind === "mat" && verb && !lab && mat[0] !== "stretch_ceiling") kind = "unknown";
     if (kind === "unknown") {
       const mx = Math.max(...ns.map((n) => n.v));
       // служебные строки (срок, дата, гарантия, телефон), мелкие числа, год («Смета 2026»), номера — не позиции сметы
@@ -286,17 +319,22 @@ export function checkLines(text, ctx) {
       if (n.bad && !layersOk(line, n)) row.mathErr = { expect: Math.round(n.qty * n.rate) };
     }
     if (alt && alt.sum !== row.sum) Object.defineProperty(row, "alt", { value: alt }); // не в JSON и не в выдаче
-    rows.push(row);
+    rows.push(row); since++;
   }
   const itemRows = rows.filter((r) => r.kind === "labor" || r.kind === "mat" || r.kind === "unknown");
   const sumOf = () => Math.round(itemRows.reduce((a, r) => a + (r.sum || 0), 0));
-  const lsOf = (it) => it - discount - (discPct ? Math.round((it * discPct) / 100) : 0);
+  let extra = 0; // подытоги без строк под ними («Материалы: 50 000»), когда последний итог = сумма подытогов
+  const lsOf = (it) => it - discount - (discPct ? Math.round((it * discPct) / 100) : 0) + extra;
   let items = sumOf(), linesSum = lsOf(items);
   // «Итого» по разделам без общего: сходится их сумма — значит, смета сходится;
   // общий итог вверху («Общая сумма») — самый большой; меньший совпавший не прячет приписку в последнем «Итого к оплате»
   if (totals.length > 1 && !near(total, linesSum, 0.01)) {
     const all = totals.reduce((a, x) => a + x, 0), mx = Math.max(...totals), any = totals.find((x) => near(x, linesSum, 0.01));
     if (near(all, linesSum, 0.01)) total = all; else if (any && any === mx) total = any;
+  }
+  if (totals.length >= 3 && !near(total, linesSum, 0.01)) {
+    const last = totals[totals.length - 1], prev = totals.slice(0, -1), lump = prev.filter((x, i) => gaps[i] === 0).reduce((a, x) => a + x, 0);
+    if (lump > 0 && near(last, prev.reduce((a, x) => a + x, 0), 0.01) && near(linesSum + lump, last, 0.01)) { extra = lump; total = last; linesSum = lsOf(items); }
   }
   // строки, где цена за единицу и сумма обе похожи на правду: берём вариант, при котором сходится «Итого»
   if (total > 0 && !near(total, linesSum, 0.01)) {

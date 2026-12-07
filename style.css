@@ -268,7 +268,7 @@ dialog::backdrop { background: rgba(31, 28, 24, .5); }
   .flat-total span, .flat-total b { display: block; }
 }
 .flat-total div.sel { border-color: var(--accent); background: var(--accent-soft); }
-@media print { #flat { break-before: page; } .flat-list .rm { display: none; } }
+@media print { #flat { break-before: page; } #flat.no-print { display: none !important; } .flat-list .rm { display: none; } }
 
 
 /* таблица «сколько стоит ремонт» на главной */

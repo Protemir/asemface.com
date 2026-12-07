@@ -494,7 +494,7 @@ async function loadPhoto(file) {
   S.haveNow = !!S.haveIntent && Date.now() - S.haveIntent < 3 * 60e3; S.haveIntent = 0;
   S.inp.have = S.haveNow || keepHave; S.inp.haveView = "improve"; S.inp.haveDesign = null; S.inp.havePick = null; S.inp.haveImp = null; S.inp.haveScreed = null; // дизайн и выбор прошлого фото к новому не относятся
   if (S.haveNow) S.haveTab = "improve";
-  renderView(); // пока идёт анализ, переключатель не показывает вид прошлого фото
+  renderView(); if (S.results) renderHave(); // пока идёт анализ, переключатель и варианты не показывают выбор прошлого фото
   resetRoomExtras();
   track("photo");
   $("#issues").hidden = true;
@@ -605,19 +605,22 @@ const curRender = () => S.renders[renderKey()];
 function singleView() { $("#compare").classList.add("single"); renderVideoBtn(); }
 
 // Один рендер за раз. Пока идёт — последний запрос ждёт в S.pending и запустится следом.
-async function render(style, again = false) {
+async function render(style, again = false, from) {
   if (!S.photo) return;
+  const prev = from ?? S.style;
   S.style = style; syncForm();
+  // не вышло нарисовать другой стиль — показываем стиль, который уже нарисован
+  const back = () => { if (prev !== style && S.style === style && !S.renders[renderKey(style)] && S.renders[renderKey(prev)]) { S.style = prev; syncForm(); showAfter(S.renders[renderKey(prev)]); } };
   if (S.analyzing) return; // нарисуем выбранный стиль сразу после анализа
   const key = renderKey(style);
   // готовая картинка: показываем, отменяем стиль из очереди (человек уже передумал) и снимаем «Рисую…»
   if (S.renders[key] && !again) { S.pending = null; showAfter(S.renders[key]); busy(null); save(); return; }
   // нет картинки этого стиля — не показываем чужую; «Ещё вариант» — старая видна под оверлеем, пока рисуется новая
   if (!S.renders[key]) singleView();
-  if (S.noAI && S.noAI === new Date().toISOString().slice(0, 10)) { busy(null); save(); toast(t().limit, { label: t().remindShort, ms: 12000, fn: remind }); return; } // «Ещё вариант» без квоты: старая картинка остаётся
-  if (S.rendering) { S.pending = { style, again }; busy(t().rendering); return; }
+  if (S.noAI && S.noAI === new Date().toISOString().slice(0, 10)) { busy(null); back(); save(); toast(t().limit, { label: t().remindShort, ms: 12000, fn: remind }); return; } // «Ещё вариант» без квоты: старая картинка остаётся
+  if (S.rendering) { S.pending = { style, again, prev: S.pending ? S.pending.prev : prev }; busy(t().rendering); return; }
   S.rendering = true;
-  busy(t().rendering); renderDesign();
+  busy(t().rendering); renderDesign(); save(); // 2: перезагрузили, пока рисуется, — после перезагрузки предложим нарисовать
   const gen = S.gen, room = S.inp.room;
   const fd = new FormData();
   fd.append("photo", S.photo.blob, "room.jpg");
@@ -631,7 +634,7 @@ async function render(style, again = false) {
   try {
     const r = await fetch(API + "/api/render", { method: "POST", body: fd, signal: AbortSignal.timeout?.(150000) });
     if (r.status === 429) { if (gen === S.gen) { S.noAI = new Date().toISOString().slice(0, 10); toast(t().limit, { label: t().remindShort, ms: 12000, fn: remind }); } return; }
-    if (r.status === 402) { S.pending = null; refreshCredits(); const j = await r.json().catch(() => ({})); if (gen === S.gen && !$("#pay").open) openPay(j.reason === "site" ? "site" : "limit"); return; } // бесплатные кончились, купленных нет
+    if (r.status === 402) { if (gen === S.gen) S.pending = null; refreshCredits(); const j = await r.json().catch(() => ({})); if (gen === S.gen && !$("#pay").open) openPay(j.reason === "site" ? "site" : "limit"); return; } // бесплатные кончились, купленных нет
     if (r.status === 409) { if (gen === S.gen) toast(t().renderBusy); return; } // прошлая картинка ещё рисуется (другая вкладка)
     const j = await r.json();
     if (!j.image) throw new Error(j.error || "no image");
@@ -646,10 +649,11 @@ async function render(style, again = false) {
     if (gen === S.gen) toast(t().renderFail);
   } finally {
     // не получилось — если для текущего стиля уже есть картинка, возвращаем её
+    if (gen === S.gen && !S.pending && !S.renders[key]) back();
     if (gen === S.gen && !S.pending && curRender()) showAfter(curRender());
     S.rendering = false;
     const p = S.pending; S.pending = null;
-    if (p) render(p.style, p.again);
+    if (p) render(p.style, p.again, p.prev);
     else if (gen === S.gen) { busy(null); renderView(); renderDesign(); save(); } // у нового фото свой оверлей «смотрю на комнату» — не трогаем
   }
 }
@@ -913,6 +917,10 @@ async function shareVideo() {
 async function share() {
   if (!S.results || S.sharing) return;
   if (!S.photo) return sendEstimate(); // смета по ссылке — фото нет, делимся текстом
+  S.sharing = true;
+  try { await shareCard(); } finally { setTimeout(() => { S.sharing = false; }, 800); } // двойной клик — одна карточка
+}
+async function shareCard() {
   track("share");
   const blob = S.card?.key === cardKey() ? S.card.blob : await makeCard();
   const file = new File([blob], "remont-do-posle.jpg", { type: "image/jpeg" });
@@ -920,13 +928,12 @@ async function share() {
   const text = (R0.total > 0 ? L.shareText(fmt(R0.total) + (R0.laborOnly ? ` (${L.laborShort})` : ""), L.rooms[S.inp.room].toLowerCase()) : curRender() ? L.shareTextLook(L.rooms[S.inp.room].toLowerCase(), L.styles[S.style]) : L.videoEnd2[0].toUpperCase() + L.videoEnd2.slice(1) + ":")
     + " " + siteOrigin() + (S.lang === "kk" ? "/kk/" : ""); // 6: kk — на казахскую главную
   if (navigator.canShare?.({ files: [file] })) {
-    S.sharing = true;
-    try { await navigator.share({ files: [file], text }); return; } catch (e) { if (e.name !== "NotAllowedError" && e.name !== "TypeError") return; } finally { S.sharing = false; }
+    try { await navigator.share({ files: [file], text }); return; } catch (e) { if (e.name !== "NotAllowedError" && e.name !== "TypeError") return; }
   }
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob); a.download = file.name; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-  toast(L.download + " ✓");
+  toast(L.downloaded);
 }
 
 // ---------- смета текстом (WhatsApp, мастеру) и печать ----------
@@ -952,7 +959,7 @@ function estimateText() {
     ...r.extras.map((e) => `• ${(e.id === "reserve" ? L.reserveName(e.pct ?? 10) : L.extrasNames[e.id])} — ${fmt(e.sum)}`),
     "",
     `${L.total}: ${fmt(r.total)}`,
-    ...(S.flat.length ? ["", `${L.flatTitle} (${L.flatRooms(S.flat.length)}, ${fmtNum(flatArea())} м²):`, ...S.flat.map((f) => `• ${L.rooms[f.inp.room]} ${fmtNum(geometry(f.inp).floor)} м² — ${fmt(estimate(f.inp, S.tier, S.prices).total)}`), ...(flatTotals().save[S.tier] > 0 ? [L.flatJoin(fmt(flatTotals().save[S.tier]))] : []), `${L.total} · ${L.tiers[S.tier]}: ${fmt(flatTotals()[S.tier])}`] : []),
+    ...(inFlat() ? ["", `${L.flatTitle} (${L.flatRooms(S.flat.length)}, ${fmtNum(flatArea())} м²):`, ...S.flat.map((f) => `• ${L.rooms[f.inp.room]} ${fmtNum(geometry(f.inp).floor)} м² — ${fmt(estimate(f.inp, S.tier, S.prices).total)}`), ...(flatTotals().save[S.tier] > 0 ? [L.flatJoin(fmt(flatTotals().save[S.tier]))] : []), `${L.total} · ${L.tiers[S.tier]}: ${fmt(flatTotals()[S.tier])}`] : []),
     "",
     `${L.openLink} ${shareLink()}`,
   ].join("\n");
@@ -1020,7 +1027,7 @@ function save() {
       // фото перекодируем один раз на снимок, а не на каждое изменение размеров
       const ph = S.photo; const photo = ph.data ||= await blobToData(ph.blob);
       if (S.analyzing || S.noSave || ph !== S.photo) return; // пока кодировали — сменили фото
-      const base = { v: 1, at: Date.now(), photo, w: ph.w, h: ph.h, inp: S.inp, tier: S.tier, style: S.style, layout: S.layout, issues: S.issues, manual: !!S.manual, roomId: S.roomId, flatEdit: S.flatEdit || null, saveId: S.saveId || null };
+      const base = { v: 1, at: Date.now(), photo, w: ph.w, h: ph.h, inp: S.inp, tier: S.tier, style: S.style, layout: S.layout, issues: S.issues, manual: !!S.manual, roomId: S.roomId, flatEdit: S.flatEdit || null, saveId: S.saveId || null, drawing: !!S.rendering && !curRender() };
       // картинки тяжёлые (~0,5 МБ): если в хранилище не влезают все — оставляем только текущую, потом без них
       for (const renders of [S.renders, curRender() ? { [renderKey()]: curRender() } : {}, {}]) {
         try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...base, renders })); return; } catch {}
@@ -1076,6 +1083,11 @@ async function restore() {
     setPhoto({ blob, w: d.w, h: d.h });
     buildScope(); syncForm(); showIssues(); setHint();
     if (curRender()) showAfter(curRender());
+    else if (d.drawing) {
+      const want = S.style, alt = STYLES.find((s) => S.renders[renderKey(s)]);
+      if (alt) { S.style = alt; syncForm(); showAfter(S.renders[renderKey(alt)]); }
+      setTimeout(() => toast(t().drawCut, { label: t().roomRedrawBtn, ms: 15000, fn: () => render(want, false, alt) }), 600);
+    }
     if (S.prices) recalc(); // цены могли загрузиться раньше фото
     return true;
   } catch { return false; }
@@ -1326,6 +1338,7 @@ function addRoom() {
 function renderFlat() {
   const L = t();
   $("#flat").hidden = !S.flat.length || !S.prices;
+  $("#flat").classList.toggle("no-print", !inFlat());
   if ($("#flat").hidden) { $("#flatList").innerHTML = ""; $("#flatTotal").innerHTML = ""; return; }
   $("#flatList").innerHTML = S.flat.map((f) => {
     const g = geometry(f.inp);
@@ -1917,7 +1930,29 @@ function planStart() {
 }
 // оплата бригаде: доля работ этапа (по нашим расценкам; проценты переносятся на цену любой бригады)
 const payRound = (all) => (all >= 50000 ? 1000 : 100);
+// смета — комната своей квартиры (а не чужая смета или фото поверх квартиры)
+const inFlat = () => !!(S.flatEdit && S.flat.length > 1 && !S.photo && S.flat.some((f) => f.id === S.flatEdit));
+// 8: этапы округляем вместе: сумма этапов = работа по смете, проценты в сумме 100
+const payCache = new WeakMap();
+function stagePays(r) {
+  let m = payCache.get(r); if (m) return m;
+  const all = r.labor.reduce((a, l) => a + l.sum, 0), st = payRound(all), stages = plan(r).stages;
+  const raw = stages.map((x) => r.labor.filter((l) => x.works.includes(l.id)).reduce((a, l) => a + l.sum, 0));
+  const sums = raw.map((sum) => (sum > 0 ? Math.min(all, Math.max(st, Math.round(sum / st) * st)) : 0));
+  const pcts = raw.map((sum) => (all > 0 && sum > 0 ? Math.max(1, Math.floor((sum / all) * 100)) : 0));
+  if (all > 0 && Math.abs(raw.reduce((a, x) => a + x, 0) - all) < 1) { // каждая работа ровно в одном этапе
+    const big = sums.indexOf(Math.max(...sums));
+    if (big >= 0) sums[big] += all - sums.reduce((a, x) => a + x, 0);
+    let left = 100 - pcts.reduce((a, x) => a + x, 0);
+    const ord = raw.map((sum, i) => [i, sum > 0 ? (sum / all) * 100 - Math.floor((sum / all) * 100) : -1]).sort((a, b) => b[1] - a[1]);
+    for (let k = 0; left > 0 && k < ord.length; k++) if (ord[k][1] >= 0) { pcts[ord[k][0]]++; left--; }
+    for (let k = ord.length - 1; left < 0 && k >= 0; k--) { const i = ord[k][0]; if (pcts[i] > 1) { pcts[i]--; left++; } }
+  }
+  m = new Map(stages.map((x, i) => [x.key, { sum: sums[i], pct: pcts[i], all }]));
+  payCache.set(r, m); return m;
+}
 function stagePay(r, s) {
+  const hit = stagePays(r).get(s.key); if (hit) return hit;
   const all = r.labor.reduce((a, l) => a + l.sum, 0);
   const sum = r.labor.filter((l) => s.works.includes(l.id)).reduce((a, l) => a + l.sum, 0);
   // небольшие суммы (один потолок в «Эконом») — до сотен, иначе этап выходил дороже всей работы, а аванс — 0 ₸
@@ -2443,7 +2478,7 @@ function bind() {
     } });
   };
   $("#slider").oninput = (e) => setSlider(+e.target.value);
-  $("#retry").onclick = () => { if (S.rendering || S.analyzing) return toast(t().rendering); render(S.style, true); };
+  $("#retry").onclick = () => { if (S.rendering || S.analyzing) return toast(S.analyzing ? t().analyzing : t().rendering); render(S.style, true); };
   $("#styles").onclick = (e) => { const b = e.target.closest("button"); if (b) { track("style"); render(b.dataset.v); } };
   $("#citySeg").onclick = (e) => { const b = e.target.closest("button"); if (b) { S.inp.city = b.dataset.v; S.cityPicked = true; if (S.flat.length && (S.flatEdit || S.photo) && !S.shared) { S.flat.forEach((f) => (f.inp.city = S.inp.city)); saveFlat(); } syncForm(); recalc(); } };
   $("#condSeg").onclick = (e) => {
@@ -2912,11 +2947,13 @@ document.addEventListener("drop", (e) => {
   document.body.classList.remove("dragging");
   if (![...(e.dataTransfer?.types || [])].includes("Files")) return;
   e.preventDefault();
+  if (document.querySelector("dialog[open]")) return;
   const f = pickImage(e.dataTransfer.files);
   if (f) loadPhoto(f); else toast(t().tooBig);
 });
 document.addEventListener("paste", (e) => {
   if (e.target.closest?.("input:not([type=range],[type=file],[type=checkbox],[type=radio],[type=button]), textarea, [contenteditable]")) return; // вставка в поле — это текст
+  if (document.querySelector("dialog[open]")) return;
   const it = [...(e.clipboardData?.items || [])].find((x) => x.type.startsWith("image/"));
   const f = it?.getAsFile(); if (f) { e.preventDefault(); loadPhoto(f); }
 });
