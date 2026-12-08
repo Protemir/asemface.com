@@ -97,7 +97,9 @@ function numbers(line) {
       const v = toNum(m[0]), p = out[out.length - 1];
       // «2 шт по 1 200 – 2 400», «3 шт 15 000 – 40 000»: после количества тире ведёт к сумме, а не к «до»
       const q = out.length >= 2 ? out[out.length - 2].v : 0, qa = q >= 2 && q <= 1000 && Number.isInteger(q) ? q * p.v : 0;
-      const toSum = (qa && near(qa, v * 10, 0.005)) || (qa && v >= qa * 0.5 && v <= qa * 2 && (near(qa, v, 0.02) || /(?:^|[^а-яёa-z])по\s*$|[×xх*@]\s*$/i.test(lastGap) || v > p.v * 2 || (v >= qa * 0.7 && v <= qa * 1.4 && !/^\s*(?:₸|тг\.?|тенге)?\s*(?:\/|за\s)/i.test(s.slice(end)))));
+      // «3,6 м² по 1 450 — 5 220»: дробный объём × цена ровно = сумма — тоже не «от–до»
+      const qx = q > 0 && q < 10000 ? q * p.v : 0;
+      const toSum = (qx && (near(qx, v, 0.01) || near(qx, v * 10, 0.005) || near(qx * 10, v, 0.005))) || (qa && v >= qa * 0.5 && v <= qa * 2 && (near(qa, v, 0.02) || /(?:^|[^а-яёa-z])по\s*$|[×xх*@]\s*$/i.test(lastGap) || v > p.v * 2 || (v >= qa * 0.7 && v <= qa * 1.4 && !/^\s*(?:₸|тг\.?|тенге)?\s*(?:\/|за\s)/i.test(s.slice(end)))));
       if (!toSum && v > p.v && v <= p.v * 4) {
         while (alts.length && alts[alts.length - 1].at >= out.length - 1) alts.pop(); // «1 500 000» уже часть диапазона — не делим
         out[out.length - 1] = { v, money: MONEY.test(s.slice(end)) || p.money, lo: p.v }; prevEnd = end; prevSimple = false; lastGap = gap; continue;
@@ -163,7 +165,7 @@ function parseNums(ns) {
     // не сходится: первое — количество, следующее — расценка, последнее — сумма
     const q = v[0], r = v[1], s = v[v.length - 1];
     // «17 м2 7800 13 260»: в сумме потерян ноль — это ошибка счёта, а не диапазон цены
-    if (v.length === 3 && q < 10000 && r >= 50 && near(q * r, s * 10, 0.005)) return { qty: q, rate: r, sum: s, bad: true };
+    if (v.length === 3 && q < 10000 && r >= 50 && (near(q * r, s * 10, 0.005) || near(q * r * 10, s, 0.005))) return { qty: q, rate: r, sum: s, bad: true }; // и лишний ноль
     if (v.length === 3 && q < 10000 && r >= 1000 && s > r && s <= r * 4 && q * r > s * 3 && r / q >= 200) return { qty: q, rate: Math.round(s / q), rateLo: Math.round(r / q), sum: s };
     // «40 м² | 1 200 | 1 800»: две расценки за единицу (от–до), а не сумма
     if (v.length === 3 && q >= 1 && q < 10000 && r >= 50 && s > r && s <= r * 2.5 && q * r > s * 3 && r / q < 200) return { qty: q, rate: s, rateLo: r };
@@ -200,6 +202,7 @@ const sentence = (l) => /[.!?…]\s*$|[.!?]\s+[А-ЯЁA-Z]/.test(l.replace(/\d[.
 const words = (l) => (l.match(/[A-Za-zА-Яа-яЁёӘәҒғҚқҢңӨөҰұҮүҺһІі]{2,}/g) || []).length;
 const PROSE = { test: (l) => PROSE_HARD.test(l) || (PROSE_SOFT.test(l) && (words(l) >= 6 || sentence(l))) };
 const DISC = /скидк|жеңілдік/i;
+const PO_RATE = /(?:^|[\s(])по\s*\d/i;
 // одно число, и сразу за ним единица: «Ламинат 20 м2» — это объём, цены в строке нет
 const QTY1 = re("\\d\\s*(?:m\\^?[2²]|sq\\.?\\s*m|pcs?<E>|м\\^?[2²3³]|кв\\.?\\s*м|п\\.?\\s*м|пог|шт<E>|штук|дана<E>|компл|меш|рулон|<B>м<E>)");
 const LAYERS = re("(\\d)\\s*(?:слоя|слоёв|слоев|слой|раза)<E>");
@@ -342,14 +345,16 @@ export function checkLines(text, ctx) {
     }
     // число и количество, а цена это или сумма — по рынку; второй вариант помним (alt): его выберет «Итого»
     const pick = (n, lo, hi) => {
-      const w = sumOrRate(n.x, n.qty, lo, hi); n[w] = n.x;
+      const w = PO_RATE.test(line) ? "rate" : sumOrRate(n.x, n.qty, lo, hi); n[w] = n.x; // «10 м2 по 3 500» — цена за единицу
       return w === "rate" ? { rate: Math.round(n.x / n.qty), sum: n.x } : { rate: n.x, sum: Math.round(n.x * n.qty) };
     };
     let row, alt = null;
     if (kind === "labor") {
       const ceil = /потол|төбе/i.test(line) && (lab[0] === "putty_walls" || lab[0] === "paint_walls");
       const key = ceil ? (lab[0] === "putty_walls" ? "putty_ceiling" : "paint_ceiling") : lab[0];
-      const RW = P.labor?.[lab[0]]?.[city], R = ceil && RW ? { econ: Math.round(RW.econ * 1.3), mid: Math.round(RW.mid * 1.3), premium: Math.round(RW.premium * 1.3) } : RW;
+      // демонтаж плитки дороже снятия обоев и ламината — сверяем со своей вилкой, а не со средним по всем покрытиям
+      const tileDemo = lab[0] === "demolition" && /плитк|плиточн|кафел|керамогранит|\btiles?\b|tiling/i.test(line) && !/потол|ceiling|төбе/i.test(line) && P.labor?.demolition?.tile?.[city];
+      const RW = tileDemo || P.labor?.[lab[0]]?.[city], R = ceil && RW ? { econ: Math.round(RW.econ * 1.3), mid: Math.round(RW.mid * 1.3), premium: Math.round(RW.premium * 1.3) } : RW;
       const u = unit && unit !== "m" && unit !== "bag" ? unit : LABOR_UNIT[lab[0]];
       const n = pn();
       if (n.x != null) {

@@ -635,7 +635,7 @@ async function render(style, again = false, from) {
   fd.append("device", deviceId()); // бесплатная картинка дня и купленные — по коду устройства
   try {
     const r = await fetch(API + "/api/render", { method: "POST", body: fd, signal: AbortSignal.timeout?.(150000) });
-    if (r.status === 429) { if (gen === S.gen) { S.noAI = new Date().toISOString().slice(0, 10); toast(t().limit, { label: t().remindShort, ms: 12000, fn: remind }); } return; }
+    if (r.status === 429) { if (gen === S.gen) { S.noAI = new Date().toISOString().slice(0, 10); toast((S.credit?.credits || 0) > 0 ? t().limitPaid : t().limit, { label: t().remindShort, ms: 12000, fn: remind }); renderBuy(); if ($("#pay").open) renderPay(); } return; }
     if (r.status === 402) { if (gen === S.gen) S.pending = null; refreshCredits(); const j = await r.json().catch(() => ({})); if (gen === S.gen && !$("#pay").open) openPay(j.reason === "site" ? "site" : "limit"); return; } // бесплатные кончились, купленных нет
     if (r.status === 409) { if (gen === S.gen) toast(t().renderBusy); return; } // прошлая картинка ещё рисуется (другая вкладка)
     const j = await r.json();
@@ -1620,7 +1620,7 @@ function invite() {
   shareText(L.inviteText(`${siteOrigin()}/?r=${S.credit.invite}`));
 }
 async function refreshCredits() {
-  try { const r = await fetch(API + "/api/credits?device=" + deviceId()); const j = await r.json(); if (r.ok && Number.isFinite(j?.credits)) S.credit = j; } catch {}
+  try { const r = await fetch(API + "/api/credits", { headers: { "x-device": deviceId() } }); const j = await r.json(); if (r.ok && Number.isFinite(j?.credits)) S.credit = j; } catch {}
   // друг пришёл по ссылке — говорим пригласившему
   if (S.credit && Number.isFinite(S.credit.refs)) {
     const mk = "remont:refs:" + new Date().toISOString().slice(0, 7);
@@ -1632,7 +1632,7 @@ async function refreshCredits() {
 }
 function renderBuy() {
   const b = $("#buyBtn");
-  b.hidden = !S.photo || !S.credit;
+  b.hidden = !S.photo || !S.credit || aiOutToday();
   if (!b.hidden) b.textContent = t().buyMore(S.credit.credits || 0);
   // бесплатная картинка дня — на виду: есть сегодня или «новая завтра» (повод вернуться)
   const n = $("#freeNote"), c = S.credit;
@@ -1653,10 +1653,16 @@ function openPay(reason) {
   if (!$("#pay").open) { $("#pay").showModal(); const el = $("#toast"); if (!el.hidden) $("#pay").append(el); }
   refreshCredits();
 }
+// квота ИИ на сегодня кончилась (знаем по /api/health или по ответу рисования)
+function aiOutToday() {
+  const d = new Date().toISOString().slice(0, 10);
+  if (S.aiOutDay && S.aiOutDay !== d && $("#aiBanner")) $("#aiBanner").hidden = true; // страница открыта с вечера: после 05:00 картинки снова есть
+  return S.noAI === d || S.aiOutDay === d;
+}
 function renderPay() {
   const L = t(), packs = S.credit?.packs || DEFAULT_PACKS;
   renderPayLead();
-  $("#packs").innerHTML = Object.entries(packs).map(([id, p]) => `<button type="button" data-pack="${esc(id)}" aria-pressed="${S.payPack === id}">${esc(L.packLabel(p.n, p.price))}</button>`).join("");
+  $("#packs").innerHTML = Object.entries(packs).map(([id, p]) => `<button type="button" data-pack="${esc(id)}" aria-pressed="${S.payPack === id}"${aiOutToday() ? " disabled" : ""}>${esc(L.packLabel(p.n, p.price))}</button>`).join("");
   if (!S.payPack) { $("#payStep").hidden = true; $("#payStep").innerHTML = ""; }
   else if (S.payIntent && !$("#payStep").hidden && !$("#payStep").contains(document.activeElement)) {
     const r = S.payIntent; if (r.mode === "card") renderCard(r); else if (r.mode === "kaspi") renderKaspi(r); else renderSoon(S.payPack);
@@ -1665,8 +1671,10 @@ function renderPay() {
 }
 function renderPayLead() {
   const L = t();
-  if ($("#remindBtn")) $("#remindBtn").hidden = !["limit", "site"].includes(S.payReason);
-  $("#payLead").textContent = S.payReason === "limit" ? L.payLeadLimit : S.payReason === "site" ? L.payLeadSite : L.payLeadMore;
+  const out = aiOutToday();
+  if ($("#remindBtn")) $("#remindBtn").hidden = !out && !["limit", "site"].includes(S.payReason);
+  $("#payLead").textContent = out ? L.payAiOut : S.payReason === "limit" ? L.payLeadLimit : S.payReason === "site" ? L.payLeadSite : L.payLeadMore;
+  if (out) return;
   // оплата не подключена — говорим сразу, а не после нажатия на пакет
   if (S.credit?.pay && S.credit.pay.provider === "none" && !S.credit.pay.kaspi) $("#payLead").textContent += " " + L.paySoonShort;
 }
@@ -1674,12 +1682,12 @@ const STORE_OK = (() => { try { localStorage.setItem("remont:t", "1"); localStor
 function renderPayCode() { $("#payCode").textContent = t().payCode(codeText(deviceId()), S.credit?.credits || 0) + (STORE_OK ? "" : " " + t().payNoStore); }
 
 async function choosePack(pack) {
-  if (S.payBusy === pack) return; // счёт на этот пакет уже создаётся
+  if (S.payBusy === pack || aiOutToday()) return; // счёт на этот пакет уже создаётся / картинок сегодня нет
   S.payPack = pack; S.payBusy = pack; renderPay();
   $(`#packs [data-pack="${pack}"]`)?.focus();
   const step = $("#payStep"); step.hidden = false; step.textContent = "…";
   let r = { mode: "error" }; // сбой сети или 429/502 — это не «оплата скоро», а «попробуйте позже»
-  try { const res = await fetch(API + "/api/pay/intent", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ device: deviceId(), pack, lang: S.lang }), signal: AbortSignal.timeout?.(20000) }); const j = await res.json(); if (res.ok) r = j; } catch {}
+  try { const res = await fetch(API + "/api/pay/intent", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ device: deviceId(), pack, lang: S.lang }), signal: AbortSignal.timeout?.(20000) }); const j = await res.json(); if (res.ok) r = j; else if (j?.error === "ai_out") { S.noAI = new Date().toISOString().slice(0, 10); if (S.payBusy === pack) S.payBusy = null; S.payPack = null; renderPay(); renderBuy(); return; } } catch {}
   if (S.payBusy === pack) S.payBusy = null;
   if (S.payPack !== pack) return; // пока ждали — выбрали другой пакет
   S.payIntent = r;
@@ -2955,7 +2963,7 @@ if ("serviceWorker" in navigator && location.protocol === "https:") navigator.se
 setTimeout(welcomeBack, 1800); // цены грузятся — даём время посчитать смету
 loadPrices();
 fetch(API + "/api/health").then((r) => r.json()).then((h) => {
-  if (h.ai === "out") { $("#aiBanner").hidden = false; renderBuy(); } // «картинки кончились» — без обещания бесплатной
+  if (h.ai === "out") { S.aiOutDay = new Date().toISOString().slice(0, 10); $("#aiBanner").hidden = false; renderBuy(); } // «картинки кончились» — без обещания бесплатной
   if (h.city === "almaty" || h.city === "astana") S.geoCity = h.city;
   if (S.geoCity && !S.cityPicked && (!$("#hero").hidden || (S.shared && S.example))) {
     S.inp.city = S.geoCity; S.ptCity = S.geoCity; syncForm(); renderDemo();

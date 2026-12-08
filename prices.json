@@ -216,7 +216,20 @@
         "https://profi.kz/remont/pol/price/ (Астана: демонтаж ламината 500–2500, старых полов от 600 ₸/м²)",
         "https://profi.kz/geo-alm/remont/pol/price/ (Алматы: демонтаж ламината от 800, полов 1000–5000 ₸/м²)",
         "https://profi.kz/geo-alm/remont/professionalnaya-ukladka-plitki/price/ (Алматы: демонтаж плитки 1000–4000 ₸/м²)"
-      ]
+      ],
+      "tile": {
+        "name": "Демонтаж плитки (стены, пол) — для сверки сметы бригады",
+        "unit": "м²",
+        "astana": {"econ": 855, "mid": 2400, "premium": 4000},
+        "almaty": {"econ": 1000, "mid": 2500, "premium": 4000},
+        "note": "эконом и премиум — края вилки источников, средний — её середина",
+        "checked": "2026-12-08",
+        "sources": [
+          "https://astana.proff-remont.kz/ceny/ (Астана: демонтаж плитки со стен 855 ₸/м²)",
+          "https://profi.kz/remont/professionalnaya-ukladka-plitki/price/ (Астана: демонтаж плитки 1000–4000 ₸/м², 34 мастера)",
+          "https://profi.kz/geo-alm/remont/professionalnaya-ukladka-plitki/price/ (Алматы: демонтаж плитки 1000–4000 ₸/м², 54 мастера)"
+        ]
+      }
     },
     "debris": {
       "name": "Вынос и вывоз строительного мусора",
