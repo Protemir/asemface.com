@@ -1,7 +1,7 @@
 import { T } from "./i18n.js";
 import { estimate, defaultScope, geometry, plan, reserveRate, flatJoin, TIERS, RESERVES, RATE } from "./estimate.js";
 import { priceTableHTML, sampleHTML, faqHTML, short, fmtDate } from "./price-table.js";
-import { checkLines } from "./quote-lines.js";
+import { checkLines, totalMatch } from "./quote-lines.js";
 
 const $ = (s) => document.querySelector(s);
 const ROOMS = ["bedroom", "living", "kitchen", "bathroom", "hallway", "kids", "office", "other"];
@@ -521,6 +521,7 @@ function setFormWait(on) {
 
 function setPhoto(p) {
   flushSaves();
+  if ($("#qlHint")) $("#qlHint").hidden = true; // подсказка про размеры по умолчанию — только для сметы без фото
   // своё фото — уходим из режима «смета по ссылке»
   if (S.shared) { S.shared = false; history.replaceState(null, "", location.pathname); if (!S.ownLink) { delete S.inp.prices; delete S.inp.laborOnly; delete S.inp.reserve; } }
   delete S.inp.whitebox; // «предчистовая» из ЖК — не про эту комнату
@@ -610,7 +611,7 @@ async function render(style, again = false, from) {
   const prev = from ?? S.style;
   S.style = style; syncForm();
   // не вышло нарисовать другой стиль — показываем стиль, который уже нарисован
-  const back = () => { if (prev !== style && S.style === style && !S.renders[renderKey(style)] && S.renders[renderKey(prev)]) { S.style = prev; syncForm(); showAfter(S.renders[renderKey(prev)]); } };
+  const back = () => { if (prev !== S.style && !S.renders[renderKey(S.style)] && S.renders[renderKey(prev)]) { S.style = prev; syncForm(); showAfter(S.renders[renderKey(prev)]); } };
   if (S.analyzing) return; // нарисуем выбранный стиль сразу после анализа
   const key = renderKey(style);
   // готовая картинка: показываем, отменяем стиль из очереди (человек уже передумал) и снимаем «Рисую…»
@@ -618,8 +619,9 @@ async function render(style, again = false, from) {
   // нет картинки этого стиля — не показываем чужую; «Ещё вариант» — старая видна под оверлеем, пока рисуется новая
   if (!S.renders[key]) singleView();
   if (S.noAI && S.noAI === new Date().toISOString().slice(0, 10)) { busy(null); back(); save(); toast(t().limit, { label: t().remindShort, ms: 12000, fn: remind }); return; } // «Ещё вариант» без квоты: старая картинка остаётся
-  if (S.rendering) { S.pending = { style, again, prev: S.pending ? S.pending.prev : prev }; busy(t().rendering); return; }
-  S.rendering = true;
+  // в очередь — последний нарисованный стиль: тот, что сейчас рисуется, может и не выйти
+  if (S.rendering) { S.pending = { style, again, prev: S.pending ? S.pending.prev : S.renders[renderKey(prev)] ? prev : S.renderPrev ?? prev }; busy(t().rendering); save(); return; }
+  S.rendering = true; S.renderPrev = prev;
   busy(t().rendering); renderDesign(); save(); // 2: перезагрузили, пока рисуется, — после перезагрузки предложим нарисовать
   const gen = S.gen, room = S.inp.room;
   const fd = new FormData();
@@ -1464,7 +1466,7 @@ function openShared() {
 }
 
 // ---------- смета без фото: квота картинок кончилась или фото нет под рукой ----------
-function startManual(restored = false) {
+function startManual(restored = false, quiet = false) {
   S.manualMode = true;
   S.inp.scope = S.inp.scope || defaultScope(S.inp);
   $("#hero").hidden = true; $("#work").hidden = false;
@@ -1474,7 +1476,7 @@ function startManual(restored = false) {
   if (S.prices) recalc();
   if (restored) return; // после перезагрузки не считаем заново как новый заход и не прыгаем наверх
   window.scrollTo({ top: 0 });
-  track("manual");
+  if (!quiet) track("manual");
 }
 
 // ---------- телефон: принимаем «8 701…», «+7 (701)…», «701…» — храним +77011234567 ----------
@@ -1785,7 +1787,7 @@ function toast(s, action) {
   const host = [...document.querySelectorAll("dialog[open]")].pop() || document.body; // открытое окно — в верхнем слое, тост туда же
   if (el.parentNode !== host) host.append(el);
   el.textContent = s; el.hidden = false;
-  if (action) {
+  if (action?.label) { // без подписи — только дольше висит, без кнопки
     const b = document.createElement("button");
     b.type = "button"; b.textContent = action.label;
     b.onclick = () => { el.hidden = true; action.fn(); if (back && back.isConnected && document.activeElement === document.body) back.focus?.(); };
@@ -1796,7 +1798,7 @@ function toast(s, action) {
   el.onfocusout = () => hide(4000);
   el.onpointerenter = (e) => { if (e.pointerType === "mouse") clearTimeout(toast.t); };
   el.onpointerleave = (e) => { if (e.pointerType === "mouse") hide(4000); };
-  hide(action?.ms || (action ? 6000 : 3200));
+  hide(action?.ms || (action?.label ? 6000 : 3200));
 }
 
 // ---------- пример на первом экране ----------
@@ -2336,6 +2338,7 @@ function ourLabor() {
   for (const f of S.flat) for (const l of estimate(f.inp, S.tier, S.prices).labor) { const o = m.get(l.id); if (o) { o.qty = Math.round((o.qty + l.qty) * 10) / 10; o.sum += l.sum; } else m.set(l.id, { ...l }); }
   return { flat, labor: [...m.values()] };
 }
+const plainLine = (s) => String(s).replace(/\*\*|__|`/g, "").replace(/^\s*\|/, "").replace(/\|\s*$/, "").replace(/\s*\|\s*/g, " · ").trim().replace(/^\s*(?:[-*•–—]|\d{1,3}[.)])\s+/, "").replace(/^(?:\d{1,3} · )/, "").replace(/(?: · )+/g, " · ").trim().replace(/^·\s*|\s*·$/g, "");
 function checkQuoteLines(byUser = false) {
   const L = t(), out = $("#qlOut"), txt = $("#qlIn").value;
   if (!S.results || !S.prices) return;
@@ -2353,21 +2356,22 @@ function checkQuoteLines(byUser = false) {
       const cls = r.verdict.lvl === "ok" ? "ql-ok" : r.verdict.lvl === "high" ? "ql-high" : "ql-warn";
       const txt = r.verdict.lvl === "high" ? L.qlHigh(r.verdict.pct) : r.verdict.lvl === "low" ? L.qlLow(r.verdict.pct) : r.kind === "mat" ? L.qlOkMat : L.qlOk(L.tiers[r.verdict.tier]);
       const mk = r.kind === "labor" ? L.qlMarket(fmtNum(r.market.econ), fmt(r.market.premium), unitTxt(r.unit)) : L.qlMarket(fmtNum(r.market.lo), fmt(r.market.hi), unitTxt(r.unit));
-      v.push(`<span class="ql-v ${cls}">${esc(txt)}</span> <span class="q">· ${esc(mk)}</span>`);
+      v.push(`<span class="ql-v ${cls}">${esc(txt)}</span>&nbsp;<span class="q">· ${esc(mk)}</span>`); // «·» не переносится в начало строки
     }
     if (r.qtyMore) v.push(`<span class="ql-v ql-warn">${esc(L.qlMore(fmtNum(r.qtyMore.ours) + " " + unitTxt(r.unit), r.qtyMore.pct))}</span>`);
     if (r.kind === "unknown") v.push(`<span class="ql-v q">${esc(L.qlUnknown)}</span>`);
     else if (!v.length) v.push(`<span class="ql-v q">${esc(L.qlUnknown)}</span>`);
     const nm = nameOf(r);
-    return `<li>${nm ? `<b>${esc(nm)}</b>` : ""}<span class="ql-line">${esc(r.line.slice(0, 160))}</span>${v.join("<br>")}</li>`;
+    return `<li>${nm ? `<b>${esc(nm)}</b>` : ""}<span class="ql-line">${esc(plainLine(r.line).slice(0, 160))}</span>${v.join("<br>")}</li>`;
   };
   const bad = items.filter((r) => r.mathErr || r.verdict?.lvl === "high" || r.qtyMore).length;
-  let h = `<p class="ql-sum">${esc(L.qlHead(res.found, items.length))} ${esc(L.qlScope(ours.flat))}</p>`;
+  const geo = S.results[S.tier]?.geo;
+  let h = `<p class="ql-sum">${esc(L.qlHead(res.found, items.length))} ${esc(L.qlScope(ours.flat, `${L.rooms[S.inp.room].toLowerCase()}${geo ? " " + fmtNum(geo.floor) + " м²" : ""}`))}</p>`;
   // сначала то, что требует внимания
   h += `<ul>${items.slice().sort((a, b) => (+!!(b.mathErr || b.verdict?.lvl === "high" || b.qtyMore || b.verdict?.lvl === "low")) - (+!!(a.mathErr || a.verdict?.lvl === "high" || a.qtyMore || a.verdict?.lvl === "low"))).map(li).join("")}</ul>`;
-  if (res.total && res.linesSum && items.every((r) => r.sum != null)) {
-    const diff = Math.abs(res.total - res.linesSum);
-    h += diff > Math.max(1000, res.total * 0.01) ? `<p class="ql-warn">${esc(L.qlTotalDiff(fmt(res.linesSum), fmt(res.total), fmt(diff)))}</p>` : `<p class="ql-ok">${esc(L.qlTotalOk(fmt(res.total)))}</p>`;
+  if (res.total && res.linesSum && totalMatch(res) && items.every((r) => r.sum != null)) {
+    const tm = totalMatch(res), tl = tm.lo ? `${fmtNum(tm.lo)}–${fmt(res.total)}` : fmt(res.total); // «Итого» диапазоном — как написано
+    h += !tm.ok ? `<p class="ql-warn">${esc(L.qlTotalDiff(fmt(res.linesSum), tl, fmt(tm.diff)))}</p>` : `<p class="ql-ok">${esc(L.qlTotalOk(tl))}</p>`;
   }
   if (res.prepay?.pct) h += `<p class="${res.prepay.pct > 30 ? "ql-warn" : "ql-ok"}">${esc(L.qlPrepay(res.prepay.pct))}</p>`;
   if (res.missing.length) h += `<p><b>${esc(L.qlMissing)}</b> ${esc(res.missing.map((k) => (L.work[k] || k).toLowerCase()).join(", "))}. ${esc(L.qlMissingNote)}</p>`;
@@ -2659,6 +2663,32 @@ function bind() {
   };
   $("#leadPhone").addEventListener("blur", () => { const p = normPhone($("#leadPhone").value); if (p) { $("#leadPhone").value = prettyPhone(p); phoneError(false); } });
   $("#noPhotoBtn").onclick = () => { startManual(); focusHead(); };
+  // «Проверить ответ ChatGPT»: прошлый расчёт или смета без фото → открытая сверка по строчкам, курсор в поле
+  if ($("#vsCheck")) $("#vsCheck").onclick = async () => { // старая страница из кэша — без кнопки, скрипт не падает
+    if (S.vsBusy) return; S.vsBusy = true;
+    try {
+      track("vs_check");
+      const lb = $("#lastBack"); let had = false;
+      if (lb && !lb.hidden) { lb.hidden = true; had = await restore(); }
+      if (!had) startManual(false, true);
+      const g0 = S.gen, m0 = S.manualMode;
+      for (let i = 0; i < 300 && !S.results; i++) await new Promise((r) => setTimeout(r, 100)); // цены ещё грузятся (медленная сеть — до 30 с)
+      if (S.gen !== g0 || S.manualMode !== m0 || S.analyzing || $("#work").hidden || document.querySelector("dialog[open]")) return;
+      for (let d = $("#quoteBox"); d; d = d.parentElement?.closest("details")) d.open = true; // сверка лежит внутри «Ещё»
+      await Promise.race([Promise.all(["#imgBefore", "#imgAfter"].map((s) => $(s)?.src && $(s).decode ? $(s).decode().catch(() => {}) : null)), new Promise((r) => setTimeout(r, 1500))]);
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const ql = $("#ql"), off = () => Math.abs(ql.getBoundingClientRect().top - (parseFloat(getComputedStyle(ql).scrollMarginTop) || 0)) > 24;
+      ql.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+      $("#qlIn").focus({ preventScroll: true });
+      if ($("#qlHint")) $("#qlHint").hidden = had; // смета без фото: размеры по умолчанию — подсказываем поправить (тост закрыл бы кнопки на маленьком экране)
+      let moved = false; const stop = () => { moved = true; }; addEventListener("wheel", stop, { once: true, passive: true }); addEventListener("touchstart", stop, { once: true, passive: true });
+      // плавная прокрутка не догоняет, если выше ещё дорастают блоки сметы: докручиваем без анимации
+      for (let i = 0; i < 4; i++) { await new Promise((r) => setTimeout(r, 450)); if (moved || !off()) break; ql.scrollIntoView({ block: "start" }); }
+      removeEventListener("wheel", stop); removeEventListener("touchstart", stop);
+    } finally { S.vsBusy = false; }
+  };
+  // «Чем лучше ChatGPT?» с первого экрана — к блоку сравнения
+  if ($("#vsBtn")) $("#vsBtn").onclick = () => { track("vs_open"); const h = $("#vsTitle"); h.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }); h.tabIndex = -1; h.focus({ preventScroll: true }); };
   // старая страница из кэша сервис-воркера с новым app.js: этих блоков нет — привязки пропускаем, а не валим всё приложение
   if ($("#have") && $("#viewSeg") && $("#haveImpBtn") && $("#haveDesign")) {
   $("#haveImpBtn").onclick = () => { S.haveIntent = Date.now(); S.haveTab = "improve"; $("#file").click(); };

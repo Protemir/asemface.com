@@ -83,6 +83,7 @@
     <ul class="trust" aria-label="Қысқаша" data-ta="short">
       <li data-t="trust1">Тегін</li><li data-t="trust2">Тіркелусіз</li><li data-t="trust3">Kaspi мен бригада бағасы</li>
     </ul>
+    <p class="vs-hero"><button type="button" class="link" id="vsBtn" data-t="vsLink">ChatGPT-ден несі артық?</button></p>
       </div>
       <div class="hero-demo">
     <div class="demo compare" id="demo">
@@ -104,6 +105,20 @@
         <li><span class="num">2</span><div><b data-t="how2t">Өлшемдерді тексеріңіз</b><span data-t="how2">Модель фото бойынша аудан мен жағдайды бағалайды — нақтысын білсеңіз, түзетіңіз.</span></div></li>
         <li><span class="num">3</span><div><b data-t="how3t">Смета мен сурет</b><span data-t="how3">Мерзімі мен тауар сілтемелері бар үш бюджет. Шеберге жіберіңіз немесе оның бағасымен салыстырыңыз.</span></div></li>
       </ol>
+    </section>
+
+    <section class="vs" id="vs" aria-labelledby="vsTitle">
+      <h2 id="vsTitle" data-t="vsTitle">ChatGPT-ден сұрағаннан несі артық</h2>
+      <p class="muted" data-t="vsSub">Чат-бот идея үшін жақсы. Бірақ шеберге көрсетуге болатын сметаны ол есептемейді.</p>
+      <div class="vs-head" aria-hidden="true"><span></span><span data-t="vsBot">Чат-бот</span><span data-t="vsUs">Мұнда</span></div>
+      <ul class="vs-list">
+        <li><b data-t="vs1t">Бағалар</b><p class="vs-bot"><span class="vs-lbl" data-t="vsBot">Чат-бот</span><span data-t="vs1a">Сандар «ойдан» — дереккөзі мен күні жоқ, тексеруге болмайды</span></p><p class="vs-us"><span class="vs-lbl" data-t="vsUs">Мұнда</span><span data-t="vs1b">Тексерілген күнгі бағасымен Kaspi тауарлары және қалаңыздағы бригадалар прайсы бойынша жұмыс</span></p></li>
+        <li><b data-t="vs2t">Саны</b><p class="vs-bot"><span class="vs-lbl" data-t="vsBot">Чат-бот</span><span data-t="vs2a">Шамамен айтады — жиыны позицияларға сәйкес келмеуі мүмкін</span></p><p class="vs-us"><span class="vs-lbl" data-t="vsUs">Мұнда</span><span data-t="vs2b">Қабырға мен еден ауданы бойынша, кесуге қор қосып есептейміз — жиыны теңгеге дейін сәйкес</span></p></li>
+        <li><b data-t="vs3t">Сурет</b><p class="vs-bot"><span class="vs-lbl" data-t="vsBot">Чат-бот</span><span data-t="vs3a">Басқа бөлме салып қоюы мүмкін: терезелер мен қабырғалар «көшіп кетеді»</span></p><p class="vs-us"><span class="vs-lbl" data-t="vsUs">Мұнда</span><span data-t="vs3b">Сіздің фотоңыздың үстіне саламыз — терезе, есік пен көріністі сақтауға тырысамыз</span></p></li>
+        <li><b data-t="vs4t">Шебермен</b><p class="vs-bot"><span class="vs-lbl" data-t="vsBot">Чат-бот</span><span data-t="vs4a">Жауап ботпен хат алмасуда қалып қояды</span></p><p class="vs-us"><span class="vs-lbl" data-t="vsUs">Мұнда</span><span data-t="vs4b">WhatsApp-қа смета сілтемесі, кезеңмен төлеу және бригада сметасын жол-жолымен салыстыру</span></p></li>
+      </ul>
+      <p class="vs-note" data-t="vsNote">Сұрау жазудың қажеті жоқ: бір фото — және мерзімі бар үш бюджет.</p>
+      <div class="vs-cta"><p data-t="vsCheckLead">ChatGPT-ден сұрап қойдыңыз ба? Жауабын қойыңыз — баға мен сома нарыққа қай жерде сәйкес келмейтінін көрсетеміз.</p><button type="button" class="chip-btn" id="vsCheck" data-t="vsCheck">ChatGPT жауабын тексеру</button></div>
     </section>
 
     <section class="gallery" aria-labelledby="galTitle">
@@ -302,15 +317,16 @@
           <p class="tier-diff" id="tierDiff"></p>
           <p class="tier-diff" id="cityCmp"></p>
           </details>
-          <details class="more"><summary data-t="quoteTitle">Бригада бағасын тексеру</summary>
+          <details class="more" id="quoteBox"><summary data-t="quoteTitle">Бригада бағасын тексеру</summary>
           <form class="quote" id="quote" autocomplete="off">
             <label for="quoteIn" data-t="quoteLabel">Бригада өз бағасын айтты ма? Нарықпен салыстырайық</label>
             <div class="quote-row"><input id="quoteIn" inputmode="numeric" placeholder="900 000" aria-describedby="quoteOut"><button type="submit" class="chip-btn" data-t="quoteBtn">Салыстыру</button></div>
             <p class="quote-out" id="quoteOut" role="status" hidden></p>
           </form>
           <form class="quote ql" id="ql" autocomplete="off">
-            <label for="qlIn" data-t="qlLabel">Бригададан смета бар ма? Мәтінін қойыңыз — әр жолын тексереміз</label>
-            <textarea id="qlIn" rows="6" spellcheck="false" aria-describedby="qlOut"></textarea>
+            <label for="qlIn" data-t="qlLabel">Бригада сметасы немесе ChatGPT жауабы бар ма? Мәтінін қойыңыз — әр жолын тексереміз</label>
+            <p class="muted small ql-hint" id="qlHint" hidden data-t="vsCheckHint">Бөлме өлшемдері — сметаның басында: түзетсеңіз, көлемін де салыстырамыз.</p>
+            <textarea id="qlIn" rows="6" spellcheck="false" aria-describedby="qlHint qlOut"></textarea>
             <div class="ql-btns"><button type="submit" class="chip-btn" data-t="qlBtn">Жол-жолымен тексеру</button><button type="button" class="ql-ex" id="qlEx" data-t="qlEx">Мысалмен көрсету</button></div>
             <div class="quote-out ql-out" id="qlOut" role="status" hidden></div>
           </form>

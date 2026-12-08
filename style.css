@@ -359,6 +359,44 @@ body.has-dock .foot { padding-bottom: 96px; }
   .how li { flex-direction: column; }
 }
 
+/* ---------- главная: чем лучше чат-бота ---------- */
+.vs-hero { margin: 2px 0 0; text-align: center; font-size: 15px; }
+.vs-hero .link { text-decoration: none; padding: 10px 2px; margin: 0; }
+.vs-hero .link::after { content: " ↓"; }
+.vs-hero .link:hover { text-decoration: underline; }
+@media (min-width: 1000px) { .hero-main .vs-hero { text-align: left; } }
+.vs { margin-top: 26px; scroll-margin-top: 12px; }
+.vs h2 { font-size: 20px; margin: 0 0 6px; letter-spacing: -.01em; text-wrap: balance; }
+.vs > .muted { margin: 0 0 12px; }
+.vs-head { display: none; }
+.vs-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.vs-list li { border: 1px solid var(--line); border-radius: 14px; background: var(--card); padding: 12px 14px; }
+.vs-list b { display: block; margin-bottom: 6px; }
+.vs-list p { margin: 0; font-size: 15px; display: flex; gap: 8px; align-items: baseline; }
+.vs-list p + p { margin-top: 6px; }
+.vs-lbl { flex: none; min-width: 68px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; }
+.vs-bot { color: var(--muted); }
+.vs-bot .vs-lbl::before { content: "✕ "; }
+.vs-us .vs-lbl { color: var(--accent-text, var(--accent)); }
+.vs-us .vs-lbl::before { content: "✓ "; }
+.vs-note { margin: 12px 0 0; font-weight: 600; }
+.vs-cta { margin-top: 14px; padding: 14px; border-radius: 14px; background: var(--accent-soft); display: grid; gap: 10px; }
+.vs-cta p { margin: 0; font-size: 15px; }
+.vs-cta .chip-btn { justify-self: start; min-height: 44px; }
+@media (min-width: 720px) { .vs-cta { grid-template-columns: 1fr auto; align-items: center; gap: 16px; padding: 14px 16px; } }
+@media (min-width: 720px) {
+  .vs-head { display: grid; grid-template-columns: 150px 1fr 1fr; gap: 16px; padding: 0 16px 6px; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); }
+  .vs-head span:last-child { color: var(--accent-text, var(--accent)); }
+  .vs-list { gap: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--card); overflow: hidden; }
+  .vs-list li { display: grid; grid-template-columns: 150px 1fr 1fr; gap: 16px; border: 0; border-radius: 0; padding: 12px 16px; background: none; }
+  .vs-list li + li { border-top: 1px solid var(--line); }
+  .vs-list b { margin: 0; }
+  .vs-list p + p { margin-top: 0; }
+  .vs-lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .vs-bot::before { content: "✕"; flex: none; }
+  .vs-us::before { content: "✓"; flex: none; color: var(--accent-text, var(--accent)); font-weight: 800; }
+}
+
 /* ---------- пример сметы ---------- */
 
 /* ---------- вопросы ---------- */
@@ -433,6 +471,8 @@ body.has-dock .foot { padding-bottom: 96px; }
 .ql-out .ql-warn, .ql-out .ql-high, .ql-out .ql-err { color: var(--danger); }
 .ql-out .ql-note { color: var(--muted); font-size: 13px; margin: 6px 0 0; }
 @media print { .ql { display: none; } }
+#ql { scroll-margin-top: 76px; }
+.ql-hint { margin: 0 0 6px; }
 
 /* ссылка мастера */
 .via-master { margin: 6px 0 0; padding: 8px 12px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); font-size: 14px; font-weight: 600; }

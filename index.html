@@ -88,6 +88,7 @@
     <ul class="trust" aria-label="Коротко" data-ta="short">
       <li data-t="trust1">Бесплатно</li><li data-t="trust2">Без регистрации</li><li data-t="trust3">Цены Kaspi и бригад</li>
     </ul>
+    <p class="vs-hero"><button type="button" class="link" id="vsBtn" data-t="vsLink">Чем лучше ChatGPT?</button></p>
       </div>
       <div class="hero-demo">
     <div class="demo compare" id="demo">
@@ -109,6 +110,20 @@
         <li><span class="num">2</span><div><b data-t="how2t">Проверьте размеры</b><span data-t="how2">Модель оценит площадь и состояние по фото — поправьте, если знаете точнее.</span></div></li>
         <li><span class="num">3</span><div><b data-t="how3t">Смета и картинка</b><span data-t="how3">Три бюджета со сроком и ссылками на товары. Отправьте мастеру или сравните с его ценой.</span></div></li>
       </ol>
+    </section>
+
+    <section class="vs" id="vs" aria-labelledby="vsTitle">
+      <h2 id="vsTitle" data-t="vsTitle">Чем это лучше, чем спросить ChatGPT</h2>
+      <p class="muted" data-t="vsSub">Чат-бот хорош для идей. А смету, которую можно показать мастеру, он не посчитает.</p>
+      <div class="vs-head" aria-hidden="true"><span></span><span data-t="vsBot">Чат-бот</span><span data-t="vsUs">Здесь</span></div>
+      <ul class="vs-list">
+        <li><b data-t="vs1t">Цены</b><p class="vs-bot"><span class="vs-lbl" data-t="vsBot">Чат-бот</span><span data-t="vs1a">Цифры «из головы» — без источника и даты, проверить не по чему</span></p><p class="vs-us"><span class="vs-lbl" data-t="vsUs">Здесь</span><span data-t="vs1b">Товары на Kaspi с ценой на дату проверки и работа по прайсам бригад вашего города</span></p></li>
+        <li><b data-t="vs2t">Количество</b><p class="vs-bot"><span class="vs-lbl" data-t="vsBot">Чат-бот</span><span data-t="vs2a">Прикидывает на глаз — сумма может не сойтись с позициями</span></p><p class="vs-us"><span class="vs-lbl" data-t="vsUs">Здесь</span><span data-t="vs2b">Считаем по площади стен и пола с запасом на подрезку — итог сходится до тенге</span></p></li>
+        <li><b data-t="vs3t">Картинка</b><p class="vs-bot"><span class="vs-lbl" data-t="vsBot">Чат-бот</span><span data-t="vs3a">Может нарисовать другую комнату: окна и стены «переезжают»</span></p><p class="vs-us"><span class="vs-lbl" data-t="vsUs">Здесь</span><span data-t="vs3b">Рисуем поверх вашего фото — окна, двери и ракурс стараемся сохранить</span></p></li>
+        <li><b data-t="vs4t">С мастером</b><p class="vs-bot"><span class="vs-lbl" data-t="vsBot">Чат-бот</span><span data-t="vs4a">Ответ остаётся в переписке с ботом</span></p><p class="vs-us"><span class="vs-lbl" data-t="vsUs">Здесь</span><span data-t="vs4b">Ссылка на смету в WhatsApp, оплата по этапам и сверка сметы бригады по строчкам</span></p></li>
+      </ul>
+      <p class="vs-note" data-t="vsNote">Запросы писать не нужно: одно фото — и три бюджета со сроком.</p>
+      <div class="vs-cta"><p data-t="vsCheckLead">Уже спросили ChatGPT? Вставьте его ответ — покажем, где цены и суммы не сходятся с рынком.</p><button type="button" class="chip-btn" id="vsCheck" data-t="vsCheck">Проверить ответ ChatGPT</button></div>
     </section>
 
     <section class="gallery" aria-labelledby="galTitle">
@@ -307,15 +322,16 @@
           <p class="tier-diff" id="tierDiff"></p>
           <p class="tier-diff" id="cityCmp"></p>
           </details>
-          <details class="more"><summary data-t="quoteTitle">Сверить цену бригады</summary>
+          <details class="more" id="quoteBox"><summary data-t="quoteTitle">Сверить цену бригады</summary>
           <form class="quote" id="quote" autocomplete="off">
             <label for="quoteIn" data-t="quoteLabel">Бригада назвала свою цену? Сверим с рынком</label>
             <div class="quote-row"><input id="quoteIn" inputmode="numeric" placeholder="900 000" aria-describedby="quoteOut"><button type="submit" class="chip-btn" data-t="quoteBtn">Сверить</button></div>
             <p class="quote-out" id="quoteOut" role="status" hidden></p>
           </form>
           <form class="quote ql" id="ql" autocomplete="off">
-            <label for="qlIn" data-t="qlLabel">Есть смета от бригады? Вставьте её текст — проверим каждую строку</label>
-            <textarea id="qlIn" rows="6" spellcheck="false" aria-describedby="qlOut"></textarea>
+            <label for="qlIn" data-t="qlLabel">Смета от бригады или ответ ChatGPT? Вставьте текст — проверим каждую строку</label>
+            <p class="muted small ql-hint" id="qlHint" hidden data-t="vsCheckHint">Размеры комнаты — в начале сметы: поправьте их, и сверим ещё и объёмы.</p>
+            <textarea id="qlIn" rows="6" spellcheck="false" aria-describedby="qlHint qlOut"></textarea>
             <div class="ql-btns"><button type="submit" class="chip-btn" data-t="qlBtn">Проверить по строчкам</button><button type="button" class="ql-ex" id="qlEx" data-t="qlEx">Показать на примере</button></div>
             <div class="quote-out ql-out" id="qlOut" role="status" hidden></div>
           </form>
