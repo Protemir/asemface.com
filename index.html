@@ -175,7 +175,8 @@
         <div class="handle" id="handle"><span></span></div>
         <b class="tag tag-l" data-t="before">Было</b>
         <b class="tag tag-r" data-t="after">Стало</b>
-        <div class="busy" id="busy" role="status" aria-live="polite" hidden><div class="spin"></div><span id="busyText"></span></div>
+        <button type="button" class="zoom-btn" id="zoomBtn" aria-label="Открыть картинку крупно" data-ta="zoomBtn" hidden><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <div class="busy" id="busy" role="status" aria-live="polite" hidden><i class="scan" aria-hidden="true"></i><div class="bz"><ol class="bz-steps" id="bzSteps"></ol><div class="bz-bar" id="bzBar" aria-hidden="true" hidden><i></i></div><span id="busyText" aria-hidden="true"></span></div></div>
       </div>
       <div class="row-btns">
         <button type="button" class="ghost" id="retry" data-t="retry">Ещё вариант</button>
@@ -410,6 +411,17 @@
     <p class="muted small" data-t="leadConsent"></p>
     <p class="lead-msg" id="leadMsg" role="status"></p>
   </form>
+</dialog>
+
+<dialog id="zoom" class="zoom" aria-labelledby="zoomTitle">
+  <div class="zoom-bar">
+    <b id="zoomTitle" data-t="after">Стало</b>
+    <button type="button" class="ghost" id="zoomHold" data-t="zoomHold">Было</button>
+    <a class="ghost" id="zoomSave" download="remont-asemface.jpg" data-t="zoomSave">Сохранить</a>
+    <button type="button" class="x" id="zoomClose" aria-label="Закрыть" data-ta="close">×</button>
+  </div>
+  <div class="zoom-img" id="zoomBox"><img id="zoomImg" alt=""></div>
+  <p class="zoom-hint muted small" data-t="zoomHint">Держите «Было» — сравните с фото · дважды нажмите — приблизить</p>
 </dialog>
 
 <dialog id="pay" aria-labelledby="payTitle">

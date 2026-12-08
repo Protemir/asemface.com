@@ -105,6 +105,7 @@ function applyLang() {
   renderBrand(false);
   if ($("#pay").open) renderPay();
   if (curRender()) { $("#imgAfter").alt = L.afterAlt(L.styles[S.style]); setSlider(+$("#slider").value); }
+  busyView();
   renderDemo();
   renderSaves();
 }
@@ -175,6 +176,7 @@ function recalc() {
     if (i >= 0) { S.flat[i].inp = JSON.parse(JSON.stringify(S.inp)); saveFlat(); } else S.flatEdit = null;
   }
   S.results = Object.fromEntries(TIERS.map((tr) => [tr, estimate(S.inp, tr, S.prices)]));
+  if (S.busyMode === "rendering") busyView();
   renderBudget();
   autoSave(); // до save(): номер сметы уходит в сохранение вместе с ней
   save();
@@ -478,7 +480,7 @@ async function loadPhoto(file) {
   const k = 1024 / Math.max(sw, sh);
   const w = Math.max(16, Math.round((sw * k) / 16) * 16), h = Math.max(16, Math.round((sh * k) / 16) * 16);
   const c = document.createElement("canvas"); c.width = w; c.height = h;
-  const cx = c.getContext("2d");
+  const cx = c.getContext("2d"); cx.imageSmoothingQuality = "high"; // фото с телефона 4000 px → 1024: без этого мелкие линии (рамы, плинтус) рвутся, модель видит хуже
   cx.fillStyle = "#fff"; cx.fillRect(0, 0, w, h); // PNG с прозрачностью: иначе JPEG даст чёрный фон и «фото тёмное»
   cx.drawImage(bmp, sx, sy, sw, sh, 0, 0, w, h);
   bmp.close?.();
@@ -498,7 +500,7 @@ async function loadPhoto(file) {
   resetRoomExtras();
   track("photo");
   $("#issues").hidden = true;
-  busy(t().analyzing);
+  busy("analyzing");
   const gen = S.gen;
   // пока идёт анализ, выбор стиля только запоминается: рендер до анализа ушёл бы с неверной комнатой и потратил лимит
   S.analyzing = true;
@@ -603,7 +605,7 @@ const keyFor = (style, view) => `${style}:${S.inp.room}${view === "improve" ? ":
 const renderKey = (style = S.style) => keyFor(style, improveView() ? "improve" : "full");
 const curRender = () => S.renders[renderKey()];
 // показываем только фото «до» (картинки для этого варианта нет) — и ролик собирать не из чего
-function singleView() { $("#compare").classList.add("single"); renderVideoBtn(); }
+function singleView() { stopReveal(); $("#compare").classList.add("single"); $("#zoomBtn").hidden = true; renderVideoBtn(); }
 
 // Один рендер за раз. Пока идёт — последний запрос ждёт в S.pending и запустится следом.
 async function render(style, again = false, from) {
@@ -620,10 +622,11 @@ async function render(style, again = false, from) {
   if (!S.renders[key]) singleView();
   if (S.noAI && S.noAI === new Date().toISOString().slice(0, 10)) { busy(null); back(); save(); toast(t().limit, { label: t().remindShort, ms: 12000, fn: remind }); return; } // «Ещё вариант» без квоты: старая картинка остаётся
   // в очередь — последний нарисованный стиль: тот, что сейчас рисуется, может и не выйти
-  if (S.rendering) { S.pending = { style, again, prev: S.pending ? S.pending.prev : S.renders[renderKey(prev)] ? prev : S.renderPrev ?? prev }; busy(t().rendering); save(); return; }
+  if (S.rendering) { S.pending = { style, again, prev: S.pending ? S.pending.prev : S.renders[renderKey(prev)] ? prev : S.renderPrev ?? prev }; busy("rendering"); save(); return; }
   S.rendering = true; S.renderPrev = prev;
-  busy(t().rendering); renderDesign(); save(); // 2: перезагрузили, пока рисуется, — после перезагрузки предложим нарисовать
+  busy("rendering"); renderDesign(); save(); // 2: перезагрузили, пока рисуется, — после перезагрузки предложим нарисовать
   const gen = S.gen, room = S.inp.room;
+  S.renderT0 = Date.now(); S.renderGen = gen; busyView();
   const fd = new FormData();
   fd.append("photo", S.photo.blob, "room.jpg");
   fd.append("style", style); fd.append("room", room); fd.append("layout", S.layout || "");
@@ -642,17 +645,18 @@ async function render(style, again = false, from) {
     if (!j.image) throw new Error(j.error || "no image");
     if (gen !== S.gen) return; // картинка для прошлого фото
     S.renders[key] = j.image;
+    noteRenderTime((Date.now() - S.renderT0) / 1000);
     if (refCode()) { try { localStorage.setItem("remont:refDone", "1"); localStorage.removeItem("remont:ref"); } catch {} } // бонус либо дали, либо уже не положен
     if (j.refBonus > 0) setTimeout(() => toast(t().refBonusFriend), 1200);
     refreshCredits(); // могла списаться купленная картинка
-    if (renderKey() === key) showAfter(j.image);
+    if (renderKey() === key) showAfter(j.image, true);
     save();
   } catch (e) {
     if (gen === S.gen) toast(t().renderFail);
   } finally {
     // не получилось — если для текущего стиля уже есть картинка, возвращаем её
     if (gen === S.gen && !S.pending && !S.renders[key]) back();
-    if (gen === S.gen && !S.pending && curRender()) showAfter(curRender());
+    if (gen === S.gen && !S.pending && curRender() && ($("#imgAfter").dataset.src !== curRender() || $("#compare").classList.contains("single"))) showAfter(curRender()); // уже показана — не мешаем раскрытию
     S.rendering = false;
     const p = S.pending; S.pending = null;
     if (p) render(p.style, p.again, p.prev);
@@ -683,8 +687,28 @@ function markAfter(src) {
     }, "image/jpeg", 0.92);
   }).catch(() => {});
 }
+// крупно: та же картинка с адресом сайта, что и на экране; двойное нажатие — ×2 к месту нажатия
+const zoomSrc = () => { const src = curRender(); return (src && marked.get(src)) || src || ""; };
+function openZoom() {
+  const src = zoomSrc(); if (!src) return;
+  const im = $("#zoomImg"); im.src = src; im.alt = t().afterAlt(t().styles[S.style]);
+  $("#zoomTitle").textContent = t().after;
+  $("#zoomSave").href = src; $("#zoomSave").download = `remont-${S.style}.jpg`;
+  $("#zoomBox").classList.remove("z2"); im.style.width = ""; $("#zoomHold").classList.remove("on");
+  $("#zoom").showModal();
+  track("zoom_open");
+}
+function zoomToggle(p) {
+  const box = $("#zoomBox"), im = $("#zoomImg"), r = im.getBoundingClientRect();
+  if (box.classList.contains("z2")) { box.classList.remove("z2"); im.style.width = ""; return; }
+  if (!r.width || p.clientX < r.left || p.clientX > r.right || p.clientY < r.top || p.clientY > r.bottom) return;
+  const fx = (p.clientX - r.left) / r.width, fy = (p.clientY - r.top) / r.height;
+  im.style.width = Math.round(r.width * 2) + "px";
+  box.classList.add("z2");
+  box.scrollLeft = fx * im.offsetWidth - box.clientWidth / 2; box.scrollTop = fy * im.offsetHeight - box.clientHeight / 2;
+}
 function clearMarked() { for (const u of marked.values()) if (u) URL.revokeObjectURL(u); marked.clear(); }
-function showAfter(src) {
+function showAfter(src, fx = false) {
   $("#imgAfter").dataset.src = src;
   $("#imgAfter").src = marked.get(src) || src;
   markAfter(src);
@@ -692,13 +716,88 @@ function showAfter(src) {
   if ($("#hdGo")) $("#hdGo").hidden = true;
   $("#imgAfter").alt = t().afterAlt(t().styles[S.style]);
   $("#compare").classList.remove("single");
+  $("#zoomBtn").hidden = false;
   renderVideoBtn();
-  setSlider(50);
+  stopReveal();
+  if (fx) reveal(); else setSlider(50);
   scheduleCard();
 }
-function busy(text) {
-  $("#busy").hidden = !text;
-  if (text) $("#busyText").textContent = text;
+// только что нарисовано: шторка уходит почти до конца — видно весь новый ремонт, — потом встаёт посередине
+let revealRaf = 0;
+function stopReveal() { cancelAnimationFrame(revealRaf); revealRaf = 0; $("#compare").classList.remove("revealing"); }
+function reveal() {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return setSlider(50);
+  const seq = [[100, 0], [8, 1100], [8, 1700], [50, 2500]], t0 = performance.now(), ease = (x) => 1 - Math.pow(1 - x, 3);
+  $("#compare").classList.add("revealing");
+  const step = (now) => {
+    const tt = now - t0; let i = 1;
+    while (i < seq.length - 1 && tt > seq[i][1]) i++;
+    const [v0, a] = seq[i - 1], [v1, b] = seq[i], k = Math.min(1, Math.max(0, (tt - a) / (b - a)));
+    setSlider(v0 + (v1 - v0) * ease(k));
+    if (tt < seq[seq.length - 1][1]) revealRaf = requestAnimationFrame(step); else stopReveal();
+  };
+  setSlider(100);
+  revealRaf = requestAnimationFrame(step);
+}
+// ---------- ожидание: шаги с цифрами из сметы, полоса по настоящему времени рисования ----------
+const RT_KEY = "remont:rt";
+function renderEta() {
+  try { const a = JSON.parse(localStorage.getItem(RT_KEY) || "[]").filter((x) => typeof x === "number" && x > 2 && x < 150); if (a.length) return Math.min(40, Math.max(5, a.reduce((p, x) => p + x, 0) / a.length)); } catch {}
+  return 10;
+}
+function noteRenderTime(sec) {
+  if (!(sec > 2 && sec < 150)) return;
+  try { const a = JSON.parse(localStorage.getItem(RT_KEY) || "[]"); localStorage.setItem(RT_KEY, JSON.stringify([...(Array.isArray(a) ? a : []).filter((x) => typeof x === "number"), Math.round(sec * 10) / 10].slice(-5))); } catch {}
+}
+let busyTick = 0;
+function fitBusy() {
+  const el = $("#busy"), bz = el.querySelector(".bz");
+  if (el.hidden) return;
+  el.classList.remove("tight", "tiny");
+  const fits = () => bz.offsetHeight <= el.clientHeight - 12; // у .busy в тесном режиме отступ 6 px
+  if (!fits()) el.classList.add("tight");
+  if (!fits()) el.classList.add("tiny");
+}
+// фото «до» догружается уже после начала анализа — высота картинки меняется, окошко подстраиваем
+if (window.ResizeObserver) new ResizeObserver(() => { if (S.busyMode) fitBusy(); }).observe(document.querySelector("#compare"));
+else addEventListener("resize", () => { if (S.busyMode) fitBusy(); });
+function busyView(fresh = false) {
+  clearInterval(busyTick); busyTick = 0;
+  const mode = S.busyMode, L = t();
+  if (!mode) return;
+  // цифры — только после анализа и не по размерам «по умолчанию» (анализ не удался — человек вводит сам)
+  const r = S.results?.[S.tier], known = mode === "rendering" && !!r && !S.manual;
+  const g = known ? geometry(S.inp) : null;
+  const steps = [
+    [mode === "analyzing" ? L.analyzing : L.bzRoom, known ? `${L.rooms[S.inp.room] || ""} · ${fmtNum(S.inp.width)} × ${fmtNum(S.inp.length)} м` : ""],
+    [L.bzArea, known ? L.bzAreas(fmtNum(g.floor), fmtNum(g.walls)) : ""],
+    [L.bzPrice, known && r.total > 0 ? "≈ " + fmt(r.total) : ""],
+    [L.bzDraw, ""],
+  ];
+  const cur = mode === "analyzing" ? 0 : 3;
+  const ol = $("#bzSteps");
+  ol.classList.toggle("fresh", fresh);
+  ol.innerHTML = steps.map(([a, b], i) => `<li class="${i < cur ? "ok" : i === cur ? "on" : ""}" style="--d:${(i * 0.28).toFixed(2)}s"><span>${esc(a)}</span>${b ? `<b>${esc(b)}</b>` : ""}</li>`).join("");
+  const bar = $("#bzBar");
+  bar.hidden = mode !== "rendering";
+  if (mode !== "rendering") { $("#busyText").textContent = ""; fitBusy(); return; }
+  const tick = () => {
+    if (S.busyMode !== "rendering") return;
+    // ещё дорисовывается картинка прошлого фото — отсчёт не про эту комнату: полоса стоит в начале
+    if (S.renderGen !== S.gen) { bar.firstChild.style.transform = "scaleX(0.04)"; $("#busyText").textContent = L.rendering; return; }
+    const eta = renderEta(), el = Math.max(0, (Date.now() - (S.renderT0 || Date.now())) / 1000);
+    const p = el < eta ? (0.9 * el) / eta : 0.9 + 0.08 * (1 - Math.exp(-(el - eta) / 8));
+    bar.firstChild.style.transform = `scaleX(${p.toFixed(3)})`;
+    $("#busyText").textContent = (el < eta - 0.5 ? L.bzLeft(Math.ceil(eta - el)) : L.bzAlmost) + (S.pending ? " · " + L.bzQueue : "");
+  };
+  tick(); busyTick = setInterval(tick, 250);
+  fitBusy();
+}
+function busy(mode) {
+  const was = S.busyMode;
+  S.busyMode = mode || null;
+  $("#busy").hidden = !mode;
+  busyView(!!mode && mode !== was);
 }
 function setSlider(v) {
   $("#slider").value = v;
@@ -711,7 +810,7 @@ function setSlider(v) {
 async function makeCard() {
   const L = t(), r = S.results[S.tier];
   const W = 1080, H = 1920, c = document.createElement("canvas"); c.width = W; c.height = H;
-  const x = c.getContext("2d");
+  const x = c.getContext("2d"); x.imageSmoothingQuality = "high";
   await document.fonts?.ready;
   x.fillStyle = "#1f1c18"; x.fillRect(0, 0, W, H);
   x.fillStyle = "#fff"; x.font = "800 46px Inter, sans-serif"; x.textBaseline = "alphabetic";
@@ -829,7 +928,7 @@ async function makeVideo() {
     const [before, after] = await Promise.all([img(S.photo.url), img(curRender())]);
     await document.fonts?.ready;
     const W = 720, H = 1280, c = document.createElement("canvas"); c.width = W; c.height = H;
-    const x = c.getContext("2d");
+    const x = c.getContext("2d"); x.imageSmoothingQuality = "high";
     const cover = (im) => { const k = Math.max(W / im.width, H / im.height), w = im.width * k, h = im.height * k; x.drawImage(im, (W - w) / 2, (H - h) / 2, w, h); };
     const tag = (s, X, Y, bg) => { x.font = "800 30px Inter, system-ui, sans-serif"; const w = x.measureText(s).width + 36; x.fillStyle = bg; roundRect(x, X, Y, w, 52, 26); x.fill(); x.fillStyle = "#fff"; x.textBaseline = "middle"; x.fillText(s, X + 18, Y + 27); };
     const ease = (p) => (p < 0 ? 0 : p > 1 ? 1 : p < 0.5 ? 2 * p * p : 1 - (-2 * p + 2) ** 2 / 2);
@@ -2489,7 +2588,31 @@ function bind() {
       $(`#flatList .fl-edit[data-edit="${gone.id}"]`)?.focus();
     } });
   };
-  $("#slider").oninput = (e) => setSlider(+e.target.value);
+  $("#slider").oninput = (e) => { stopReveal(); setSlider(+e.target.value); };
+  $("#compare").addEventListener("pointerdown", () => { if (revealRaf) { stopReveal(); setSlider(+$("#slider").value); } });
+  $("#zoomBtn").onclick = openZoom;
+  $("#zoomClose").onclick = () => $("#zoom").close();
+  $("#zoom").addEventListener("close", () => { $("#zoomImg").removeAttribute("src"); $("#zoomImg").style.width = ""; $("#zoomBox").classList.remove("z2"); $("#zoomHold").classList.remove("on"); });
+  $("#zoom").onclick = (e) => { if (e.target === $("#zoom")) $("#zoom").close(); };
+  { // «держите — было»: пока палец/кнопка нажаты — фото до ремонта
+    const h = $("#zoomHold"), on = (v) => { const im = $("#zoomImg"); if (!$("#zoom").open || !S.photo) { h.classList.remove("on"); return; } im.src = v ? S.photo.url : zoomSrc(); $("#zoomTitle").textContent = v ? t().before : t().after; h.classList.toggle("on", v); };
+    h.addEventListener("pointerdown", (e) => { e.preventDefault(); on(true); });
+    for (const ev of ["pointerup", "pointercancel", "pointerleave"]) h.addEventListener(ev, () => { if (h.classList.contains("on")) on(false); });
+    h.addEventListener("keydown", (e) => { if ((e.key === " " || e.key === "Enter") && !e.repeat) { e.preventDefault(); on(true); } });
+    h.addEventListener("keyup", (e) => { if (e.key === " " || e.key === "Enter") on(false); });
+    h.addEventListener("contextmenu", (e) => e.preventDefault());
+  }
+  $("#zoomBox").ondblclick = (e) => zoomToggle(e);
+  { let last = 0, lx = 0, ly = 0, multi = false, sx = 0, sy = 0; const box = $("#zoomBox");
+    box.addEventListener("touchstart", (e) => { if (e.touches.length > 1) { multi = true; last = 0; } else if (!multi) { sx = e.touches[0].clientX; sy = e.touches[0].clientY; } }, { passive: true });
+    box.addEventListener("touchend", (e) => {
+      const tc = e.changedTouches[0];
+      if (multi) { if (!e.touches.length) multi = false; last = 0; return; }
+      if (!tc || Math.hypot(tc.clientX - sx, tc.clientY - sy) > 12) { last = 0; return; }
+      const n = Date.now();
+      if (n - last < 300 && Math.hypot(tc.clientX - lx, tc.clientY - ly) < 40) { e.preventDefault(); zoomToggle(tc); last = 0; }
+      else { last = n; lx = tc.clientX; ly = tc.clientY; }
+    }); }
   $("#retry").onclick = () => { if (S.rendering || S.analyzing) return toast(S.analyzing ? t().analyzing : t().rendering); render(S.style, true); };
   $("#styles").onclick = (e) => { const b = e.target.closest("button"); if (b) { track("style"); render(b.dataset.v); } };
   $("#citySeg").onclick = (e) => { const b = e.target.closest("button"); if (b) { S.inp.city = b.dataset.v; S.cityPicked = true; if (S.flat.length && (S.flatEdit || S.photo) && !S.shared) { S.flat.forEach((f) => (f.inp.city = S.inp.city)); saveFlat(); } syncForm(); recalc(); } };
