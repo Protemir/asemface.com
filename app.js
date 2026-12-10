@@ -399,6 +399,8 @@ function showCur() {
   if (!S.photo) return;
   if (curRender()) showAfter(curRender()); else singleView();
 }
+// рисуется ровно то, что сейчас выбрано (стиль, комната, вид) — второй раз не предлагаем
+const drawingNow = () => S.rendering && S.renderGen === S.gen && S.renderingKey === renderKey();
 function setView(v) {
   if (!S.inp.have) return;
   S.inp.haveView = v === "full" ? "full" : "improve";
@@ -406,6 +408,7 @@ function setView(v) {
   if (!S.photo) return;
   if (curRender()) { dropToast(); showAfter(curRender()); return; }
   singleView();
+  if (drawingNow()) { dropToast(); S.pending = null; busy("rendering"); return; }
   toast(S.inp.haveView === "full" ? t().viewRedraw : t().viewRedrawImp, { label: t().roomRedrawBtn, ms: 12000, fn: () => render(S.style) });
 }
 function setHave(on) {
@@ -622,8 +625,9 @@ async function render(style, again = false, from) {
   if (!S.renders[key]) singleView();
   if (S.noAI && S.noAI === new Date().toISOString().slice(0, 10)) { busy(null); back(); save(); toast(t().limit, { label: t().remindShort, ms: 12000, fn: remind }); return; } // «Ещё вариант» без квоты: старая картинка остаётся
   // в очередь — последний нарисованный стиль: тот, что сейчас рисуется, может и не выйти
+  if (S.rendering && !again && key === S.renderingKey && S.renderGen === S.gen) { S.pending = null; busy("rendering"); save(); return; }
   if (S.rendering) { S.pending = { style, again, prev: S.pending ? S.pending.prev : S.renders[renderKey(prev)] ? prev : S.renderPrev ?? prev }; busy("rendering"); save(); return; }
-  S.rendering = true; S.renderPrev = prev;
+  S.rendering = true; S.renderPrev = prev; S.renderingKey = key;
   busy("rendering"); renderDesign(); save(); // 2: перезагрузили, пока рисуется, — после перезагрузки предложим нарисовать
   const gen = S.gen, room = S.inp.room;
   S.renderT0 = Date.now(); S.renderGen = gen; busyView();
@@ -649,7 +653,7 @@ async function render(style, again = false, from) {
     if (refCode()) { try { localStorage.setItem("remont:refDone", "1"); localStorage.removeItem("remont:ref"); } catch {} } // бонус либо дали, либо уже не положен
     if (j.refBonus > 0) setTimeout(() => toast(t().refBonusFriend), 1200);
     refreshCredits(); // могла списаться купленная картинка
-    if (renderKey() === key) showAfter(j.image, true);
+    if (renderKey() === key) { dropToast(); showAfter(j.image, true); }
     save();
   } catch (e) {
     if (gen === S.gen) toast(t().renderFail);
@@ -657,7 +661,7 @@ async function render(style, again = false, from) {
     // не получилось — если для текущего стиля уже есть картинка, возвращаем её
     if (gen === S.gen && !S.pending && !S.renders[key]) back();
     if (gen === S.gen && !S.pending && curRender() && ($("#imgAfter").dataset.src !== curRender() || $("#compare").classList.contains("single"))) showAfter(curRender()); // уже показана — не мешаем раскрытию
-    S.rendering = false;
+    S.rendering = false; S.renderingKey = null;
     const p = S.pending; S.pending = null;
     if (p) render(p.style, p.again, p.prev);
     else if (gen === S.gen) { busy(null); renderView(); renderDesign(); save(); } // у нового фото свой оверлей «смотрю на комнату» — не трогаем
@@ -695,8 +699,12 @@ function openZoom() {
   $("#zoomTitle").textContent = t().after;
   $("#zoomSave").href = src; $("#zoomSave").download = `remont-${S.style}.jpg`;
   $("#zoomBox").classList.remove("z2"); im.style.width = ""; $("#zoomHold").classList.remove("on");
-  $("#zoom").showModal();
+  $("#zoom").showModal(); zoomFit();
   track("zoom_open");
+}
+function zoomFit() {
+  const z = $("#zoom"); if (!z.open) return;
+  z.style.setProperty("--zc", Math.ceil(16 + z.offsetHeight - $("#zoomBox").offsetHeight) + "px");
 }
 function zoomToggle(p) {
   const box = $("#zoomBox"), im = $("#zoomImg"), r = im.getBoundingClientRect();
@@ -753,10 +761,11 @@ let busyTick = 0;
 function fitBusy() {
   const el = $("#busy"), bz = el.querySelector(".bz");
   if (el.hidden) return;
-  el.classList.remove("tight", "tiny");
+  el.classList.remove("tight", "tiny", "micro");
   const fits = () => bz.offsetHeight <= el.clientHeight - 12; // у .busy в тесном режиме отступ 6 px
   if (!fits()) el.classList.add("tight");
   if (!fits()) el.classList.add("tiny");
+  if (!fits()) el.classList.add("micro"); // панорама 3:1 на 320 px — без строки-подсказки
 }
 // фото «до» догружается уже после начала анализа — высота картинки меняется, окошко подстраиваем
 if (window.ResizeObserver) new ResizeObserver(() => { if (S.busyMode) fitBusy(); }).observe(document.querySelector("#compare"));
@@ -2334,7 +2343,11 @@ function bindPlan() {
 // ---------- сверить цену бригады с этой сметой ----------
 // «1,5 млн» → 1 500 000, «850 тыс» → 850 000, «900 000,50» → 900 000
 function parseSum(v) {
-  const s = String(v || "").toLowerCase().replace(/\s|\u00a0/g, "");
+  const s0 = String(v || "").toLowerCase().replace(/\s|\u00a0/g, "");
+  // «₸», «тг.», точка после «тыс.»/«млн.» мешали найти диапазон: «от 500 тыс. до 700 тыс.», «1 500 000 ₸ – 2 000 000 ₸»;
+  // kk: «500 мыңнан 700 мыңға дейін» → «500мың-700мың»
+  const s = s0.replace(/₸|тенге|теңге|тг\.?|kzt/g, "").replace(/(тыс|тысяч[а-яё]*|млн|миллион[а-яё]*|мың)\./g, "$1")
+    .replace(/-?(?:ға|ге|қа|ке)?дейін/g, "").replace(/(?<=\d|мың|млн)-?(?:нан|нен|дан|ден|тан|тен)(?=\d)/g, "-");
   // диапазон: верхняя граница; «500–700 тыс» — единица от второго числа
   const parts = s.split(/(?<=\d|[a-zа-яёәіңғүұқөһ])(?:–|—|-|\.\.|до)(?=\d)/);
   if (parts.length > 1) {
@@ -2422,7 +2435,10 @@ function checkQuote(byUser = false) {
     else out.hidden = true; // поле стёрли — старый вердикт про другую сумму не показываем
     return;
   }
-  const { econ, mid, premium } = Object.fromEntries(TIERS.map((tr) => [tr, S.results[tr].total]));
+  // часть квартиры — бригада называет цену всей квартиры: сравниваем с квартирой (как бюджет и сверка по строчкам рядом)
+  const flat = S.flatEdit && S.flat.length > 1 && S.flat.some((f) => f.id === S.flatEdit);
+  const tot = flat ? flatTotals() : Object.fromEntries(TIERS.map((tr) => [tr, S.results[tr].total]));
+  const { econ, mid, premium } = tot;
   if (!(econ > 0 && premium > 0)) { out.hidden = false; out.className = "quote-out bad"; out.textContent = L.quoteEmpty; return; }
   const pct = (a, b) => Math.round(Math.abs(a / b - 1) * 100);
   const v = q < econ * 0.85 ? L.q.low(pct(q, econ))
@@ -2431,7 +2447,7 @@ function checkQuote(byUser = false) {
     : q <= (mid + premium) / 2 ? L.q.high(pct(q, mid))
     : q <= premium * 1.15 ? L.q.prem
     : L.q.tooHigh(pct(q, premium));
-  out.hidden = false; out.className = "quote-out"; out.textContent = `${v} ${L.quoteNote}`;
+  out.hidden = false; out.className = "quote-out"; out.textContent = `${v} ${flat ? L.quoteNoteFlat(S.flat.length) : L.quoteNote}`;
   $("#quoteIn").value = q.toLocaleString("ru-RU");
   if (byUser) track("quote_check");
 }
@@ -2467,7 +2483,7 @@ function checkQuoteLines(byUser = false) {
     }
     if (r.qtyMore) v.push(`<span class="ql-v ql-warn">${esc(L.qlMore(fmtNum(r.qtyMore.ours) + " " + unitTxt(r.unit), r.qtyMore.pct))}</span>`);
     if (r.kind === "unknown") v.push(`<span class="ql-v q">${esc(L.qlUnknown)}</span>`);
-    else if (!v.length) v.push(`<span class="ql-v q">${esc(L.qlUnknown)}</span>`);
+    else if (!v.length) v.push(`<span class="ql-v q">${esc(L.qlNoCheck)}</span>`);
     const nm = nameOf(r);
     return `<li>${nm ? `<b>${esc(nm)}</b>` : ""}<span class="ql-line">${esc(plainLine(r.line).slice(0, 160))}</span>${v.join("<br>")}</li>`;
   };
@@ -2591,15 +2607,25 @@ function bind() {
   $("#slider").oninput = (e) => { stopReveal(); setSlider(+e.target.value); };
   $("#compare").addEventListener("pointerdown", () => { if (revealRaf) { stopReveal(); setSlider(+$("#slider").value); } });
   $("#zoomBtn").onclick = openZoom;
+  addEventListener("resize", zoomFit);
   $("#zoomClose").onclick = () => $("#zoom").close();
-  $("#zoom").addEventListener("close", () => { $("#zoomImg").removeAttribute("src"); $("#zoomImg").style.width = ""; $("#zoomBox").classList.remove("z2"); $("#zoomHold").classList.remove("on"); });
-  $("#zoom").onclick = (e) => { if (e.target === $("#zoom")) $("#zoom").close(); };
+  $("#zoom").addEventListener("close", () => { $("#zoomImg").removeAttribute("src"); $("#zoomImg").style.width = ""; $("#zoomImg").style.height = ""; $("#zoomBox").classList.remove("z2"); $("#zoomHold").classList.remove("on"); });
+  // закрываем по подложке, только если и нажали на ней: зажали «Было», отпустили над картинкой — click достаётся dialog
+  { let downBg = false; $("#zoom").addEventListener("pointerdown", (e) => { downBg = e.target === $("#zoom"); });
+    $("#zoom").onclick = (e) => { if (e.target === $("#zoom") && downBg) $("#zoom").close(); downBg = false; }; }
   { // «держите — было»: пока палец/кнопка нажаты — фото до ремонта
-    const h = $("#zoomHold"), on = (v) => { const im = $("#zoomImg"); if (!$("#zoom").open || !S.photo) { h.classList.remove("on"); return; } im.src = v ? S.photo.url : zoomSrc(); $("#zoomTitle").textContent = v ? t().before : t().after; h.classList.toggle("on", v); };
+    const h = $("#zoomHold"), on = (v) => {
+      const im = $("#zoomImg"); if (!$("#zoom").open || !S.photo) { h.classList.remove("on"); return; }
+      // фото «до» меньше картинки «после» (1024 против 1536) — держим размер «после», иначе окно прыгает
+      if (v && !h.classList.contains("on")) { const r = im.getBoundingClientRect(); h.dataset.w = im.style.width; if (r.width && r.height) { im.style.width = r.width + "px"; im.style.height = r.height + "px"; } }
+      if (!v) { im.style.width = h.dataset.w || ""; im.style.height = ""; }
+      im.src = v ? S.photo.url : zoomSrc(); $("#zoomTitle").textContent = v ? t().before : t().after; h.classList.toggle("on", v);
+    };
     h.addEventListener("pointerdown", (e) => { e.preventDefault(); on(true); });
     for (const ev of ["pointerup", "pointercancel", "pointerleave"]) h.addEventListener(ev, () => { if (h.classList.contains("on")) on(false); });
     h.addEventListener("keydown", (e) => { if ((e.key === " " || e.key === "Enter") && !e.repeat) { e.preventDefault(); on(true); } });
     h.addEventListener("keyup", (e) => { if (e.key === " " || e.key === "Enter") on(false); });
+    h.addEventListener("blur", () => { if (h.classList.contains("on")) on(false); });
     h.addEventListener("contextmenu", (e) => e.preventDefault());
   }
   $("#zoomBox").ondblclick = (e) => zoomToggle(e);
@@ -2757,6 +2783,7 @@ function bind() {
     // сменили тип комнаты — нужна картинка с другой мебелью (у каждой комнаты свои)
     if (prev !== S.inp.room && S.photo) {
       if (S.renders[renderKey()]) { dropToast(); render(S.style); } // для этой комнаты уже нарисовано — показываем бесплатно
+      else if (drawingNow()) { singleView(); dropToast(); S.pending = null; busy("rendering"); }
       else { singleView(); toast(t().roomRedraw(t().rooms[S.inp.room]), { label: t().roomRedrawBtn, ms: 12000, fn: () => render(S.style) }); }
     }
   };

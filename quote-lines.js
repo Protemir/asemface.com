@@ -20,23 +20,27 @@ const NOISE = [
   /\d{1,2}[./]\d{1,2}[./]\d{2,4}/g,
   /(?:\+7|8)[\s(-]*7\d{2}[\s)-]*\d{3}[\s-]*\d{2}[\s-]*\d{2}/g,
   /№\s*\d+/g,
+  // артикул модели «Империя света 5020-5», «08140020-21»: второе число меньше и короче — не диапазон
+  /(?<![\d.,])\d{3,}-\d{1,2}(?![\d.,])/g,
+  // артикулы латиницей: «C046CL-03GG», «DL2001-L12W4K», «ATN000144», цоколь «E14»
+  /(?<![A-Za-z0-9])(?![xX]\d+(?![A-Za-z0-9-]))[A-Za-z]{1,4}\d{2,}[A-Za-z0-9]*(?:-[A-Za-z0-9]+)*/g,
   /^\s*\d{1,2}\s*[.)]\s+/g,
   // характеристики в названии: «Розетка 220В», «Светильник 12W», «автомат 16А»
   /(?<![\d.,])(?<!\d[  ])\d{1,4}(?:[.,]\d+)?(?:В|V|W|А|A|kW|кВт|Вт)(?![А-Яа-яЁёA-Za-z0-9])/g,
   /(?<!\d[  ])\b(?:220|380)\s+(?:В|V)(?![А-Яа-яЁёA-Za-z])/g,
 ];
 const UNIT = [
-  ["m2", re("(?:<B>m\\^?[2²](?!\\d)|<B>sqm<E>|<B>sq\\.?\\s*met(?:er|re)s?<E>|<B>м\\^?[2²]|кв\\.?\\s*м<E>|квм<E>|кв\\.?\\s*метр\\W*|m2|sq\\.?\\s*m<E>)")],
-  ["lm", re("(?:<B>lm<E>|<B>linear\\s*m\\W*|<B>running\\s*m\\W*|<B>п\\.?\\s*м<E>|<B>пог\\.?\\s*м|<B>м\\.?\\s*п<E>|погонн\\W*|<B>пм<E>)")],
+  ["m2", re("(?:<B>m\\^?[2²](?!\\d)|\\d\\s*кв<E>\\.?(?!\\s*м)|<B>sqm<E>|<B>sq\\.?\\s*met(?:er|re)s?<E>|<B>м\\^?[2²]|кв\\.?\\s*м<E>|квм<E>|кв\\.?\\s*метр\\W*|m2|sq\\.?\\s*m<E>)")],
+  ["lm", re("(?:<B>lm<E>|<B>қ\\.\\s*м<E>\\.?|<B>linear\\s*m\\W*|<B>running\\s*m\\W*|<B>п\\.?\\s*м<E>|<B>пог\\.?\\s*м|<B>м\\.?\\s*п<E>|погонн\\W*|<B>пм<E>)")],
   ["pcs", re("(?:<B>pcs?<E>|<B>pieces?<E>|<B>units?<E>|<B>шт<E>|<B>штук[аи]?<E>|<B>дана<E>)")],
   ["m3", re("(?:<B>м\\^?[3³](?!\\d)|<B>куб\\W*)")],
-  ["bag", re("(?:<B>меш\\W*|<B>ведр\\W*|<B>канистр\\W*|<B>рулон\\W*|<B>упаков\\W*|<B>уп<E>)")],
-  ["lot", re("(?:<B>компл\\W*|<B>комнат\\W*|<B>услуг\\W*|<B>объект\\W*|<B>рейс\\W*|<B>машин\\W*)")],
+  ["bag", re("(?:<B>меш\\W*|<B>ведр\\W*|<B>канистр\\W*|<B>рулон\\W*|<B>упаков\\W*|<B>уп<E>|<B>(?:рул|вед|кан)<E>|<B>қапт?<E>|<B>орам\\W*|<B>шелек\\W*)")],
+  ["lot", re("(?:<B>компл\\W*|<B>комнат\\W*|\\d\\s*(?:комн<E>|помещ\\W*|бөлме\\W*|квартир\\W*|сан\\.?\\s*узел\\W*)|<B>услуг\\W*|<B>объект\\W*|<B>рейс\\W*|<B>машин\\W*)")],
   ["m", re("(?:\\d\\s*м<E>(?![²2.])|<B>метр\\W*)")],
 ];
 const MONEY = re("^\\s*(?:тг|₸|тенге|теңге|kzt|tenge)");
 const VERB = re("(?:install|<B>lay(?:ing)?<E>|<B>mount(?:ing)?<E>|<B>remov|painting|hanging|plastering|level(?:l)?ing|application|<B>labou?r<E>|<B>works?<E>|<B>алу<E>|сөгу|укладк|уклад|монтаж|установк|устан|поклейк|поклей|покраск|окраск|покрас|шпаклевание|штукатурени|демонтаж|снятие|стяжк|выравнив|затирк|работ|жұмыс|төсеу|орнату|жапсыру|сылау|бояу|шығару|бұзу|подключ|разводк|штробл|сверлен|вывоз|вынос|сборк|замен|нанесени|прокладк|протяжк)");
-const TOTAL = re("(?:<B>(?:grand )?total<E>|<B>subtotal<E>|^\\s*(?:в сумме|в итоге|labou?r|materials?)\\s*[:=—–-]|итого|всего|<B>итог<E>|общая сумма|общая стоимость|к оплате|^\\s*сумма<E>|^\\s*стоимость<E>|^\\s*(?:работ[аы]?|материал[ыа]?|жұмыс|материалдар)\\s*[:=—–-]|барлы[ғг]ы|барлық сома|жалпы құн|жиыны|қорытынды|жалпы сома|^\\s*жалпы\\s*(?:баға\\W*|шығын\\W*)?\\s*[:=—–-]|төлеуге|<B>total<E>)");
+const TOTAL = re("(?:<B>(?:grand )?total<E>|<B>subtotal<E>|^\\s*(?:в сумме|в итоге|labou?r|materials?)\\s*[:=—–-]|итого|всего|<B>итог<E>|общая сумма|общая стоимость|к оплате|^\\s*сумма<E>|^\\s*стоимость<E>|^\\s*(?:работ[аы]?|материал[ыа]?|жұмыс(?:тар)?|материалдар)\\s*[:=—–-]|барлы[ғг]ы|барлық сома|жалпы құн|жиыны|қорытынды|жалпы сома|^\\s*жалпы\\s*(?:баға\\W*|шығын\\W*)?\\s*[:=—–-]|төлеуге|<B>total<E>)");
 const PREPAY = re("(?:аванс|предоплат|алдын ала)");
 const BRAND = re("(?:kronospan|knauf|кнауф|legrand|schneider|ceresit|tarkett|egger|swiss krono|класс|<B>бренд|производ|материал)");
 
@@ -64,7 +68,7 @@ const MATS = [
   ["tile", re("(?:<B>til(?:e|es)<E>|плитк|кафел)"), "m2"],
   ["door", re("(?:<B>doors?<E>|двер|<B>есік)"), "pcs"],
   ["socket", re("(?:socket|outlet|розет|выключат)"), "pcs"],
-  ["spotlight", re("(?:точечн|<B>спот)"), "pcs"],
+  ["spotlight", re("(?:точечн|<B>спот|нүктелік)"), "pcs"],
   ["lamp", re("(?:chandelier|<B>lamps?<E>|люстр|светильник|<B>шам)"), "pcs"],
   ["cable", re("(?:<B>cable|<B>wire<E>|кабел|<B>провод<E>|<B>провода<E>)"), "m"],
 ];
@@ -80,6 +84,7 @@ const off = (r, lo, hi) => (!(r > 0) ? Infinity : r < lo ? Math.log(lo / r) : r 
 const sumOrRate = (x, qty, lo, hi) => (qty > 0 && off(x / qty, lo, hi) < off(x, lo, hi) ? "sum" : "rate");
 
 function unitOf(s) { for (const [u, r] of UNIT) if (r.test(s)) return u; return ""; }
+const PACK = re("\\d\\s*(?:меш|ведр|вед|канистр|кан|рулон|рул|упаков|уп|қапт?|орам|шелек)[а-яёәіңғүұқөһa-z]*\\.?\\s+\\d+(?:[.,]\\d+)?\\s*(?:м\\^?[2²]|m2|кг|л)<E>");
 
 function numbers(line) {
   let s = line.replace(/\d{16,}/g, " ");
@@ -248,7 +253,7 @@ export function checkLines(text, ctx) {
   const rows = [], seen = new Set();
   let total = null, prepay = null, totalNs = null, totalApprox = false;
   const src = String(text || "").replace(/\r/g, "").split(/\n/);
-  const raw = src.map(unMd).map((x) => x.replace(/^\s*\d{1,3}\s*[.)]?\t+(?=[^\t\d])/, "").replace(/\t+/g, " ; ").replace(/\s+/g, " ").trim());
+  const raw = src.map(unMd).map((x) => x.replace(/(?:https?:\/\/|www\.)\S+/gi, " ").replace(/^\s*\d{1,3}\s*[.)]?\t+(?=[^\t\d])/, "").replace(/\t+/g, " ; ").replace(/\s+/g, " ").trim());
   const isHead = src.map((x) => /^\s*(?:#{1,6}\s|\*\*[^*\n]+\*\*\s*:?\s*$)/.test(x));
   const LBL = re("^\\s*(?:объ[её]м|кол-?во|количество|площадь|цена|расценка|стоимость|сумма|көлем\\W*|бағас\\W*|сомас\\W*|құн\\W*|volume|quantity|area|price|rate|cost)[^:]{0,20}:\\s*");
   const SUMLBL = re("^\\s*(?:стоимость|сумма|сомас\\W*|құн\\W*|cost)");
@@ -323,6 +328,7 @@ export function checkLines(text, ctx) {
     }
     const unit = unitOf(line), verb = VERB.test(line), matUnit = unit === "bag" || BRAND.test(line);
     let lab = LABOR.find(([, r]) => r.test(line)), mat = MATS.find(([, r]) => r.test(line));
+    if (lab?.[0] === "paint_walls" && /обо[иея]|обоев|тұсқағаз|wallpaper/i.test(line) && /поклей|наклей|клеить|клейк|жапсыр|hang/i.test(line)) lab = LABOR.find(([k]) => k === "wallpaper_hang");
     if (/входн|металлич|сейф|кіре ?беріс/i.test(line)) { if (lab?.[0] === "door_install") lab = undefined; if (mat?.[0] === "door") mat = undefined; }
     const qtyOnly = ns.length === 1 && QTY1.test(line);
     const pn = () => (qtyOnly ? { qty: ns[0].v } : layerTriple(ns, line) || parseNums(ns));
@@ -354,8 +360,10 @@ export function checkLines(text, ctx) {
       const key = ceil ? (lab[0] === "putty_walls" ? "putty_ceiling" : "paint_ceiling") : lab[0];
       // демонтаж плитки дороже снятия обоев и ламината — сверяем со своей вилкой, а не со средним по всем покрытиям
       const tileDemo = lab[0] === "demolition" && /плитк|плиточн|кафел|керамогранит|\btiles?\b|tiling/i.test(line) && !/потол|ceiling|төбе/i.test(line) && P.labor?.demolition?.tile?.[city];
-      const RW = tileDemo || P.labor?.[lab[0]]?.[city], R = ceil && RW ? { econ: Math.round(RW.econ * 1.3), mid: Math.round(RW.mid * 1.3), premium: Math.round(RW.premium * 1.3) } : RW;
-      const u = unit && unit !== "m" && unit !== "bag" ? unit : LABOR_UNIT[lab[0]];
+      const noFork = (lab[0] === "demolition" && !tileDemo && /стяжк|перегород|штукатур|бетон|кирпич|screed|partition|plaster|concrete|brick/i.test(line)) || /^[^а-яёәіңғүұқөһa-z]*(?:затирк|grout|фуг)/i.test(line); // строка — сама затирка (а не «плитка с затиркой»)
+      const RW = noFork ? null : tileDemo || P.labor?.[lab[0]]?.[city], R = ceil && RW ? { econ: Math.round(RW.econ * 1.3), mid: Math.round(RW.mid * 1.3), premium: Math.round(RW.premium * 1.3) } : RW;
+      const lu = LABOR_UNIT[lab[0]];
+      const u = !unit ? lu : unit === "m" ? (lu === "pcs" || lu === "lot" ? "m" : lu) : unit;
       const n = pn();
       if (n.x != null) {
         if (R && n.qty) alt = pick(n, R.econ, R.premium);
@@ -367,7 +375,7 @@ export function checkLines(text, ctx) {
       row = { line, kind, key, unit: u, qty: n.qty ?? null, rate: n.rate ?? null, sum: n.sum ?? null };
       { const lo = n.rateLo ?? loOf(row.rate); if (lo) Object.defineProperty(row, "rateLo", { value: lo, writable: true }); }
       if (n.bad && !layersOk(line, n) && !roughOk(line, n, ns)) row.mathErr = { expect: Math.round(n.qty * n.rate) };
-      if (R && row.rate && u === LABOR_UNIT[lab[0]]) { row.market = R; setVerdict(row); }
+      if (R && row.rate && u === LABOR_UNIT[lab[0]] && !PACK.test(line)) { row.market = R; setVerdict(row); }
       const o = ourLab[key];
       if (o && row.qty && OUR_UNIT[o.unit] === u && u !== "lot" && row.qty > o.qty * 1.2 && row.qty - o.qty >= 2) row.qtyMore = { ours: o.qty, pct: Math.round((row.qty / o.qty - 1) * 100) };
       seen.add(key);
@@ -385,7 +393,7 @@ export function checkLines(text, ctx) {
       row = { line, kind, key, unit: unit || mu, qty: n.qty ?? null, rate: n.rate ?? null, sum: n.sum ?? null };
       { const lo = n.rateLo ?? loOf(row.rate); if (lo) Object.defineProperty(row, "rateLo", { value: lo, writable: true }); }
       if (n.bad && !layersOk(line, n) && !roughOk(line, n, ns)) row.mathErr = { expect: Math.round(n.qty * n.rate) };
-      if (T && row.rate && (!unit || unit === mu) && ps.length) {
+      if (T && row.rate && (!unit || unit === mu) && !(mu !== "bag" && PACK.test(line)) && ps.length) {
         row.market = { lo: Math.min(...ps), hi: Math.max(...ps), url: T.mid?.url || T.econ?.url || "" };
         setVerdict(row);
       }
