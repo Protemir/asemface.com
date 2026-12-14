@@ -15,7 +15,7 @@ const NOISE = [
   /мм[2²]/gi,
   re("<B>(м|m)\\^?[2²](?!\\d)", "gi"),
   re("<B>(м|m)\\^?[3³](?!\\d)", "gi"),
-  re("\\d+(?:[.,]\\d+)?\\s*(?:мм|см|кг|л|литр\\W*|слоя|слоёв|слоев|слой|класс\\W*|кл|мин|вт)<E>", "gi"),
+  re("\\d+(?:[.,]\\d+)?\\s*(?:мм|см|кг|л|литр\\W*|слоя|слоёв|слоев|слой|рет|қабат\\W*|класс\\W*|кл|мин|вт)<E>", "gi"),
   re("<B>(?:в|на)\\s+\\d+\\s+(?:слоя|слоёв|слоев|слой|раза)<E>", "gi"),
   /\d{1,2}[./]\d{1,2}[./]\d{2,4}/g,
   /(?:\+7|8)[\s(-]*7\d{2}[\s)-]*\d{3}[\s-]*\d{2}[\s-]*\d{2}/g,
@@ -62,7 +62,7 @@ const LABOR = [
 ];
 // материалы, которые можно сравнить за единицу (за мешок или ведро — нет: фасовки разные)
 const MATS = [
-  ["stretch_ceiling", re("(?:stretch ceiling|натяжн\\W* потол|кер[іе]?ме\\W* төбе)"), "m2"],
+  ["stretch_ceiling", re("(?:stretch ceiling|натяжн\\W* потол|потол\\W* натяжн|кер[іе]?ме\\W* төбе)"), "m2"],
   ["laminate", re("(?:laminate|vinyl plank|ламинат|кварцвинил|<B>spc<E>)"), "m2"],
   ["floor_tile", re("(?:керамогранит)"), "m2"],
   ["tile", re("(?:<B>til(?:e|es)<E>|плитк|кафел)"), "m2"],
@@ -89,10 +89,10 @@ const PACK = re("\\d\\s*(?:меш|ведр|вед|канистр|кан|руло
 function numbers(line) {
   let s = line.replace(/\d{16,}/g, " ");
   for (const r of NOISE) s = s.replace(r, (m) => (/^[мm]/i.test(m) ? (/[3³]$/.test(m) ? " м³ " : " м² ") : " "));
-  s = s.replace(re("(\\d+(?:[.,]\\d+)?)(\\s*[–—-]\\s*|\\s+до\\s+)(\\d+(?:[.,]\\d+)?)\\s*(тыс\\.?|тысяч\\W*|млн\\.?|миллион\\W*|мың<E>|к<E>)", "gi"), (m, a, sep, b, mul) => { const x = toNum(a), y = toNum(b), pcs = Number.isInteger(x) && x < 20 && /[.,]/.test(b) && !/^[мm]/i.test(mul); return y > x && !pcs && (y <= x * 2.5 || (y <= x * 4 && (/[.,]/.test(a) || x >= 20 || /^[мm]/i.test(mul)))) ? `${a} ${mul}${sep}${b} ${mul}` : m; }); // «50–70 тыс.» — диапазон; «3 - 45 тыс», «6 – 18 тыс» — штуки и сумма
+  s = s.replace(re("(\\d+(?:[.,]\\d+)?)(\\s*[–—-]\\s*|\\s+до\\s+)(\\d+(?:[.,]\\d+)?)\\s*(тыс\\.?|тысяч\\W*|млн\\.?|миллион\\W*|мың(?:нан|нен|ға|ге|ы|дан|ден)?<E>|к<E>)", "gi"), (m, a, sep, b, mul) => { const x = toNum(a), y = toNum(b), pcs = Number.isInteger(x) && x < 20 && /[.,]/.test(b) && !/^[мm]/i.test(mul); return y > x && !pcs && (y <= x * 2.5 || (y <= x * 4 && (/[.,]/.test(a) || x >= 20 || /^[мm]/i.test(mul)))) ? `${a} ${mul}${sep}${b} ${mul}` : m; }); // «50–70 тыс.» — диапазон; «3 - 45 тыс», «6 – 18 тыс» — штуки и сумма
   s = s.replace(re("(?:19|20)\\d{2}(?:\\s*[–—-]\\s*(?:19|20)?\\d{2})?\\s*(?:г\\.|гг\\.?|год\\W*|г<E>|жыл\\W*)", "gi"), " ");
   s = s.replace(re("(\\d+(?:[.,]\\d+)?)\\s*(?:млн\\.?|миллион\\W*)", "gi"), (m, n) => " " + String(Math.round(toNum(n) * 1e6)) + " ");
-  s = s.replace(re("(\\d+(?:[.,]\\d+)?)\\s*(?:тыс\\.?|тысяч\\W*|мың<E>|к<E>(?!\\s*(?:кв|комн))|т\\.\\s*(?:тг|т|р)<E>\\.?)", "gi"), (m, n) => " " + String(Math.round(toNum(n) * 1000)) + " ");
+  s = s.replace(re("(\\d+(?:[.,]\\d+)?)\\s*(?:тыс\\.?|тысяч\\W*|мың(?:нан|нен|ға|ге|ы|дан|ден)?<E>|к<E>(?!\\s*(?:кв|комн))|т\\.\\s*(?:тг|т|р)<E>\\.?)", "gi"), (m, n) => " " + String(Math.round(toNum(n) * 1000)) + " ");
   const out = [], alts = []; let prevEnd = -1, prevSimple = false, lastGap = "";
   const dashOf = (g) => (g.match(/(\s*)([–—-])(\s*)$/) || []).slice(1).map((x) => (/\s/.test(x) ? " " : x)).join("");
   for (const m of s.matchAll(NUM)) {
@@ -137,7 +137,7 @@ function splits(g) {
 
 function layerTriple(ns, line) {
   const m = line && line.match(LAYERS); if (!m) return null;
-  const k = +m[1], v = ns.map((n) => n.v), last = v[v.length - 1];
+  const k = layerK(m), v = ns.map((n) => n.v), last = v[v.length - 1];
   if (!(k >= 2 && k <= 5)) return null;
   for (let i = 0; i < v.length - 1; i++) for (let j = i + 1; j < v.length - 1; j++) if (v[i] <= v[j] && near(v[i] * v[j] * k, last, 0.01)) return { qty: v[i], rate: v[j], sum: last };
   return null;
@@ -212,7 +212,8 @@ const PO_RATE = /(?:^|[\s(])по\s*\d|(?:шт|штук|дана|компл|то�
 const COMBO = /(?:^|[\s(])(?:с|вместе\s+с|\+)\s*(?:укладк|установк|монтаж|материал(?!\S*\s+(?:заказчик|клиент)))|под\s+ключ|материал\S*\s*(?:и|\+)\s*работ|материал(?:ы)?мен|with\s+(?:install|material)|incl\S*\s+material/i;
 // одно число, и сразу за ним единица: «Ламинат 20 м2» — это объём, цены в строке нет
 const QTY1 = re("\\d\\s*(?:m\\^?[2²]|sq\\.?\\s*m|pcs?<E>|м\\^?[2²3³]|кв\\.?\\s*м|п\\.?\\s*м|пог|шт<E>|штук|дана<E>|компл|меш|рулон|<B>м<E>)");
-const LAYERS = re("(\\d)\\s*(?:слоя|слоёв|слоев|слой|раза)<E>");
+const LAYERS = re("(\\d|два|две|три|екі|үш)\\s*(?:слоя|слоёв|слоев|слой|раза|рет|қабат\\W*)<E>");
+const LAYER_N = { два: 2, две: 2, три: 3, екі: 2, үш: 3 }, layerK = (m) => LAYER_N[m[1].toLowerCase()] ?? +m[1];
 const pop = (x) => { let c = 0; for (; x; x >>= 1) c += x & 1; return c; };
 
 function setVerdict(row) {
@@ -225,7 +226,7 @@ function setVerdict(row) {
 // «Покраска стен 2 слоя 50 м2 500 50 000» — сумма за два слоя, это не ошибка счёта
 const APPROX = re("(?:≈|~|<B>около<E>|<B>примерно<E>|<B>порядка<E>|<B>приблиз\\W*|<B>шамамен<E>|<B>about<E>|<B>approx\\W*|<B>roughly<E>)");
 const roughOk = (line, n, ns) => (APPROX.test(line) || ns.some((x) => x.lo)) && near(n.qty * n.rate, n.sum, 0.06); // «≈ 25 000», «50–70 тыс.» — округлено
-const layersOk = (line, n) => { const m = line.match(LAYERS); return !!m && near(n.qty * n.rate * +m[1], n.sum, 0.02); };
+const layersOk = (line, n) => { const m = line.match(LAYERS); return !!m && near(n.qty * n.rate * layerK(m), n.sum, 0.02); };
 
 /**
  * text — смета мастера; ctx: { P (prices.json), city, ours (estimate() комнаты на текущем уровне) }
@@ -283,6 +284,7 @@ export function checkLines(text, ctx) {
   const split = (x) => {
     if (RECAP.test(x)) return [x];
     if (x.includes(" ; ")) return [x]; // строка таблицы (табы) — не делим
+    if (/[,;]\s*(?:всего|итого|итог|барлығы|жалпы|total)(?![a-zа-яёәіңғүұқөһ])/i.test(x)) return [x]; // «Плитка 1 м2 — 6000, всего 30 м2 = 180 000» — одна позиция, не итог сметы
     const parts = x.split(new RegExp(`[,;](?=\\s*[${L}])|\\.(?=\\s+[${L}])`, "i")).map((p) => p.trim()).filter(Boolean);
     return parts.length >= 2 && parts.every(isItem) ? parts : [x];
   };
@@ -328,7 +330,7 @@ export function checkLines(text, ctx) {
       total = v; totals.push(v); gaps.push(since); since = 0; rows.push({ line, kind: "total", sum: v });
       totalNs = ns; totalApprox = APPROX.test(line); continue;
     }
-    const unit = unitOf(line), verb = VERB.test(line), matUnit = unit === "bag" || BRAND.test(line);
+    const unit = unitOf(line), verb = VERB.test(line), matUnit = unit === "bag" || (BRAND.test(line) && !/материал\S*\s*(?:заказчик|клиент|наш|ваш)|(?:^|\s)со?\s+материал/i.test(line));
     let lab = LABOR.find(([, r]) => r.test(line)), mat = MATS.find(([, r]) => r.test(line));
     if (lab?.[0] === "paint_walls" && /обо[иея]|обоев|тұсқағаз|wallpaper/i.test(line) && /поклей|наклей|клеить|клейк|жапсыр|hang/i.test(line)) lab = LABOR.find(([k]) => k === "wallpaper_hang");
     if (/входн|металлич|сейф|кіре ?беріс/i.test(line)) { if (lab?.[0] === "door_install") lab = undefined; if (mat?.[0] === "door") mat = undefined; }
@@ -377,7 +379,9 @@ export function checkLines(text, ctx) {
       row = { line, kind, key, unit: u, qty: n.qty ?? null, rate: n.rate ?? null, sum: n.sum ?? null };
       { const lo = n.rateLo ?? loOf(row.rate); if (lo) Object.defineProperty(row, "rateLo", { value: lo, writable: true }); }
       if (n.bad && !layersOk(line, n) && !roughOk(line, n, ns)) row.mathErr = { expect: Math.round(n.qty * n.rate) };
-      if (R && row.rate && u === LABOR_UNIT[lab[0]] && !PACK.test(line) && !COMBO.test(line)) { row.market = R; setVerdict(row); }
+      const labs = lab[0] === "demolition" ? [lab[0]] : LABOR.filter(([k, r]) => k !== "debris" && k !== "demolition" && r.test(line)).map(([k]) => k); // «Демонтаж плитки» — одна работа, не две
+      if (R && row.rate && u === LABOR_UNIT[lab[0]] && !PACK.test(line) && !COMBO.test(line) && labs.length < 2) { row.market = R; setVerdict(row); }
+      for (const k of labs) seen.add(ceil && (k === "putty_walls" || k === "paint_walls") ? (k === "putty_walls" ? "putty_ceiling" : "paint_ceiling") : k);
       const o = ourLab[key];
       if (o && row.qty && OUR_UNIT[o.unit] === u && u !== "lot" && row.qty > o.qty * 1.2 && row.qty - o.qty >= 2) row.qtyMore = { ours: o.qty, pct: Math.round((row.qty / o.qty - 1) * 100) };
       seen.add(key);

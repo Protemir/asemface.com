@@ -388,12 +388,12 @@ body.has-dock .foot { padding-bottom: 96px; }
 .zoom-btn { position: absolute; left: 10px; bottom: 10px; z-index: 5; width: 40px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 12px; background: rgba(20, 18, 16, .55); color: #fff; cursor: pointer; -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
 .zoom-btn:hover { background: rgba(20, 18, 16, .75); }
 /* точки-детали на картинке «после» */
-.spots-btn { position: absolute; right: 10px; bottom: 10px; z-index: 5; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px 0 12px; border: 0; border-radius: 12px; background: rgba(20, 18, 16, .62); color: #fff; font-weight: 700; font-size: 14px; cursor: pointer; }
+.spots-btn { position: absolute; right: 10px; bottom: 10px; z-index: 5; max-width: calc(100% - 70px); text-align: left; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px 0 12px; border: 0; border-radius: 12px; background: rgba(20, 18, 16, .62); color: #fff; font-weight: 700; font-size: 14px; cursor: pointer; }
 .spots-btn i { width: 12px; height: 12px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px rgba(255, 255, 255, .35); }
 .spots-btn[aria-pressed=true] { background: var(--accent); }
-.spots-btn:hover { background: rgba(20, 18, 16, .78); }
+@media (hover: hover) { .spots-btn:not([aria-pressed=true]):hover { background: rgba(20, 18, 16, .78); } } /* на телефоне :hover залипал после касания */
 .compare.single .spots-btn, .compare:has(.busy:not([hidden])) .spots-btn, .compare:has(.busy:not([hidden])) .spot-layer, .compare:has(.busy:not([hidden])) .spot-card { display: none; }
-.spot-layer { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
+.spot-layer { position: absolute; inset: 0; z-index: 7; pointer-events: none; } /* точки поверх карточки: соседнюю можно нажать, не закрывая */
 .spot { position: absolute; width: 30px; height: 30px; margin: -15px 0 0 -15px; padding: 0; border: 2px solid #fff; border-radius: 50%; background: var(--accent); color: #fff; font-size: 13px; font-weight: 800; line-height: 26px; text-align: center; pointer-events: auto; cursor: pointer; box-shadow: 0 2px 10px rgba(0, 0, 0, .35); }
 .spot::before { content: ""; position: absolute; inset: -9px; border-radius: 50%; }
 .spot::after { content: ""; position: absolute; inset: -6px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .8); animation: spotPulse 1.8s ease-out infinite; pointer-events: none; }
@@ -407,6 +407,7 @@ body.has-dock .foot { padding-bottom: 96px; }
 .spot-card h3 { margin: 0 0 4px; font-size: 16px; }
 .spot-card p { margin: 4px 0 0; }
 .spot-card .sc-sum { font-weight: 700; }
+.spot-card a { display: inline-block; padding: 7px 0; }
 .spot-card .sc-x { position: absolute; top: 4px; right: 4px; width: 36px; height: 36px; border: 0; background: none; color: var(--muted); font-size: 22px; cursor: pointer; }
 @media (min-width: 700px) { .spot-card { left: auto; width: 340px; } }
 @media print { .spots-btn, .spot-layer, .spot-card { display: none !important; } }
@@ -1073,3 +1074,8 @@ ul.plain li { padding: 3px 0; }
 #budOut .chip-btn { margin: 6px 6px 0 0; }
 .video-btn { display: flex; width: 100%; justify-content: center; margin: 8px 0 0; min-height: 44px; }
 .video-btn[disabled] { opacity: .7; cursor: progress; }
+/* режим тестировщика (владелец вошёл в админку в этом браузере) */
+.adm-badge { position: fixed; left: 0; right: 0; top: 0; height: 18px; z-index: 70; pointer-events: none; font: 600 11px/18px Inter, system-ui, sans-serif; text-align: center; background: #7a1f5c; color: #fff; }
+html.adm body { padding-top: 18px; } html.adm .top { top: 18px; }
+@media print { .adm-badge { display: none; } }
+@media (prefers-color-scheme: dark) { .spot, .spots-btn[aria-pressed=true] { background: #1f6b57; } .spot[aria-expanded=true] { background: #fff; color: #1f6b57; } } /* светлый акцент тёмной темы под белой цифрой — контраст 2,8 */

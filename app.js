@@ -12,6 +12,18 @@ const SITE = "asemface.com";
 // Боевой сайт — asemface.com: статика на GitHub Pages, API — воркер на workers.dev (CORS разрешён для asemface.com).
 // На самом воркере и при локальном запуске API — свой же адрес.
 const API = /(\.workers\.dev|^localhost|^127\.0\.0\.1)$/.test(location.hostname) ? "" : "https://remont-ai.protemir.workers.dev";
+// режим тестировщика: владелец вошёл в admin.html в этом браузере — анализ и картинки без лимитов (каждая картинка — деньги за ИИ)
+const ADM = (() => { try { return localStorage.getItem("remont:admin") || ""; } catch { return ""; } })();
+const admH = () => (ADM ? { "x-admin-key": ADM } : {});
+if (ADM) { // полоса над шапкой, чтобы не перепутать с тем, что видят люди; нажатия проходят сквозь неё, выйти — «Выйти» в админке
+  const showAdm = () => {
+    const kk = document.documentElement.lang === "kk", b = document.createElement("div");
+    b.className = "adm-badge"; b.setAttribute("role", "note");
+    b.textContent = kk ? "Тест режимі · шектеусіз · шығу — админкада" : "Тест-режим · без лимитов · выйти — в админке";
+    document.documentElement.classList.add("adm"); document.body.prepend(b);
+  };
+  document.readyState === "loading" ? addEventListener("DOMContentLoaded", showAdm) : showAdm();
+}
 // В браузере отправка событий через sendBeacon: на другой домен — только «простым» типом text/plain (без предзапроса)
 const beacon = (data) => { try { navigator.sendBeacon?.(API + "/api/event", new Blob([JSON.stringify(data)], { type: "text/plain;charset=UTF-8" })); } catch {} };
 
@@ -397,18 +409,36 @@ function setDesign(ch) {
   }
   save();
   if (curRender()) showAfter(curRender()); // этот вариант уже рисовали — показываем бесплатно
-  else if (S.photo) singleView(); // не нарисован — чужую картинку не показываем
+  else if (S.photo) showNone(); // не нарисован — чужую картинку не выдаём за эту: прежняя — с пометкой
   renderHave();
 }
 // картинка «улучшения» зависит от галочек сметы: сменили работы — старую картинку не выдаём за новую
 function syncShown() {
   if (!S.photo || S.analyzing || !improveView()) return;
   const want = curRender(), single = $("#compare").classList.contains("single");
-  if (want && (single || $("#imgAfter").dataset.src !== want)) showAfter(want); else if (!want && !single) singleView();
+  if (want && (single || $("#imgAfter").dataset.src !== want || $("#compare").classList.contains("stale"))) showAfter(want);
+  else if (!want && (!$("#compare").classList.contains("stale") || $("#imgAfter").dataset.src !== staleRender())) showNone();
+}
+// картинка «улучшения» того же стиля, но под прежние галочки сметы: её не прячем (человек думал, что фото пропало, 14.12),
+// а показываем с пометкой «по прежней смете» и кнопкой «Нарисовать этот вариант»
+const noWorks = (k) => k.replace(/[:|]?w=[^|]*$/, "");
+function staleRender() {
+  if (!improveView()) return "";
+  const cur = renderKey(), base = noWorks(cur);
+  for (const [k, v] of Object.entries(S.renders)) if (k !== cur && noWorks(k) === base) return v;
+  return "";
+}
+function showNone() {
+  const old = staleRender();
+  if (!old) return singleView();
+  showAfter(old);
+  $("#compare").classList.add("stale"); $("#compare .tag-r").textContent = t().afterStale;
+  $("#zoomBtn").hidden = true; renderSpotsBtn(); renderVideoBtn();
+  if ($("#hdGo")) $("#hdGo").hidden = !!S.rendering || S.analyzing;
 }
 function showCur() {
   if (!S.photo) return;
-  if (curRender()) showAfter(curRender()); else singleView();
+  if (curRender()) showAfter(curRender()); else showNone();
 }
 // рисуется ровно то, что сейчас выбрано (стиль, комната, вид) — второй раз не предлагаем
 const drawingNow = () => S.rendering && S.renderGen === S.gen && S.renderingKey === renderKey();
@@ -418,7 +448,7 @@ function setView(v) {
   renderView(); renderDesign(); save();
   if (!S.photo) return;
   if (curRender()) { dropToast(); showAfter(curRender()); return; }
-  singleView();
+  showNone();
   if (drawingNow()) { dropToast(); S.pending = null; busy("rendering"); return; }
   toast(S.inp.haveView === "full" ? t().viewRedraw : t().viewRedrawImp, { label: t().roomRedrawBtn, ms: 12000, fn: () => render(S.style) });
 }
@@ -570,7 +600,7 @@ async function analyze() {
   fd.append("lang", S.lang); // дефекты на фото — на языке интерфейса
   const gen = S.gen;
   try {
-    const r = await fetch(API + "/api/analyze", { method: "POST", body: fd, signal: AbortSignal.timeout?.(90000) });
+    const r = await fetch(API + "/api/analyze", { method: "POST", body: fd, headers: admH(), signal: AbortSignal.timeout?.(90000) });
     if (r.status === 429) { const why = (await r.json().catch(() => ({}))).error; if (gen === S.gen && why === "busy") toast(t().anBusy); throw new Error("limit"); }
     const a = await r.json();
     if (gen !== S.gen) return;
@@ -624,7 +654,7 @@ function design() {
 }
 // «картинка = смета»: какие работы «Улучшить» отмечены в смете — их и рисуем (материалы — как выбраны)
 function haveWorks() {
-  const sc = haveVariants().improve.scope || {}, w = HAVE_KEYS.filter((k) => sc[k]);
+  const p = havePick(), sc = p === "improve" || p === "cosmetic" ? { ...defaultScope(S.inp), ...(S.inp.scope || {}) } : haveVariants().improve.scope || {}, w = HAVE_KEYS.filter((k) => sc[k]);
   return { w, wf: sc.wallFinish === "wallpaper" ? "wallpaper" : "paint", ct: sc.ceilingType === "paint" ? "paint" : "stretch", ft: sc.floorType === "tile" ? "tile" : "laminate" };
 }
 const worksSig = () => { const h = haveWorks(); return h.w.length ? "w=" + h.w.map((k) => k + (k === "walls" ? "-" + h.wf : k === "ceiling" ? "-" + h.ct : k === "floor" ? "-" + h.ft : "")).join("+") : ""; };
@@ -633,7 +663,7 @@ const keyFor = (style, view) => `${style}:${S.inp.room}${view === "improve" ? ":
 const renderKey = (style = S.style) => keyFor(style, improveView() ? "improve" : "full");
 const curRender = () => S.renders[renderKey()];
 // показываем только фото «до» (картинки для этого варианта нет) — и ролик собирать не из чего
-function singleView() { stopReveal(); $("#compare").classList.add("single"); $("#zoomBtn").hidden = true; spotsOff(); renderSpotsBtn(); renderVideoBtn(); }
+function singleView() { stopReveal(); $("#compare").classList.remove("stale"); $("#compare .tag-r").textContent = t().after; $("#compare").classList.add("single"); $("#zoomBtn").hidden = true; spotsOff(); renderSpotsBtn(); renderVideoBtn(); }
 
 // Один рендер за раз. Пока идёт — последний запрос ждёт в S.pending и запустится следом.
 async function render(style, again = false, from) {
@@ -646,8 +676,15 @@ async function render(style, again = false, from) {
   const key = renderKey(style);
   // готовая картинка: показываем, отменяем стиль из очереди (человек уже передумал) и снимаем «Рисую…»
   if (S.renders[key] && !again) { S.pending = null; showAfter(S.renders[key]); busy(null); save(); return; }
+  // бесплатная на сегодня потрачена и купленных нет — не делаем вид, что рисуем (было: картинка пропадала, «Рисую…», потом окно оплаты)
+  const cr = S.credit;
+  if (!ADM && !S.rendering && cr && !(cr.credits > 0) && cr.freeLeft === 0 && cr.freeWhy !== "") {
+    S.pending = null; busy(null); back(); save();
+    if (!$("#pay").open) openPay(cr.freeWhy === "site" ? "site" : "limit");
+    refreshCredits(); return;
+  }
   // нет картинки этого стиля — не показываем чужую; «Ещё вариант» — старая видна под оверлеем, пока рисуется новая
-  if (!S.renders[key]) singleView();
+  if (!S.renders[key]) showNone();
   if (S.noAI && S.noAI === new Date().toISOString().slice(0, 10)) { busy(null); back(); save(); toast(t().limit, { label: t().remindShort, ms: 12000, fn: remind }); return; } // «Ещё вариант» без квоты: старая картинка остаётся
   // в очередь — последний нарисованный стиль: тот, что сейчас рисуется, может и не выйти
   if (S.rendering && !again && key === S.renderingKey && S.renderGen === S.gen) { S.pending = null; busy("rendering"); save(); return; }
@@ -666,13 +703,15 @@ async function render(style, again = false, from) {
   fd.append("w", S.photo.w); fd.append("h", S.photo.h);
   { const ref = refCode(); if (ref) fd.append("ref", ref); } // пришёл по приглашению — бонус обоим после первой картинки
   fd.append("device", deviceId()); // бесплатная картинка дня и купленные — по коду устройства
+  if (S.resumeKey === key) fd.append("resume", "1"); // прошлый раз связь оборвалась — воркер отдаст уже нарисованную, без второго списания
   try {
-    const r = await fetch(API + "/api/render", { method: "POST", body: fd, signal: AbortSignal.timeout?.(150000) });
+    const r = await fetch(API + "/api/render", { method: "POST", body: fd, headers: admH(), signal: AbortSignal.timeout?.(150000) });
     if (r.status === 429) { if (gen === S.gen) { S.noAI = new Date().toISOString().slice(0, 10); toast((S.credit?.credits || 0) > 0 ? t().limitPaid : t().limit, { label: t().remindShort, ms: 12000, fn: remind }); renderBuy(); if ($("#pay").open) renderPay(); } return; }
     if (r.status === 402) { if (gen === S.gen) S.pending = null; refreshCredits(); const j = await r.json().catch(() => ({})); if (gen === S.gen && !$("#pay").open) openPay(j.reason === "site" ? "site" : "limit"); return; } // бесплатные кончились, купленных нет
     if (r.status === 409) { if (gen === S.gen) toast(t().renderBusy); return; } // прошлая картинка ещё рисуется (другая вкладка)
     const j = await r.json();
     if (!j.image) throw new Error(j.error || "no image");
+    if (S.resumeKey === key) S.resumeKey = null;
     if (gen !== S.gen) return; // картинка для прошлого фото
     S.renders[key] = j.image;
     if (Array.isArray(j.spots)) S.spots[spotSig(j.image)] = cleanSpots(j.spots);
@@ -685,6 +724,7 @@ async function render(style, again = false, from) {
       toast(t().drawnOld, { label: t().drawnOldBtn, ms: 20000, fn: () => { const w = JSON.parse(was); if (w.sc) S.inp.scope = w.sc; else delete S.inp.scope; if (w.d) S.inp.haveDesign = w.d; else delete S.inp.haveDesign; buildScope(); syncForm(); recalc(); renderDesign(); renderHave(); } });
     save();
   } catch (e) {
+    if (/TypeError|TimeoutError|AbortError/.test(e?.name || "")) S.resumeKey = key; // ответ не дошёл — картинка могла дорисоваться
     if (gen === S.gen) toast(t().renderFail);
   } finally {
     // не получилось — если для текущего стиля уже есть картинка, возвращаем её
@@ -746,6 +786,7 @@ function zoomToggle(p) {
 }
 function clearMarked() { for (const u of marked.values()) if (u) URL.revokeObjectURL(u); marked.clear(); }
 function showAfter(src, fx = false) {
+  if ($("#compare").classList.contains("stale")) { $("#compare").classList.remove("stale"); $("#compare .tag-r").textContent = t().after; }
   $("#imgAfter").dataset.src = src;
   $("#imgAfter").src = marked.get(src) || src;
   markAfter(src);
@@ -853,10 +894,23 @@ const SPOT_IDS = {
 const SURF = new Set(["walls", "floor", "lights"]);
 const SPOT_WORK = { walls: "walls", floor: "floor", lights: "ceiling", doors: "doors" }; // точка → работа «Улучшить»
 function spotSum(k, r) {
-  const ids = new Set(SPOT_IDS[k] || []), bath = S.inp.room === "bathroom";
-  if (k === "walls" && bath) ["tile_lay", "tile", "tile_glue", "grout"].forEach((x) => ids.add(x));
-  if (k === "floor" && !bath && r.materials.some((m) => m.id === "floor_tile")) ids.add("tile_lay");
-  return r.labor.filter((x) => ids.has(x.id)).reduce((a, x) => a + x.sum, 0) + (r.laborOnly ? 0 : r.materials.filter((x) => ids.has(x.id)).reduce((a, x) => a + x.sum, 0));
+  const ids = new Set(SPOT_IDS[k] || []);
+  const sumOf = (f) => r.labor.filter(f).reduce((a, x) => a + x.sum, 0) + (r.laborOnly ? 0 : r.materials.filter(f).reduce((a, x) => a + x.sum, 0));
+  let s = sumOf((x) => ids.has(x.id));
+  // плитка одной строкой на стены и пол (санузел, фартук + плиточный пол): укладку, клей и затирку делим по площади
+  const lay = r.labor.find((x) => x.id === "tile_lay");
+  if (lay && (k === "walls" || k === "floor")) {
+    const fl = r.materials.some((m) => m.id === "floor_tile") ? Math.min(1, geometry(S.inp).floor / (lay.qty || 1)) : 0;
+    s += (k === "floor" ? fl : 1 - fl) * sumOf((x) => ["tile_lay", "tile_glue", "grout"].includes(x.id));
+    if (k === "walls") s += sumOf((x) => x.id === "tile");
+  }
+  return Math.round(s);
+}
+// работа точки в смете? улучшение — отмеченные работы; иначе — галочки сметы
+function spotInScope(k) {
+  if (improveView()) { const w = haveWorks().w; return k === "lights" ? w.includes("ceiling") || w.includes("electric") : w.includes(SPOT_WORK[k]); }
+  const sc = { ...defaultScope(S.inp), ...(S.inp.scope || {}) };
+  return k === "walls" ? !!(sc.walls || sc.apron) : k === "floor" ? !!sc.floor : k === "lights" ? !!(sc.ceiling || sc.electric) : k === "doors" ? !!sc.doors : true;
 }
 function spotShop(k) {
   const room = LOOK_ROOM[S.inp.room] ? S.inp.room : "other", s = LOOK_STYLE[S.style] || LOOK_STYLE.scandi;
@@ -867,21 +921,24 @@ function spotShop(k) {
   return f ? f[1](s) : "";
 }
 function spotInfo(k) {
-  const L = t(), r = S.results?.[S.tier], sp = L.spot, bath = S.inp.room === "bathroom";
+  const L = t(), sp = L.spot, bath = S.inp.room === "bathroom";
+  // картинка «улучшения», а смета «С нуля» — суммы берём из сметы улучшения: она и нарисована
+  const r = improveView() && havePick() === "full" && S.prices ? estimate(haveVariants().improve, S.tier, S.prices) : S.results?.[S.tier];
+  const ceilOn = improveView() ? haveWorks().w.includes("ceiling") : !!{ ...defaultScope(S.inp), ...(S.inp.scope || {}) }.ceiling;
   const wp = !!r?.materials.some((m) => m.id === "wallpaper"), tileF = bath || !!r?.materials.some((m) => m.id === "floor_tile"), stretch = !!(r?.materials.some((m) => m.id === "stretch_ceiling") || r?.labor.some((m) => m.id === "stretch_ceiling"));
   const name = k === "walls" ? (bath ? sp.wallsTile : wp ? sp.wallsWp : sp.wallsPaint) : k === "floor" ? (tileF ? sp.floorTile : sp.floorLam) : sp.names[k];
-  const why = k === "walls" ? (bath ? sp.why.wallsTile : wp ? sp.why.wallsWp : sp.why.wallsPaint) : k === "floor" ? (tileF ? sp.why.floorTile : sp.why.floorLam) : k === "lights" ? (stretch ? sp.why.stretch : sp.why.ceilPaint) : sp.why[k] || sp.styleWhy(L.styles[S.style], sp.styleNote[S.style] || "");
+  const why = k === "walls" ? (bath ? sp.why.wallsTile : wp ? sp.why.wallsWp : sp.why.wallsPaint) : k === "floor" ? (tileF ? sp.why.floorTile : sp.why.floorLam) : k === "lights" ? (!ceilOn ? "" : stretch ? sp.why.stretch : sp.why.ceilPaint) : (improveView() && ["toilet", "bath", "sink"].includes(k) ? "" : sp.why[k]) || sp.styleWhy(L.styles[S.style], sp.styleNote[S.style] || "");
   let price = "", shop = "";
   if (SPOT_IDS[k]) {
-    const kept = improveView() && !haveWorks().w.includes(SPOT_WORK[k]);
-    if (kept) return { name: sp.keptNames[k], why: "", price: sp.kept, shop: "" }; // прежняя отделка: что там лежит — не знаем
-    const sum = r && !kept ? spotSum(k, r) : 0;
-    price = kept ? sp.kept : sum > 0 ? sp.inSmeta(fmt(sum), !!r.laborOnly) : sp.noSmeta;
+    const on = spotInScope(k);
+    if (!on && improveView()) return { name: sp.keptNames[k], why: "", price: sp.kept, shop: "" }; // прежняя отделка: что там лежит — не знаем
+    const sum = r && on ? spotSum(k, r) : 0;
+    price = sum > 0 ? sp.inSmeta(fmt(sum), !!r.laborOnly) : sp.noSmeta;
   } else {
     price = ["toilet", "bath", "sink"].includes(k) ? sp.plumbing : sp.furniture; const q = spotShop(k);
     if (q) shop = `<a href="https://kaspi.kz/shop/search/?text=${encodeURIComponent(q)}" target="_blank" rel="noopener nofollow">${esc(sp.kaspi)}</a>`;
   }
-  return { name, why, price, shop };
+  return { name, why: SPOT_IDS[k] && !spotInScope(k) ? "" : why, price, shop }; // работы нет в смете — и объяснять нечего
 }
 var spotOpen = ""; // var: recalc читает её и до этой строки
 // сменили уровень или галочки — сумма в открытой карточке точки тоже
@@ -1321,6 +1378,7 @@ async function restore() {
     if (curRender()) showAfter(curRender());
     else if (d.drawing) {
       const want = S.style, alt = STYLES.find((s) => S.renders[renderKey(s)]);
+      S.resumeKey = renderKey(want); // перезагрузили, пока рисовалось, — заберём готовую
       if (alt) { S.style = alt; syncForm(); showAfter(S.renders[renderKey(alt)]); }
       setTimeout(() => toast(t().drawCut, { label: t().roomRedrawBtn, ms: 15000, fn: () => render(want, false, alt) }), 600);
     }
@@ -1884,7 +1942,7 @@ function openPay(reason) {
   track("pay_open");
   S.payReason = reason; S.payPack = null;
   renderPay();
-  if (!$("#pay").open) { $("#pay").showModal(); const el = $("#toast"); if (!el.hidden) $("#pay").append(el); }
+  if (!$("#pay").open) { $("#pay").showModal(); const el = $("#toast"); if (!el.hidden) { if (el.querySelector("button")) el.hidden = true; else $("#pay").append(el); } } // тост с кнопкой («Нарисовать…») над оплатой только уводит обратно в неё
   refreshCredits();
 }
 // квота ИИ на сегодня кончилась (знаем по /api/health или по ответу рисования)
@@ -2695,7 +2753,7 @@ function watchActions() {
 // ---------- события ----------
 function bind() {
   for (const b of document.querySelectorAll(".lang button")) b.onclick = () => {
-    S.lang = b.dataset.lang; try { localStorage.setItem("lang", S.lang); } catch {} if ($("#compare").classList.contains("spots-on")) { spotsOff(); setSlider(50); } applyLang();
+    S.lang = b.dataset.lang; try { localStorage.setItem("lang", S.lang); } catch {} if ($("#compare").classList.contains("spots-on")) { spotsOff(); setSlider(50); } applyLang(); if ($("#compare").classList.contains("stale")) $("#compare .tag-r").textContent = t().afterStale;
   };
   $("#file").onchange = (e) => { loadPhoto(e.target.files[0]); e.target.value = ""; };
   $("#file").addEventListener("cancel", () => { S.haveIntent = 0; });
@@ -2734,17 +2792,17 @@ function bind() {
       $(`#flatList .fl-edit[data-edit="${gone.id}"]`)?.focus();
     } });
   };
-  $("#slider").oninput = (e) => { stopReveal(); setSlider(+e.target.value); };
+  $("#slider").oninput = (e) => { stopReveal(); if ($("#compare").classList.contains("spots-on")) spotsOff(); setSlider(+e.target.value); }; // шторку двинули стрелками — точки к «стало» уже не относятся
   $("#compare").addEventListener("pointerdown", () => { if (revealRaf) { stopReveal(); setSlider(+$("#slider").value); } });
   $("#zoomBtn").onclick = openZoom;
   if ($("#spotsBtn")) {
     $("#spotsBtn").onclick = () => ($("#compare").classList.contains("spots-on") ? (spotsOff(), setSlider(50)) : spotsOn());
     $("#spotLayer").addEventListener("click", (e) => { const b = e.target.closest(".spot"); if (b) showSpot(b.dataset.spot); });
     $("#compare").addEventListener("click", (e) => { if (spotOpen && !e.target.closest(".spot, .spot-card, .spots-btn")) showSpot(spotOpen); }); // мимо точки — карточку закрываем
-    $("#spotCard").addEventListener("click", (e) => { if (e.target.closest(".sc-x")) { showSpot(spotOpen); $(`#spotLayer [data-spot="${spotOpen || ""}"]`)?.focus(); } });
+    $("#spotCard").addEventListener("click", (e) => { if (e.target.closest(".sc-x")) { const k = spotOpen; showSpot(k); $(`#spotLayer [data-spot="${k}"]`)?.focus(); } }); // фокус — на точку, а не в никуда
     $("#imgAfter").addEventListener("load", placeSpots);
     addEventListener("resize", placeSpots);
-    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && spotOpen && !document.querySelector("dialog[open]")) showSpot(spotOpen); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && spotOpen && !document.querySelector("dialog[open]")) { const k = spotOpen, inCard = $("#spotCard").contains(document.activeElement); showSpot(k); if (inCard) $(`#spotLayer [data-spot="${k}"]`)?.focus(); } });
   }
   addEventListener("resize", zoomFit);
   $("#zoomClose").onclick = () => $("#zoom").close();
