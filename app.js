@@ -15,6 +15,9 @@ const API = /(\.workers\.dev|^localhost|^127\.0\.0\.1)$/.test(location.hostname)
 // режим тестировщика: владелец вошёл в admin.html в этом браузере — анализ и картинки без лимитов (каждая картинка — деньги за ИИ)
 const ADM = (() => { try { const k = localStorage.getItem("remont:admin") || ""; if (k && !/^[\x21-\x7e]{6,200}$/.test(k)) { localStorage.removeItem("remont:admin"); return ""; } return k; } catch { return ""; } })();
 const admH = () => (ADM ? { "x-admin-key": ADM } : {});
+// ссылка проверки оплаты (?fpcheck=…) — запоминаем и убираем из адреса; с ней воркер показывает оплату картой в тестовом режиме
+const FPC = (() => { try { const u = new URL(location.href), v = u.searchParams.get("fpcheck"); if (v != null) { u.searchParams.delete("fpcheck"); history.replaceState(history.state, "", u.pathname + u.search + u.hash); if (/^[A-Za-z0-9_-]{16,64}$/.test(v)) localStorage.setItem("remont:fpcheck", v); else localStorage.removeItem("remont:fpcheck"); } return localStorage.getItem("remont:fpcheck") || ""; } catch { return ""; } })();
+const fpH = () => (FPC ? { "x-fp-check": FPC } : {});
 if (ADM) { // полоса над шапкой, чтобы не перепутать с тем, что видят люди; нажатия проходят сквозь неё, выйти — «Выйти» в админке
   const showAdm = () => {
     const kk = document.documentElement.lang === "kk", b = document.createElement("div");
@@ -1975,7 +1978,7 @@ function invite() {
 }
 async function refreshCredits() {
   try {
-    const r = await fetch(API + "/api/credits", { headers: { "x-device": deviceId(), ...admH() } }); const j = await r.json(); if (r.ok && Number.isFinite(j?.credits)) S.credit = j;
+    const r = await fetch(API + "/api/credits", { headers: { "x-device": deviceId(), ...admH(), ...fpH() } }); const j = await r.json(); if (r.ok && Number.isFinite(j?.credits)) S.credit = j;
     if (ADM && j?.adm === false) { try { localStorage.removeItem("remont:admin"); } catch {} location.reload(); return; } // ключ устарел: «без лимитов» было бы враньём
   } catch {}
   // друг пришёл по ссылке — говорим пригласившему
@@ -2045,7 +2048,7 @@ async function choosePack(pack) {
   $(`#packs [data-pack="${pack}"]`)?.focus();
   const step = $("#payStep"); step.hidden = false; step.textContent = "…";
   let r = { mode: "error" }; // сбой сети или 429/502 — это не «оплата скоро», а «попробуйте позже»
-  try { const res = await fetch(API + "/api/pay/intent", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ device: deviceId(), pack, lang: S.lang }), signal: AbortSignal.timeout?.(20000) }); const j = await res.json(); if (res.ok) r = j; else if (j?.error === "ai_out") { S.noAI = new Date().toISOString().slice(0, 10); if (S.payBusy === pack) S.payBusy = null; S.payPack = null; renderPay(); renderBuy(); return; } } catch {}
+  try { const res = await fetch(API + "/api/pay/intent", { method: "POST", headers: { "content-type": "application/json", ...fpH() }, body: JSON.stringify({ device: deviceId(), pack, lang: S.lang }), signal: AbortSignal.timeout?.(20000) }); const j = await res.json(); if (res.ok) r = j; else if (j?.error === "ai_out") { S.noAI = new Date().toISOString().slice(0, 10); if (S.payBusy === pack) S.payBusy = null; S.payPack = null; renderPay(); renderBuy(); return; } } catch {}
   if (S.payBusy === pack) S.payBusy = null;
   if (S.payPack !== pack) return; // пока ждали — выбрали другой пакет
   S.payIntent = r;
