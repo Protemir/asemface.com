@@ -1092,6 +1092,8 @@ html.adm body { padding-top: 18px; } html.adm .top { top: 18px; }
 .bz-steps li { color: rgba(255, 255, 255, .72); }
 @media (forced-colors: active) {
   [aria-pressed="true"], [aria-checked="true"], [aria-selected="true"], .seg button.on, .chips button.on { forced-color-adjust: none; background: Highlight; color: HighlightText; outline: 2px solid Highlight; }
+  /* карточка уровня: свой фон перебивал Highlight — сумма не читалась (контраст 1,2) */
+  .tier[aria-pressed="true"] { forced-color-adjust: auto; background: Canvas; color: CanvasText; border: 3px solid Highlight; outline: 0; }
 }
 .zoom-bar .ghost { flex: 0 1 auto; min-width: 0; padding: 0 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* узкий экран / крупный масштаб: крестик не уезжает за край */
 
@@ -1108,3 +1110,12 @@ html.adm body { padding-top: 18px; } html.adm .top { top: 18px; }
 .dock-sum b::after { content: " ›"; color: var(--muted); font-weight: 600; } /* сумма нажимается — ведёт к смете */
 .pack-each { display: block; margin-top: 2px; font-size: 13px; font-weight: 500; color: var(--muted); } /* цена за картинку — второй строкой, не ломает основную */
 [aria-pressed="true"] > .pack-each { color: inherit; opacity: .8; }
+
+/* круг 28: крупный системный шрифт — цены и подписи переносятся, а не налезают */
+@media (max-width: 640px) { .pt td { white-space: normal; overflow-wrap: anywhere; } }
+.grid3 { align-items: end; }
+.grid3 .field > span { overflow-wrap: anywhere; }
+.demo-price { white-space: normal; max-width: calc(100% - 24px); text-align: center; }
+.pack-best { display: block; width: fit-content; margin: 0 auto 4px; padding: 1px 8px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 12px; font-weight: 700; line-height: 1.5; }
+#styles button.drawn::after { content: " ✓"; font-weight: 700; color: var(--accent-text, var(--accent)); }
+#styles button.drawn[aria-checked="true"]::after { color: inherit; }

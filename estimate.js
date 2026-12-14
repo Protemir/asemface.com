@@ -165,6 +165,7 @@ export function estimate(inp, tier, P) {
         const hh = Math.max(2, +inp.height || 2.7), perRoll = Math.max(1, Math.floor(rl / (hh + 0.1))); // +10 см на подрезку
         const rollsByStrips = Math.ceil(finishWalls / hh / rw / perRoll - 1e-9);
         mat("wallpaper", Math.max(finishWalls * cons("wallpaper", "wallpaper_m2"), rollsByStrips * rm2 - 1e-6), { per: "m2" });
+        mat("wallpaper_glue", finishWalls, { per: "m2" }); // клей: пачка на 25–35 м² стены
         work("wallpaper_hang", finishWalls);
       } else {
         paintArea += finishWalls;
@@ -228,7 +229,7 @@ export function estimate(inp, tier, P) {
     // санузел: люстры нет никогда — 2 светильника (в бетонный потолок — накладные), в натяжной — по площади
     const spots = bath ? (stretch && tier !== "econ" ? Math.max(2, Math.round(g.floor / (tier === "premium" ? 2.5 : 4))) : 2)
       : !stretch ? 0 : tier === "econ" ? 0 : Math.max(2, Math.round(g.floor / (tier === "premium" ? 2.5 : 4)));
-    const lamp = bath ? 0 : 1;
+    const lamp = bath || (spots && g.floor < 6) ? 0 : 1; // маленькая прихожая с точечными — люстра там лишняя
     if (spots) mat("spotlight", spots);
     if (lamp) mat("lamp", 1);
     work("light_install", spots + lamp);
@@ -304,9 +305,10 @@ const STAGES = [
   { key: "electric", work: ["electric_point"], buy: ["cable"] },
   { key: "plaster", work: ["plaster_walls"], buy: ["plaster", "primer"], dry: (t) => 2 },
   { key: "screed", work: ["screed"], buy: [], dry: (t) => (t === "econ" ? 5 : 7) },
+  { key: "waterproof", work: ["waterproof"], buy: ["waterproof"], dry: () => 1 }, // санузел: 2 слоя и сутки сушки до плитки
   { key: "tile", work: ["tile_lay"], buy: ["tile", "floor_tile", "tile_glue", "grout"] },
   { key: "putty", work: ["putty_walls", "putty_ceiling"], buy: ["putty"], dry: () => 1 },
-  { key: "finish", work: ["paint_walls", "paint_ceiling", "wallpaper_hang"], buy: ["paint", "wallpaper"] },
+  { key: "finish", work: ["paint_walls", "paint_ceiling", "wallpaper_hang"], buy: ["paint", "wallpaper", "wallpaper_glue"] },
   { key: "ceiling", work: ["stretch_ceiling"], buy: ["stretch_ceiling"], fixed: 1 },
   { key: "floor", work: ["laminate_lay", "skirting_mount"], buy: ["laminate", "underlay", "skirting"] },
   { key: "final", work: ["door_install", "light_install"], buy: ["door", "socket", "spotlight", "lamp"] },
