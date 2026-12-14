@@ -8,6 +8,7 @@
     "labor_note": "Работы — без материалов. econ = частные мастера (нижняя граница/медиана по profi.kz и объявлениям), mid = медиана прайсов компаний, premium = верх диапазона profi.kz / прайсы компаний «под ключ». Значения округлены до 50 ₸."
   },
   "materials": {
+    "waterproof": {"name":"Гидроизоляция обмазочная","unit":"ведро","pack":{"kg":15},"consumption":{"per_m2":1.5,"unit":"кг на 1 м² в 2 слоя (Ceresit CL 51: 1,4–1,6 кг/м²)"},"tiers":{"econ":{"product":"Обмазочная гидроизоляция, 15 кг","price":24000,"price_unit":"ведро","pack":{"kg":15},"url":"","verified":false},"mid":{"product":"Ceresit CL 51, 15 кг","price":31000,"price_unit":"ведро","pack":{"kg":15},"url":"","verified":false},"premium":{"product":"Ceresit CL 51, 15 кг + лента CL 152","price":36000,"price_unit":"ведро","pack":{"kg":15},"url":"","verified":false}},"sources":["https://satu.kz/Tserezit-51.html (Ceresit CL 51, 15 кг: 28 500–36 150 ₸, 12.2026)"]},
     "laminate": {
       "name": "Ламинат / кварцвинил",
       "unit": "м²",
@@ -81,8 +82,8 @@
       "consumption": {"per_m2": 0.1, "unit": "л на 1 м² за 1 слой (красят в 2 слоя)"},
       "tiers": {
         "econ": {"product": "NORMA Arctic водоэмульсионная, белая, 15 кг (≈10 л, Казахстан)", "price": 9695, "price_unit": "ведро", "pack": {"kg": 15, "l": 10}, "consumption_per_m2": 0.145, "consumption_unit": "кг на 1 слой (данные карточки)", "url": "https://kaspi.kz/shop/p/norma-vodoemul-sionnaja-arctic-15-kg-belyi-tsvet-100333795/?c=710000000", "verified": true},
-        "mid": {"product": "Tikkurila Euro Power 7, база A, 7.5 л (моющаяся, матовая)", "price": 38808, "price_unit": "ведро", "pack": {"l": 7.5}, "consumption_per_m2": 0.11, "consumption_unit": "л на 1 слой (7–12 м²/л по карточке)", "url": "https://kaspi.kz/shop/p/tikkurila-vodno-dispersionnaja-euro-power-7-7-5-l-belyi-tsvet-144515852/?c=710000000", "verified": true},
-        "premium": {"product": "Dulux Bindo 7 BW, моющаяся, 4.5 л", "price": 25951, "price_unit": "ведро", "pack": {"l": 4.5}, "consumption_per_m2": 0.1, "consumption_unit": "л на 1 слой (по карточке до 14 м²/л; берём 10 — как у других уровней, с запасом)", "url": "https://kaspi.kz/shop/p/dulux-vodoemul-sionnaja-bindo-7-bw-4-5-l-belyi-100333815/?c=710000000", "verified": true, "note": "цена со скидкой Kaspi 15% (без скидки 30 530) на 04.12.2026"}
+        "mid": {"product": "Dulux Bindo 7 BW, моющаяся, 4.5 л", "price": 25951, "price_unit": "ведро", "pack": {"l": 4.5}, "consumption_per_m2": 0.1, "consumption_unit": "л на 1 слой (по карточке до 14 м²/л; берём 10 — как у других уровней, с запасом)", "url": "https://kaspi.kz/shop/p/dulux-vodoemul-sionnaja-bindo-7-bw-4-5-l-belyi-100333815/?c=710000000", "verified": true, "note": "цена со скидкой Kaspi 15% (без скидки 30 530) на 04.12.2026"},
+        "premium": {"product": "Tikkurila Euro Power 7, база A, 7.5 л (моющаяся, матовая)", "price": 38808, "price_unit": "ведро", "pack": {"l": 7.5}, "consumption_per_m2": 0.11, "consumption_unit": "л на 1 слой (7–12 м²/л по карточке)", "url": "https://kaspi.kz/shop/p/tikkurila-vodno-dispersionnaja-euro-power-7-7-5-l-belyi-tsvet-144515852/?c=710000000", "verified": true}
       }
     },
     "wallpaper": {
@@ -206,6 +207,7 @@
     }
   },
   "labor": {
+    "waterproof": {"name":"Гидроизоляция пола обмазочная (2 слоя, с заходом на стены 20 см)","unit":"м²","astana":{"econ":1500,"mid":2000,"premium":3000},"almaty":{"econ":1300,"mid":1800,"premium":2700},"sources":["оценка 14.12.2026: около трети цены укладки плитки (tile_lay); бригады обычно берут 1 500–3 000 ₸/м²"],"note":"без замеров цен бригад — проверить по сметам"},
     "demolition": {
       "name": "Демонтаж старых покрытий (ламинат/линолеум, обои, плитка — в среднем)",
       "unit": "м²",
