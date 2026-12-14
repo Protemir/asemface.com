@@ -3,6 +3,8 @@ import { estimate, defaultScope, geometry, plan, reserveRate, flatJoin, TIERS, R
 import { priceTableHTML, sampleHTML, faqHTML, short, fmtDate } from "./price-table.js";
 import { checkLines, totalMatch } from "./quote-lines.js";
 
+// плавная прокрутка — только если человек не просил «уменьшить движение»
+const SM = () => (matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
 const $ = (s) => document.querySelector(s);
 const ROOMS = ["bedroom", "living", "kitchen", "bathroom", "hallway", "kids", "office", "other"];
 const CONDS = ["bare", "needs_full", "needs_cosmetic", "good"];
@@ -24,6 +26,7 @@ const S = {
   tier: "mid",
   style: "scandi",
   renders: {},          // "стиль:комната" → dataURL
+  spots: {},           // подпись картинки → точки-детали [{k,x,y}] от воркера
   gen: 0,               // номер фото: ответы API для прошлого фото отбрасываем
   pending: null,        // рендер, который ждёт окончания текущего
   flat: [],             // комнаты квартиры: [{ id, inp }]
@@ -178,6 +181,8 @@ function recalc() {
   S.results = Object.fromEntries(TIERS.map((tr) => [tr, estimate(S.inp, tr, S.prices)]));
   if (S.busyMode === "rendering") busyView();
   renderBudget();
+  syncShown();
+  refreshSpotCard();
   autoSave(); // до save(): номер сметы уходит в сохранение вместе с ней
   save();
   syncOwnHash();
@@ -395,6 +400,12 @@ function setDesign(ch) {
   else if (S.photo) singleView(); // не нарисован — чужую картинку не показываем
   renderHave();
 }
+// картинка «улучшения» зависит от галочек сметы: сменили работы — старую картинку не выдаём за новую
+function syncShown() {
+  if (!S.photo || S.analyzing || !improveView()) return;
+  const want = curRender(), single = $("#compare").classList.contains("single");
+  if (want && (single || $("#imgAfter").dataset.src !== want)) showAfter(want); else if (!want && !single) singleView();
+}
 function showCur() {
   if (!S.photo) return;
   if (curRender()) showAfter(curRender()); else singleView();
@@ -524,6 +535,14 @@ function setFormWait(on) {
   for (const sel of ["#check", "#budget", ".actions", "#have", "#viewSeg"]) { const el = $(sel); if (el) { el.inert = on; el.classList.toggle("wait", on); } }
 }
 
+// на главной есть «Вернуться к расчёту», а в нём фото и картинки: новая смета его затрёт — спрашиваем
+function keepLast() {
+  const lb = $("#lastBack"); let ph = false;
+  try { ph = !!JSON.parse(localStorage.getItem(SAVE_KEY) || "null")?.photo; } catch {}
+  if (S.photo || !lb || lb.hidden || !ph) return true;
+  if (!confirm(t().lastDrop)) return false;
+  lb.hidden = true; return true;
+}
 function setPhoto(p) {
   flushSaves();
   if ($("#qlHint")) $("#qlHint").hidden = true; // подсказка про размеры по умолчанию — только для сметы без фото
@@ -603,12 +622,18 @@ function design() {
   const d = S.inp.haveDesign || {}, ok = ADD_BY_ROOM[S.inp.room] || ADD_BY_ROOM.other;
   return { wall: WALLS.includes(d.wall) && S.inp.room !== "bathroom" ? d.wall : "auto", add: (Array.isArray(d.add) ? d.add : []).filter((k) => ok.includes(k)).slice(0, 3), light: d.light === "evening" ? "evening" : "day" };
 }
-const designSig = () => { const d = design(); return [d.wall !== "auto" ? d.wall : "", [...d.add].sort().join("+"), d.light === "evening" ? "eve" : ""].filter(Boolean).join("|"); };
+// «картинка = смета»: какие работы «Улучшить» отмечены в смете — их и рисуем (материалы — как выбраны)
+function haveWorks() {
+  const sc = haveVariants().improve.scope || {}, w = HAVE_KEYS.filter((k) => sc[k]);
+  return { w, wf: sc.wallFinish === "wallpaper" ? "wallpaper" : "paint", ct: sc.ceilingType === "paint" ? "paint" : "stretch", ft: sc.floorType === "tile" ? "tile" : "laminate" };
+}
+const worksSig = () => { const h = haveWorks(); return h.w.length ? "w=" + h.w.map((k) => k + (k === "walls" ? "-" + h.wf : k === "ceiling" ? "-" + h.ct : k === "floor" ? "-" + h.ft : "")).join("+") : ""; };
+const designSig = () => { const d = design(); return [d.wall !== "auto" ? d.wall : "", [...d.add].sort().join("+"), d.light === "evening" ? "eve" : "", worksSig()].filter(Boolean).join("|"); };
 const keyFor = (style, view) => `${style}:${S.inp.room}${view === "improve" ? ":i" + (designSig() ? ":" + designSig() : "") : ""}`;
 const renderKey = (style = S.style) => keyFor(style, improveView() ? "improve" : "full");
 const curRender = () => S.renders[renderKey()];
 // показываем только фото «до» (картинки для этого варианта нет) — и ролик собирать не из чего
-function singleView() { stopReveal(); $("#compare").classList.add("single"); $("#zoomBtn").hidden = true; renderVideoBtn(); }
+function singleView() { stopReveal(); $("#compare").classList.add("single"); $("#zoomBtn").hidden = true; spotsOff(); renderSpotsBtn(); renderVideoBtn(); }
 
 // Один рендер за раз. Пока идёт — последний запрос ждёт в S.pending и запустится следом.
 async function render(style, again = false, from) {
@@ -629,13 +654,14 @@ async function render(style, again = false, from) {
   if (S.rendering) { S.pending = { style, again, prev: S.pending ? S.pending.prev : S.renders[renderKey(prev)] ? prev : S.renderPrev ?? prev }; busy("rendering"); save(); return; }
   S.rendering = true; S.renderPrev = prev; S.renderingKey = key;
   busy("rendering"); renderDesign(); save(); // 2: перезагрузили, пока рисуется, — после перезагрузки предложим нарисовать
-  const gen = S.gen, room = S.inp.room;
+  const gen = S.gen, room = S.inp.room, was = JSON.stringify({ sc: S.inp.scope ?? null, d: S.inp.haveDesign ?? null });
   S.renderT0 = Date.now(); S.renderGen = gen; busyView();
   const fd = new FormData();
   fd.append("photo", S.photo.blob, "room.jpg");
   fd.append("style", style); fd.append("room", room); fd.append("layout", S.layout || "");
   if (key.includes(":i")) { // ремонт уже есть: пол, потолок, двери остаются — меняем цвет стен, мебель, свет, декор
     const d = design(); fd.append("mode", "improve"); fd.append("wall", d.wall); fd.append("add", d.add.join(",")); fd.append("light", d.light);
+    const h = haveWorks(); fd.append("work", h.w.join(",")); fd.append("wf", h.wf); fd.append("ct", h.ct); fd.append("ft", h.ft);
   }
   fd.append("w", S.photo.w); fd.append("h", S.photo.h);
   { const ref = refCode(); if (ref) fd.append("ref", ref); } // пришёл по приглашению — бонус обоим после первой картинки
@@ -649,11 +675,14 @@ async function render(style, again = false, from) {
     if (!j.image) throw new Error(j.error || "no image");
     if (gen !== S.gen) return; // картинка для прошлого фото
     S.renders[key] = j.image;
+    if (Array.isArray(j.spots)) S.spots[spotSig(j.image)] = cleanSpots(j.spots);
     noteRenderTime((Date.now() - S.renderT0) / 1000);
     if (refCode()) { try { localStorage.setItem("remont:refDone", "1"); localStorage.removeItem("remont:ref"); } catch {} } // бонус либо дали, либо уже не положен
     if (j.refBonus > 0) setTimeout(() => toast(t().refBonusFriend), 1200);
     refreshCredits(); // могла списаться купленная картинка
     if (renderKey() === key) { dropToast(); showAfter(j.image, true); }
+    else if (key.includes(":i") && renderKey().startsWith(key.split(":").slice(0, 3).join(":"))) // пока рисовали, поменяли галочки сметы — картинка за деньги не должна потеряться
+      toast(t().drawnOld, { label: t().drawnOldBtn, ms: 20000, fn: () => { const w = JSON.parse(was); if (w.sc) S.inp.scope = w.sc; else delete S.inp.scope; if (w.d) S.inp.haveDesign = w.d; else delete S.inp.haveDesign; buildScope(); syncForm(); recalc(); renderDesign(); renderHave(); } });
     save();
   } catch (e) {
     if (gen === S.gen) toast(t().renderFail);
@@ -725,6 +754,7 @@ function showAfter(src, fx = false) {
   $("#imgAfter").alt = t().afterAlt(t().styles[S.style]);
   $("#compare").classList.remove("single");
   $("#zoomBtn").hidden = false;
+  spotsOff(); renderSpotsBtn();
   renderVideoBtn();
   stopReveal();
   if (fx) reveal(); else setSlider(50);
@@ -807,6 +837,98 @@ function busy(mode) {
   S.busyMode = mode || null;
   $("#busy").hidden = !mode;
   busyView(!!mode && mode !== was);
+}
+// ---------- точки-детали: что сделано на картинке, сколько стоит по смете и почему так ----------
+const spotSig = (src) => (typeof src === "string" && src.length > 100 ? src.length + ":" + src.slice(-48) : "");
+const SPOT_K = ["walls", "floor", "lights", "bed", "sofa", "table", "tv", "kitchen", "toilet", "sink", "chairs", "plants", "wardrobe", "rug", "bath", "doors", "shelves"];
+const cleanSpots = (a) => a.filter((p) => SPOT_K.includes(p?.k) && p.x >= 0 && p.x <= 100 && p.y >= 0 && p.y <= 100).slice(0, 6).map((p) => ({ k: p.k, x: +p.x, y: +p.y }));
+const curSpots = () => S.spots[spotSig(curRender())] || [];
+// строки сметы, из которых складывается эта часть комнаты
+const SPOT_IDS = {
+  walls: ["plaster_walls", "putty_walls", "paint_walls", "wallpaper_hang", "plaster", "putty", "primer", "paint", "wallpaper"],
+  floor: ["screed", "laminate_lay", "skirting_mount", "laminate", "underlay", "skirting", "floor_tile"],
+  lights: ["light_install", "stretch_ceiling", "spotlight", "lamp", "putty_ceiling", "paint_ceiling"],
+  doors: ["door_install", "door"],
+};
+const SURF = new Set(["walls", "floor", "lights"]);
+const SPOT_WORK = { walls: "walls", floor: "floor", lights: "ceiling", doors: "doors" }; // точка → работа «Улучшить»
+function spotSum(k, r) {
+  const ids = new Set(SPOT_IDS[k] || []), bath = S.inp.room === "bathroom";
+  if (k === "walls" && bath) ["tile_lay", "tile", "tile_glue", "grout"].forEach((x) => ids.add(x));
+  if (k === "floor" && !bath && r.materials.some((m) => m.id === "floor_tile")) ids.add("tile_lay");
+  return r.labor.filter((x) => ids.has(x.id)).reduce((a, x) => a + x.sum, 0) + (r.laborOnly ? 0 : r.materials.filter((x) => ids.has(x.id)).reduce((a, x) => a + x.sum, 0));
+}
+function spotShop(k) {
+  const room = LOOK_ROOM[S.inp.room] ? S.inp.room : "other", s = LOOK_STYLE[S.style] || LOOK_STYLE.scandi;
+  const own = { kitchen: "кухонный гарнитур " + s.wood, toilet: "унитаз подвесной", bath: "ванна акриловая", sink: "тумба с раковиной " + s.wood, plants: "кашпо напольное", chairs: "стулья " + s.chairs };
+  if (own[k]) return own[k];
+  const lk = { tv: "tvstand", shelves: "shelf", table: room === "kitchen" ? "dining" : ["kids", "office"].includes(room) ? "desk" : "coffee", bed: room === "kids" ? "kidbed" : "bed" }[k] || k;
+  const f = Object.values(LOOK_ROOM).flat().find(([x]) => x === lk);
+  return f ? f[1](s) : "";
+}
+function spotInfo(k) {
+  const L = t(), r = S.results?.[S.tier], sp = L.spot, bath = S.inp.room === "bathroom";
+  const wp = !!r?.materials.some((m) => m.id === "wallpaper"), tileF = bath || !!r?.materials.some((m) => m.id === "floor_tile"), stretch = !!(r?.materials.some((m) => m.id === "stretch_ceiling") || r?.labor.some((m) => m.id === "stretch_ceiling"));
+  const name = k === "walls" ? (bath ? sp.wallsTile : wp ? sp.wallsWp : sp.wallsPaint) : k === "floor" ? (tileF ? sp.floorTile : sp.floorLam) : sp.names[k];
+  const why = k === "walls" ? (bath ? sp.why.wallsTile : wp ? sp.why.wallsWp : sp.why.wallsPaint) : k === "floor" ? (tileF ? sp.why.floorTile : sp.why.floorLam) : k === "lights" ? (stretch ? sp.why.stretch : sp.why.ceilPaint) : sp.why[k] || sp.styleWhy(L.styles[S.style], sp.styleNote[S.style] || "");
+  let price = "", shop = "";
+  if (SPOT_IDS[k]) {
+    const kept = improveView() && !haveWorks().w.includes(SPOT_WORK[k]);
+    if (kept) return { name: sp.keptNames[k], why: "", price: sp.kept, shop: "" }; // прежняя отделка: что там лежит — не знаем
+    const sum = r && !kept ? spotSum(k, r) : 0;
+    price = kept ? sp.kept : sum > 0 ? sp.inSmeta(fmt(sum), !!r.laborOnly) : sp.noSmeta;
+  } else {
+    price = ["toilet", "bath", "sink"].includes(k) ? sp.plumbing : sp.furniture; const q = spotShop(k);
+    if (q) shop = `<a href="https://kaspi.kz/shop/search/?text=${encodeURIComponent(q)}" target="_blank" rel="noopener nofollow">${esc(sp.kaspi)}</a>`;
+  }
+  return { name, why, price, shop };
+}
+var spotOpen = ""; // var: recalc читает её и до этой строки
+// сменили уровень или галочки — сумма в открытой карточке точки тоже
+function refreshSpotCard() { if (spotOpen && !$("#spotCard").hidden) { const k = spotOpen; spotOpen = ""; showSpot(k); } }
+function renderSpotsBtn() {
+  const b = $("#spotsBtn"); if (!b) return;
+  b.hidden = !curSpots().length || $("#compare").classList.contains("single");
+}
+function spotsOff() {
+  const c = $("#compare"); if (!c || !c.classList.contains("spots-on")) return;
+  c.classList.remove("spots-on"); $("#spotLayer").hidden = true; $("#spotCard").hidden = true; spotOpen = "";
+  for (const b of document.querySelectorAll("#spotLayer .spot")) b.setAttribute("aria-expanded", "false");
+  $("#spotsBtn").setAttribute("aria-pressed", "false"); $("#spotsBtn span").textContent = t().spotsBtn;
+}
+function spotsOn() {
+  const pts = curSpots(); if (!pts.length) return;
+  stopReveal(); setSlider(0); // вся картинка «после»
+  $("#compare").classList.add("spots-on"); $("#spotLayer").hidden = false;
+  $("#spotsBtn").setAttribute("aria-pressed", "true"); $("#spotsBtn span").textContent = t().spotsHide;
+  setHTML($("#spotLayer"), pts.map((p, i) => `<button type="button" class="spot" data-spot="${p.k}" aria-expanded="false" aria-label="${esc(spotInfo(p.k).name)}">${i + 1}</button>`).join(""));
+  placeSpots(); track("spots_open");
+}
+// картинка обрезана (object-fit: cover) — проценты пересчитываем в точки на видимой части
+function placeSpots() {
+  const lay = $("#spotLayer"), im = $("#imgAfter"); if (!lay || lay.hidden) return;
+  const box = $("#compare").getBoundingClientRect(), nw = im.naturalWidth || 1, nh = im.naturalHeight || 1;
+  const k = Math.max(box.width / nw, box.height / nh), dw = nw * k, dh = nh * k, ox = (box.width - dw) / 2, oy = (box.height - dh) / 2;
+  for (const b of lay.querySelectorAll(".spot")) {
+    const p = curSpots().find((x) => x.k === b.dataset.spot); if (!p) continue;
+    const x = ox + (p.x / 100) * dw, y = oy + (p.y / 100) * dh;
+    // за краем видимой части — не показываем; у нижнего края — чуть выше, над кнопками «Крупно» и «Что тут сделано»
+    // стены, пол и потолок тянутся за край — точку подвигаем внутрь; вещь за краем — не показываем
+    b.hidden = !SURF.has(p.k) && (x < 8 || y < 8 || x > box.width - 8 || y > box.height - 8);
+    b.style.left = Math.min(Math.max(x, 22), box.width - 22) + "px"; b.style.top = Math.min(Math.max(y, 22), box.height - 74) + "px";
+  }
+}
+function showSpot(k) {
+  const card = $("#spotCard");
+  for (const b of document.querySelectorAll("#spotLayer .spot")) b.setAttribute("aria-expanded", String(b.dataset.spot === k && spotOpen !== k));
+  if (spotOpen === k) { card.hidden = true; spotOpen = ""; return; }
+  spotOpen = k;
+  const i = spotInfo(k);
+  setHTML(card, `<button type="button" class="sc-x" aria-label="${esc(t().spot.close)}">×</button><h3>${esc(i.name)}</h3><p class="sc-sum">${esc(i.price)}</p>${i.why ? `<p>${esc(i.why)}</p>` : ""}${i.shop ? `<p>${i.shop}</p>` : ""}`);
+  // карточка — на другой половине картинки от точки: не закрывает ни её, ни соседние
+  const dot = $(`#spotLayer [data-spot="${k}"]`), box = $("#compare").getBoundingClientRect();
+  card.classList.toggle("at-top", !!dot && dot.getBoundingClientRect().top - box.top > box.height / 2);
+  card.hidden = false; track("spot_tap");
 }
 function setSlider(v) {
   $("#slider").value = v;
@@ -1137,10 +1259,11 @@ function save() {
       // фото перекодируем один раз на снимок, а не на каждое изменение размеров
       const ph = S.photo; const photo = ph.data ||= await blobToData(ph.blob);
       if (S.analyzing || S.noSave || ph !== S.photo) return; // пока кодировали — сменили фото
-      const base = { v: 1, at: Date.now(), photo, w: ph.w, h: ph.h, inp: S.inp, tier: S.tier, style: S.style, layout: S.layout, issues: S.issues, manual: !!S.manual, roomId: S.roomId, flatEdit: S.flatEdit || null, saveId: S.saveId || null, drawing: !!S.rendering && !curRender() };
+      const base = { v: 1, kv: 25, at: Date.now(), photo, w: ph.w, h: ph.h, inp: S.inp, tier: S.tier, style: S.style, layout: S.layout, issues: S.issues, manual: !!S.manual, roomId: S.roomId, flatEdit: S.flatEdit || null, saveId: S.saveId || null, drawing: !!S.rendering && !curRender() };
       // картинки тяжёлые (~0,5 МБ): если в хранилище не влезают все — оставляем только текущую, потом без них
       for (const renders of [S.renders, curRender() ? { [renderKey()]: curRender() } : {}, {}]) {
-        try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...base, renders })); return; } catch {}
+        const spots = {}; for (const src of Object.values(renders)) { const g = spotSig(src); if (S.spots[g]) spots[g] = S.spots[g]; }
+        try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...base, renders, spots })); return; } catch {}
       }
       // не влезло даже фото — стираем прошлый расчёт, иначе после перезагрузки откроется чужая комната
       localStorage.removeItem(SAVE_KEY);
@@ -1190,8 +1313,11 @@ async function restore() {
     const blob = await (await fetch(d.photo)).blob();
     S.gen++;
     Object.assign(S, { inp: sanitizeInp({ ...S.inp, ...d.inp }), tier: TIERS.includes(d.tier) ? d.tier : "mid", style: STYLES.includes(d.style) ? d.style : "scandi", layout: typeof d.layout === "string" ? d.layout : "", issues: Array.isArray(d.issues) ? d.issues : [], manual: !!d.manual, renders: d.renders && typeof d.renders === "object" && !Array.isArray(d.renders) ? d.renders : {}, roomId: d.roomId || null });
+    S.spots = {}; if (d.spots && typeof d.spots === "object") for (const [g, v] of Object.entries(d.spots)) if (Array.isArray(v)) S.spots[g] = cleanSpots(v);
     setPhoto({ blob, w: d.w, h: d.h });
     buildScope(); syncForm(); showIssues(); setHint();
+    // картинки «улучшения» до круга 25 — без работ в ключе: относим их к нынешним галочкам сметы
+    if (!(d.kv >= 25)) { const ws = worksSig(); if (ws) for (const k of Object.keys(S.renders)) if (/:i(?::|$)/.test(k) && !k.includes("w=")) { const nk = k + (k.endsWith(":i") ? ":" : "|") + ws; S.renders[nk] ??= S.renders[k]; } }
     if (curRender()) showAfter(curRender());
     else if (d.drawing) {
       const want = S.style, alt = STYLES.find((s) => S.renders[renderKey(s)]);
@@ -1292,7 +1418,7 @@ function renderSaves() {
 }
 function openSave(id) {
   const x = loadSaves().find((s) => String(s.id) === String(id)); if (!x) return;
-  if (S.photo && !confirm(t().openConfirm)) return; // фото и нарисованные картинки не храним в «Моих сметах»
+  if (S.photo ? !confirm(t().openConfirm) : !keepLast()) return; // фото и нарисованные картинки не храним в «Моих сметах»
   flushSaves();
   if (S.shared) { S.shared = false; history.replaceState(null, "", location.pathname); }
   S.example = S.ownLink = S.askLink = S.ptLink = false; S.sharedStart = null; S.sharedNoStart = false; S.openPlan = false; dropToast(); 
@@ -1376,7 +1502,7 @@ async function startZhk(slug, k, fin) {
 }
 function startFlat(k, c, o = null) {
   const tpl = FLAT_TPL[k]; if (!tpl) return false;
-  if (S.photo && !confirm(t().openConfirm)) return false;
+  if (S.photo ? !confirm(t().openConfirm) : !keepLast()) return false;
   flushSaves();
   if (S.photo) { URL.revokeObjectURL(S.photo.url); S.photo = null; S.renders = {}; S.gen++; renderBuy(); }
   if (S.analyzing) { S.analyzing = false; setFormWait(false); busy(null); }
@@ -1413,7 +1539,7 @@ function startFlat(k, c, o = null) {
   } });
   else toast(msg);
   S.scrollFlat = true;
-  requestAnimationFrame(() => { const fl = $("#flat"); if (!fl || fl.hidden) return; S.scrollFlat = false; fl.scrollIntoView({ behavior: "smooth", block: "start" }); fl.setAttribute("tabindex", "-1"); fl.focus({ preventScroll: true }); });
+  requestAnimationFrame(() => { const fl = $("#flat"); if (!fl || fl.hidden) return; S.scrollFlat = false; fl.scrollIntoView({ behavior: SM(), block: "start" }); fl.setAttribute("tabindex", "-1"); fl.focus({ preventScroll: true }); });
 }
 // одна и та же комната (то же фото) не задваивается — обновляется
 function addRoom() {
@@ -1426,7 +1552,7 @@ function addRoom() {
     S.roomId = S.flatEdit = Date.now();
     S.flat.push({ id: S.roomId, inp });
     saveFlat(); renderBudget(); toast(t().roomAddedEdit); track("flat_add");
-    $("#flat").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    $("#flat").scrollIntoView({ behavior: SM(), block: "nearest" });
     return;
   }
   const i = S.flat.findIndex((f) => f.id === S.roomId);
@@ -1443,7 +1569,7 @@ function addRoom() {
     track("flat_add");
   }
   saveFlat(); renderBudget();
-  $("#flat").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  $("#flat").scrollIntoView({ behavior: SM(), block: "nearest" });
 }
 function renderFlat() {
   const L = t();
@@ -1725,7 +1851,7 @@ function invite() {
   const L = t();
   if (!S.credit?.invite) return;
   track("invite_share");
-  shareText(L.inviteText(`${siteOrigin()}/?r=${S.credit.invite}`));
+  shareText(L.inviteText(`${siteOrigin()}${S.lang === "kk" ? "/kk/" : "/"}?r=${S.credit.invite}`));
 }
 async function refreshCredits() {
   try { const r = await fetch(API + "/api/credits", { headers: { "x-device": deviceId() } }); const j = await r.json(); if (r.ok && Number.isFinite(j?.credits)) S.credit = j; } catch {}
@@ -1800,7 +1926,7 @@ async function choosePack(pack) {
   if (S.payPack !== pack) return; // пока ждали — выбрали другой пакет
   S.payIntent = r;
   if (r.mode === "card") renderCard(r); else if (r.mode === "kaspi") renderKaspi(r); else if (r.mode === "soon") renderSoon(pack); else { step.textContent = t().payErr; S.payIntent = null; }
-  step.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  step.scrollIntoView({ block: "nearest", behavior: SM() });
 }
 // оплата ещё не включена
 function renderSoon(pack) {
@@ -1876,7 +2002,7 @@ async function sendLead(e) {
     });
     if (!res.ok) throw new Error(String(res.status));
     msg.className = "lead-msg ok"; msg.textContent = L.leadOk;
-    setTimeout(() => msg.scrollIntoView({ block: "nearest", behavior: "smooth" }), 50);
+    setTimeout(() => msg.scrollIntoView({ block: "nearest", behavior: SM() }), 50);
     if (S.results) {
       const p = document.createElement("p"), a = document.createElement("a");
       p.className = "lead-next"; p.textContent = L.leadNext + " ";
@@ -1890,7 +2016,7 @@ async function sendLead(e) {
   } catch (e) {
     // 400 — сервер не принял телефон; остальное (лимит, сбой хранилища) — не вина человека
     msg.className = "lead-msg err"; msg.textContent = e.message === "400" ? L.leadErr : e.message === "429" ? L.leadLimit : L.leadBusy;
-    msg.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    msg.scrollIntoView({ block: "nearest", behavior: SM() });
     $("#leadSend").disabled = false;
   }
 }
@@ -2147,7 +2273,7 @@ function welcomeBack(tries = 0) {
   if (!g.started || g.allDone || !g.now) return;
   const L = t();
   track("welcome_back");
-  toast(L.welcomeBack(L.planSt[g.now.key] || g.now.key, g.pct), { label: L.planOpenBtn, fn: () => { $("#planBox").open = true; renderPlan(); $("#planBox").scrollIntoView({ behavior: "smooth", block: "start" }); } });
+  toast(L.welcomeBack(L.planSt[g.now.key] || g.now.key, g.pct), { label: L.planOpenBtn, fn: () => { $("#planBox").open = true; renderPlan(); $("#planBox").scrollIntoView({ behavior: SM(), block: "start" }); } });
 }
 function renderPlanLeft() {
   const L = t(), r = S.results?.[S.tier];
@@ -2555,6 +2681,10 @@ function stickVisual() {
   const set = () => { const top = Math.min(72, innerHeight - v.offsetHeight - 12); v.style.setProperty("--vis-top", Math.round(top) + "px"); };
   if ("ResizeObserver" in window) new ResizeObserver(set).observe(v);
   addEventListener("resize", set); set();
+  v.addEventListener("focusin", (e) => {
+    const r = e.target.getBoundingClientRect(); if (r.top >= 60 || getComputedStyle(v).position !== "sticky") return;
+    scrollTo({ top: r.top - v.getBoundingClientRect().top + v.parentElement.getBoundingClientRect().top + scrollY - 80, behavior: "auto" });
+  });
 }
 function watchActions() {
   stickVisual();
@@ -2565,7 +2695,7 @@ function watchActions() {
 // ---------- события ----------
 function bind() {
   for (const b of document.querySelectorAll(".lang button")) b.onclick = () => {
-    S.lang = b.dataset.lang; try { localStorage.setItem("lang", S.lang); } catch {} applyLang();
+    S.lang = b.dataset.lang; try { localStorage.setItem("lang", S.lang); } catch {} if ($("#compare").classList.contains("spots-on")) { spotsOff(); setSlider(50); } applyLang();
   };
   $("#file").onchange = (e) => { loadPhoto(e.target.files[0]); e.target.value = ""; };
   $("#file").addEventListener("cancel", () => { S.haveIntent = 0; });
@@ -2585,7 +2715,7 @@ function bind() {
       S.inp = JSON.parse(JSON.stringify(f.inp)); S.roomId = S.flatEdit = f.id;
       $("#areaIn").value = "";
       if (!S.manualMode) startManual(true); else { buildScope(); syncForm(); recalc(); }
-      $("#check").scrollIntoView({ behavior: "smooth", block: "start" }); focusHead("#check h2");
+      $("#check").scrollIntoView({ behavior: SM(), block: "start" }); focusHead("#check h2");
       return;
     }
     const b = e.target.closest(".rm"); if (!b) return;
@@ -2607,6 +2737,15 @@ function bind() {
   $("#slider").oninput = (e) => { stopReveal(); setSlider(+e.target.value); };
   $("#compare").addEventListener("pointerdown", () => { if (revealRaf) { stopReveal(); setSlider(+$("#slider").value); } });
   $("#zoomBtn").onclick = openZoom;
+  if ($("#spotsBtn")) {
+    $("#spotsBtn").onclick = () => ($("#compare").classList.contains("spots-on") ? (spotsOff(), setSlider(50)) : spotsOn());
+    $("#spotLayer").addEventListener("click", (e) => { const b = e.target.closest(".spot"); if (b) showSpot(b.dataset.spot); });
+    $("#compare").addEventListener("click", (e) => { if (spotOpen && !e.target.closest(".spot, .spot-card, .spots-btn")) showSpot(spotOpen); }); // мимо точки — карточку закрываем
+    $("#spotCard").addEventListener("click", (e) => { if (e.target.closest(".sc-x")) { showSpot(spotOpen); $(`#spotLayer [data-spot="${spotOpen || ""}"]`)?.focus(); } });
+    $("#imgAfter").addEventListener("load", placeSpots);
+    addEventListener("resize", placeSpots);
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && spotOpen && !document.querySelector("dialog[open]")) showSpot(spotOpen); });
+  }
   addEventListener("resize", zoomFit);
   $("#zoomClose").onclick = () => $("#zoom").close();
   $("#zoom").addEventListener("close", () => { $("#zoomImg").removeAttribute("src"); $("#zoomImg").style.width = ""; $("#zoomImg").style.height = ""; $("#zoomBox").classList.remove("z2"); $("#zoomHold").classList.remove("on"); });
@@ -2694,7 +2833,7 @@ function bind() {
     inp.addEventListener("blur", () => commit(true));
   });
   // таблица цен на главной: Астана / Алматы
-  $("#priceTable").addEventListener("click", (e) => { const b = e.target.closest("[data-city]"); if (b && S.prices) { S.ptCity = b.dataset.city; renderDemo(); $(`#priceTable [data-city="${S.ptCity}"]`)?.focus(); } });
+  $("#priceTable").addEventListener("click", (e) => { const b = e.target.closest("[data-city]"); if (b && S.prices) { S.ptCity = b.dataset.city; if (!S.cityPicked && !$("#hero").hidden) { S.inp.city = S.ptCity; S.cityPicked = true; } renderDemo(); $(`#priceTable [data-city="${S.ptCity}"]`)?.focus(); } });
   $("#contactSeg").onclick = (e) => { const b = e.target.closest("button"); if (b) { S.contact = b.dataset.v; setSeg("#contactSeg", S.contact); } };
   $("#fb").onclick = (e) => {
     const b = e.target.closest("button"); if (!b) return;
@@ -2717,7 +2856,7 @@ function bind() {
   if (brand) brand.onclick = (e) => {
     if (e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; // в новой вкладке — как обычная ссылка
     e.preventDefault();
-    if ($("#work").hidden) { scrollTo({ top: 0, behavior: "smooth" }); return; }
+    if ($("#work").hidden) { scrollTo({ top: 0, behavior: SM() }); return; }
     if (saveTimer) { clearTimeout(saveTimer); save.run?.(); }
     location.href = (S.lang === "kk" && !isLocal() ? "/kk/" : "/") + "?home";
   };
@@ -2734,7 +2873,7 @@ function bind() {
   $("#quote").onsubmit = (e) => { e.preventDefault(); checkQuote(true); };
   if ($("#ql") && $("#qlEx")) {
   $("#ql").onsubmit = (e) => { e.preventDefault(); checkQuoteLines(true); };
-  $("#qlEx").onclick = () => { $("#qlIn").value = t().qlExample; checkQuoteLines(true); $("#qlOut").scrollIntoView({ behavior: "smooth", block: "nearest" }); };
+  $("#qlEx").onclick = () => { $("#qlIn").value = t().qlExample; checkQuoteLines(true); $("#qlOut").scrollIntoView({ behavior: SM(), block: "nearest" }); };
   }
   if ($("#bud")) {
     try { const b = localStorage.getItem(BUD_KEY); if (b) $("#budIn").value = b; } catch {}
@@ -2793,7 +2932,7 @@ function bind() {
     S.inp[id] = Math.max(min, Math.min(6, S.inp[id] + +b.dataset.d));
     syncForm(); recalc();
   };
-  $("#tiers").onclick = (e) => { const b = e.target.closest(".tier"); if (b) { S.tier = b.dataset.tier; renderBudget(); autoSave(); save(); syncOwnHash(); $(`#tiers [data-tier="${S.tier}"]`)?.focus(); } };
+  $("#tiers").onclick = (e) => { const b = e.target.closest(".tier"); if (b) { S.tier = b.dataset.tier; renderBudget(); refreshSpotCard(); autoSave(); save(); syncOwnHash(); $(`#tiers [data-tier="${S.tier}"]`)?.focus(); } };
   $("#sendEstimate").onclick = sendEstimate;
   $("#askBtn").onclick = askAdvice;
   $("#inviteBtn").onclick = invite;
@@ -2820,7 +2959,7 @@ function bind() {
     waEstimate();
   };
   $("#leadPhone").addEventListener("blur", () => { const p = normPhone($("#leadPhone").value); if (p) { $("#leadPhone").value = prettyPhone(p); phoneError(false); } });
-  $("#noPhotoBtn").onclick = () => { startManual(); focusHead(); };
+  $("#noPhotoBtn").onclick = () => { if (!keepLast()) return; startManual(); focusHead(); };
   // «Проверить ответ ChatGPT»: прошлый расчёт или смета без фото → открытая сверка по строчкам, курсор в поле
   if ($("#vsCheck")) $("#vsCheck").onclick = async () => { // старая страница из кэша — без кнопки, скрипт не падает
     if (S.vsBusy) return; S.vsBusy = true;
@@ -2851,6 +2990,7 @@ function bind() {
   if ($("#have") && $("#viewSeg") && $("#haveImpBtn") && $("#haveDesign")) {
   $("#haveImpBtn").onclick = () => { S.haveIntent = Date.now(); S.haveTab = "improve"; $("#file").click(); };
   $("#haveCmpBtn").onclick = () => {
+    if (!keepLast()) return;
     S.inp = { ...S.inp, have: true, haveView: "improve", haveDesign: null, condition: "good", scope: null, prices: S.inp.prices };
     S.inp.scope = defaultScope(S.inp); S.haveTab = "compare"; S.flatEdit = null; S.roomId = null;
     startManual(); track("have_compare");
@@ -2858,7 +2998,7 @@ function bind() {
     requestAnimationFrame(() => go(0));
   };
   $("#haveOff").onclick = () => { setHave(false); $("#condSeg button[aria-checked=true]")?.focus(); };
-  $("#haveOnLink").onclick = () => { setHave(true); $("#have")?.scrollIntoView({ behavior: "smooth", block: "start" }); $(S.haveTab === "compare" ? "#haveTabCmp" : "#haveTabImp")?.focus({ preventScroll: true }); };
+  $("#haveOnLink").onclick = () => { setHave(true); $("#have")?.scrollIntoView({ behavior: SM(), block: "start" }); $(S.haveTab === "compare" ? "#haveTabCmp" : "#haveTabImp")?.focus({ preventScroll: true }); };
   $("#have").querySelector(".have-tabs").onclick = (e) => {
     const b = e.target.closest("button"); if (!b) return;
     S.haveTab = b.dataset.v; renderHave(); if (S.haveTab === "compare") track("have_compare");
@@ -2894,12 +3034,12 @@ function bind() {
   $("#haveQuote").onclick = () => {
     const d = $("#quoteIn")?.closest("details"); if (!d) return;
     $("#moreBox").open = true; d.open = true;
-    d.scrollIntoView({ behavior: "smooth", block: "center" }); $("#quoteIn").focus({ preventScroll: true });
+    d.scrollIntoView({ behavior: SM(), block: "center" }); $("#quoteIn").focus({ preventScroll: true });
   };
   $("#haveDesign").onclick = (e) => {
     const b = e.target.closest("button"); if (!b) return;
     if (b.id === "hdGo") {
-      track("have_design"); render(S.style); renderDesign(); $("#compare").scrollIntoView({ behavior: "smooth", block: "center" });
+      track("have_design"); render(S.style); renderDesign(); $("#compare").scrollIntoView({ behavior: SM(), block: "center" });
       if (b.hidden) $('#hdLight [aria-checked="true"]')?.focus({ preventScroll: true });
       return;
     }
@@ -2965,7 +3105,7 @@ function bind() {
   $("#payClose").onclick = () => $("#pay").close();
   $("#packs").onclick = (e) => { const b = e.target.closest("[data-pack]"); if (b) choosePack(b.dataset.pack); };
   $("#dockLead").onclick = () => $("#leadBtn").click();
-  $("#dockSum").onclick = () => $("#budget").scrollIntoView({ behavior: "smooth", block: "start" });
+  $("#dockSum").onclick = () => $("#budget").scrollIntoView({ behavior: SM(), block: "start" });
   $("#leadClose").onclick = () => $("#lead").close();
   $("#leadForm").onsubmit = sendLead;
 }
@@ -3145,6 +3285,7 @@ document.addEventListener("paste", (e) => {
   const it = [...(e.clipboardData?.items || [])].find((x) => x.type.startsWith("image/"));
   const f = it?.getAsFile(); if (f) { e.preventDefault(); loadPhoto(f); }
 });
+window.addEventListener("popstate", () => { if (!S.shared && S.sharedFromHero && !$("#work").hidden && !location.hash) location.replace(location.pathname + "?home"); });
 // вторая ссылка на смету в той же вкладке меняет только #, без перезагрузки
 window.addEventListener("hashchange", () => {
   const fk = location.hash.match(FLAT_HASH); if (fk) { history.replaceState(null, "", location.pathname + location.search); goFlatHash(fk); return; }
