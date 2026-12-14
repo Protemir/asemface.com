@@ -1106,3 +1106,5 @@ html.adm body { padding-top: 18px; } html.adm .top { top: 18px; }
   .chips#styles button { flex: 0 0 auto; scroll-snap-align: start; }
 }
 .dock-sum b::after { content: " ›"; color: var(--muted); font-weight: 600; } /* сумма нажимается — ведёт к смете */
+.pack-each { display: block; margin-top: 2px; font-size: 13px; font-weight: 500; color: var(--muted); } /* цена за картинку — второй строкой, не ломает основную */
+[aria-pressed="true"] > .pack-each { color: inherit; opacity: .8; }

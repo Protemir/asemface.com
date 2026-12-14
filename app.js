@@ -16,7 +16,7 @@ const API = /(\.workers\.dev|^localhost|^127\.0\.0\.1)$/.test(location.hostname)
 const ADM = (() => { try { const k = localStorage.getItem("remont:admin") || ""; if (k && !/^[\x21-\x7e]{6,200}$/.test(k)) { localStorage.removeItem("remont:admin"); return ""; } return k; } catch { return ""; } })();
 const admH = () => (ADM ? { "x-admin-key": ADM } : {});
 // ссылка проверки оплаты (?fpcheck=…) — запоминаем и убираем из адреса; с ней воркер показывает оплату картой в тестовом режиме
-const FPC = (() => { try { const u = new URL(location.href), v = u.searchParams.get("fpcheck"); if (v != null) { u.searchParams.delete("fpcheck"); history.replaceState(history.state, "", u.pathname + u.search + u.hash); if (/^[A-Za-z0-9_-]{16,64}$/.test(v)) localStorage.setItem("remont:fpcheck", v); else localStorage.removeItem("remont:fpcheck"); } return localStorage.getItem("remont:fpcheck") || ""; } catch { return ""; } })();
+const FPC = (() => { try { const u = new URL(location.href), v = u.searchParams.get("fpcheck"); if (v != null) { u.searchParams.delete("fpcheck"); history.replaceState(history.state, "", u.pathname + u.search + u.hash); if (/^[A-Za-z0-9_-]{16,64}$/.test(v)) { localStorage.setItem("remont:fpcheck", v); window.__fpOpen = true; } else localStorage.removeItem("remont:fpcheck"); } return localStorage.getItem("remont:fpcheck") || ""; } catch { return ""; } })();
 const fpH = () => (FPC ? { "x-fp-check": FPC } : {});
 if (ADM) { // полоса над шапкой, чтобы не перепутать с тем, что видят люди; нажатия проходят сквозь неё, выйти — «Выйти» в админке
   const showAdm = () => {
@@ -1955,6 +1955,8 @@ async function checkOldDevice() {
   toast(t().oldCode(codeText(old), j.credits), { label: t().oldCodeBtn, ms: 20000, fn: go });
 }
 setTimeout(() => checkOldDevice().catch(() => {}), 2500);
+// открыли ссылку проверки оплаты — сразу окно оплаты (проверяющему не нужно сначала рисовать)
+if (window.__fpOpen) setTimeout(async () => { await refreshCredits(); if (S.credit?.pay?.provider === "freedom" && !$("#pay").open) openPay("fpcheck"); }, 600);
 $("#issues")?.setAttribute("role", "status");
 for (const l of document.querySelectorAll('label[for="file"]')) if (!l.querySelector("input")) { l.tabIndex = 0; l.setAttribute("role", "button"); l.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("#file").click(); } }); }
 
@@ -2023,7 +2025,7 @@ function aiOutToday() {
 function renderPay() {
   const L = t(), packs = S.credit?.packs || DEFAULT_PACKS;
   renderPayLead();
-  $("#packs").innerHTML = Object.entries(packs).map(([id, p]) => `<button type="button" data-pack="${esc(id)}" aria-pressed="${S.payPack === id}"${aiOutToday() ? " disabled" : ""}>${esc(L.packLabel(p.n, p.price))}</button>`).join("");
+  $("#packs").innerHTML = Object.entries(packs).map(([id, p]) => `<button type="button" data-pack="${esc(id)}" aria-pressed="${S.payPack === id}"${aiOutToday() ? " disabled" : ""}>${esc(L.packLabel(p.n, p.price))}${p.n > 1 ? `<small class="pack-each">${esc(L.packEach(Math.round(p.price / p.n)))}</small>` : ""}</button>`).join("");
   if (!S.payPack) { $("#payStep").hidden = true; $("#payStep").innerHTML = ""; }
   else if (S.payIntent && !$("#payStep").hidden && !$("#payStep").contains(document.activeElement)) {
     const r = S.payIntent; if (r.mode === "card") renderCard(r); else if (r.mode === "kaspi") renderKaspi(r); else renderSoon(S.payPack);
