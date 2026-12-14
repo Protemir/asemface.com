@@ -68,7 +68,7 @@ async function load() {
   $("#msg").className = "muted"; $("#msg").textContent = "Загружаю…";
   try {
     const r = await fetch(API + "/api/admin", { headers: { "x-admin-key": key } });
-    if (r.status === 403) throw new Error("Неверный ключ");
+    if (r.status === 403) { try { localStorage.removeItem("remont:admin"); } catch {} throw new Error("Неверный ключ"); } // старый ключ не держим: сайт иначе показывал бы «без лимитов»
     if (!r.ok) throw new Error("Ошибка сервера " + r.status);
     const d = await r.json();
     try { localStorage.setItem("remont:admin", key); } catch {}

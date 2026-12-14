@@ -115,7 +115,7 @@ label.ghost:has(input:focus-visible) { outline: 3px solid var(--warm); outline-o
 
 .compare { position: relative; border-radius: var(--radius); overflow: hidden; background: var(--media-bg); box-shadow: var(--shadow); user-select: none; touch-action: pan-y; }
 .compare > img { width: 100%; height: auto; max-height: 72vh; object-fit: cover; }
-@media (orientation: landscape) and (max-height: 500px) { .compare > img { max-height: calc(100dvh - 140px); } }
+@media (orientation: landscape) and (max-height: 500px) { .compare > img { max-height: calc(100dvh - 190px); } } /* нижняя панель не закрывает «Крупно» */
 .after-wrap { position: absolute; inset: 0; clip-path: inset(0 0 0 50%); }
 .after-wrap img { width: 100%; height: 100%; object-fit: cover; }
 .compare input[type=range] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; z-index: 3; }
@@ -1079,3 +1079,30 @@ ul.plain li { padding: 3px 0; }
 html.adm body { padding-top: 18px; } html.adm .top { top: 18px; }
 @media print { .adm-badge { display: none; } }
 @media (prefers-color-scheme: dark) { .spot, .spots-btn[aria-pressed=true] { background: #1f6b57; } .spot[aria-expanded=true] { background: #fff; color: #1f6b57; } } /* светлый акцент тёмной темы под белой цифрой — контраст 2,8 */
+.prev-pic { display: flex; align-items: center; gap: 10px; margin: 10px 0 0; padding: 8px 8px 8px 8px; border-radius: 14px; background: var(--surface, var(--card)); box-shadow: 0 1px 0 rgba(0,0,0,.06), 0 0 0 1px rgba(0,0,0,.06); font-size: 14px; }
+.prev-pic img { width: 56px; height: 56px; object-fit: cover; border-radius: 10px; flex: none; }
+.prev-pic span { flex: 1; min-width: 0; }
+.prev-pic .btn { flex: none; min-height: 40px; display: inline-flex; align-items: center; padding: 0 14px; border-radius: 10px; background: var(--accent); color: #fff; font-weight: 700; text-decoration: none; }
+.prev-pic .pp-x { flex: none; width: 36px; height: 40px; border: 0; background: none; color: var(--muted); font-size: 22px; cursor: pointer; }
+@media (prefers-color-scheme: dark) { .prev-pic .btn { background: #1f6b57; } }
+@media print { .prev-pic { display: none; } }
+
+/* круг 27: доступность */
+::placeholder { color: var(--muted); opacity: 1; }
+.bz-steps li { color: rgba(255, 255, 255, .72); }
+@media (forced-colors: active) {
+  [aria-pressed="true"], [aria-checked="true"], [aria-selected="true"], .seg button.on, .chips button.on { forced-color-adjust: none; background: Highlight; color: HighlightText; outline: 2px solid Highlight; }
+}
+.zoom-bar .ghost { flex: 0 1 auto; min-width: 0; padding: 0 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* узкий экран / крупный масштаб: крестик не уезжает за край */
+
+/* круг 27: удобство */
+.spot-card { z-index: 8; } /* карточка поверх точек: точка не закрывает её текст */
+.spot-card a { color: var(--accent-text, var(--accent)); font-weight: 600; }
+.chips#styles button { white-space: nowrap; }
+@media (max-width: 600px) {
+  /* стили — одной лентой с прокруткой: фото и кнопки не уезжают вниз на три строки */
+  .chips#styles { flex-wrap: nowrap; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; margin-inline: -16px; padding: 2px 16px 4px; scroll-padding-inline: 16px; }
+  .chips#styles::-webkit-scrollbar { display: none; }
+  .chips#styles button { flex: 0 0 auto; scroll-snap-align: start; }
+}
+.dock-sum b::after { content: " ›"; color: var(--muted); font-weight: 600; } /* сумма нажимается — ведёт к смете */

@@ -13,7 +13,7 @@ const SITE = "asemface.com";
 // На самом воркере и при локальном запуске API — свой же адрес.
 const API = /(\.workers\.dev|^localhost|^127\.0\.0\.1)$/.test(location.hostname) ? "" : "https://remont-ai.protemir.workers.dev";
 // режим тестировщика: владелец вошёл в admin.html в этом браузере — анализ и картинки без лимитов (каждая картинка — деньги за ИИ)
-const ADM = (() => { try { return localStorage.getItem("remont:admin") || ""; } catch { return ""; } })();
+const ADM = (() => { try { const k = localStorage.getItem("remont:admin") || ""; if (k && !/^[\x21-\x7e]{6,200}$/.test(k)) { localStorage.removeItem("remont:admin"); return ""; } return k; } catch { return ""; } })();
 const admH = () => (ADM ? { "x-admin-key": ADM } : {});
 if (ADM) { // полоса над шапкой, чтобы не перепутать с тем, что видят люди; нажатия проходят сквозь неё, выйти — «Выйти» в админке
   const showAdm = () => {
@@ -83,7 +83,7 @@ function applyLang() {
     if (typeof v === "string") el.textContent = v;
   }
   for (const b of document.querySelectorAll(".lang button")) b.setAttribute("aria-pressed", String(b.dataset.lang === S.lang));
-  for (const st of document.querySelectorAll(".stepper")) { const n = L[st.dataset.id]; st.querySelector('[data-d="-1"]').setAttribute("aria-label", n + " −1"); st.querySelector('[data-d="1"]').setAttribute("aria-label", n + " +1"); st.querySelector("output").setAttribute("aria-live", "polite"); }
+  for (const st of document.querySelectorAll(".stepper")) { const n = L[st.dataset.id]; st.querySelector('[data-d="-1"]').setAttribute("aria-label", n + " −1"); st.querySelector('[data-d="1"]').setAttribute("aria-label", n + " +1"); st.querySelector("output").removeAttribute("aria-live"); }
   for (const el of document.querySelectorAll("[data-ta]")) { const v = L.aria?.[el.dataset.ta] ?? L[el.dataset.ta]; if (typeof v === "string") el.setAttribute("aria-label", v); }
   for (const el of document.querySelectorAll("[data-style]")) { const v = L.styles?.[el.dataset.style]; if (v) el.textContent = v; }
   for (const el of document.querySelectorAll("[data-talt]")) { const v = L.aria?.[el.dataset.talt]; if (v) el.alt = v; }
@@ -164,6 +164,7 @@ function syncForm() {
   $("#laborOnly").checked = !!i.laborOnly;
   setSeg("#reserveSeg", String(reserveRate(i)));
   for (const b of document.querySelectorAll("#styles button")) b.setAttribute("aria-checked", String(b.dataset.v === S.style));
+  { const st = $("#styles"), on = st.querySelector("[aria-checked=true]"); if (on && st.scrollWidth > st.clientWidth) { const l = on.offsetLeft - st.offsetLeft, r = l + on.offsetWidth; if (l < st.scrollLeft || r > st.scrollLeft + st.clientWidth) st.scrollLeft = Math.max(0, l - 16); } } // лента стилей: выбранный — на виду
   $("#wallFinishField").hidden = i.room === "bathroom";
   const g = geometry(i);
   $("#area").innerHTML = `${t().area}: <b>${fmtNum(g.floor)} м²</b> · ${t().wallsArea} ${fmtNum(g.walls)} м²`;
@@ -286,7 +287,7 @@ function haveVariants() {
     ? { ...i, condition: i.haveImp.condition, scope: { ...i.haveImp.scope, ...mats } } : mk("good");
   return {
     improve: pick === "improve" ? { ...i, scope: cur } : imp,
-    cosmetic: pick === "cosmetic" ? { ...i, scope: cur } : mk("needs_cosmetic"),
+    cosmetic: pick === "cosmetic" ? { ...i, scope: cur } : i.haveCos && i.haveCos.room === i.room && SCOPES.some((k) => i.haveCos.scope?.[k]) ? { ...i, condition: "needs_cosmetic", scope: { ...i.haveCos.scope, ...mats } } : mk("needs_cosmetic"), // и выбор в «Освежить» не теряется
     full: pick === "full" ? { ...i, scope: cur } : mk("needs_full"),
   };
 }
@@ -304,6 +305,7 @@ function renderHave() {
   renderView();
   if (!on || !S.prices) return;
   if (havePick() === "improve") S.inp.haveImp = { condition: S.inp.condition, room: S.inp.room, scope: { ...defaultScope(S.inp), ...(S.inp.scope || {}) } };
+  if (havePick() === "cosmetic") S.inp.haveCos = { room: S.inp.room, scope: { ...defaultScope(S.inp), ...(S.inp.scope || {}) } };
   const L = t(), tab = S.haveTab === "compare" ? "compare" : "improve";
   renderHavePlus(L, tab);
   for (const b of box.querySelectorAll(".have-tabs button")) { const sel = b.dataset.v === tab; b.setAttribute("aria-selected", String(sel)); b.tabIndex = sel ? 0 : -1; }
@@ -475,12 +477,14 @@ const matUnit = (m) => (m.packWord ? `${unitText(m.packWord)} ${m.packLabel}` : 
 
 function renderDetails() {
   const L = t(), r = S.results[S.tier];
+  // в присланной смете цену ставил не человек, а тот, кто прислал (мастер)
+  const ownLbl = S.shared && !S.ownLink ? (S.via ? L.ownPriceMaster : L.ownPriceSent) : L.ownPrice;
   const mat = r.materials.map((m) => `<li><span>${esc(matName(m))}<br>
       ${m.url ? `<a href="${esc(m.url)}" target="_blank" rel="noopener nofollow">${esc(m.product || "")} ↗</a>` : `<span class="q">${esc(m.product || "")}</span>`}
       ${m.custom ? "" : `<span class="badge ${m.verified ? "" : "est"}">${m.verified ? L.inStore : L.estimated}</span>`}
-      <br><span class="q">${fmtNum(m.qty)} ${esc(matUnit(m))} × <button type="button" class="own-btn" data-own="${m.id}" aria-label="${esc(L.ownEdit)}: ${esc(matName(m))}, ${fmt(m.price)}">${fmt(m.price)}</button>${m.custom ? ` <span class="badge own">${L.ownPrice}</span><button type="button" class="own-reset" data-reset="${m.id}">${L.ownReset}</button>` : ""}</span></span><span class="s">${fmt(m.sum)}</span></li>`).join("");
+      <br><span class="q">${fmtNum(m.qty)} ${esc(matUnit(m))} × <button type="button" class="own-btn" data-own="${m.id}" aria-label="${esc(L.ownEdit)}: ${esc(matName(m))}, ${fmt(m.price)}">${fmt(m.price)}</button>${m.custom ? ` <span class="badge own">${ownLbl}</span><button type="button" class="own-reset" data-reset="${m.id}">${L.ownReset}</button>` : ""}</span></span><span class="s">${fmt(m.sum)}</span></li>`).join("");
   const lab = r.labor.map((w) => `<li><span>${esc(workName(w))}<br><span class="q">${fmtNum(w.qty)} ${esc(unitText(w.unit || ""))} × ${w.ownable
-      ? `<button type="button" class="own-btn" data-own="${w.id}" aria-label="${esc(L.ownEdit)}: ${esc(workName(w))}, ${fmt(w.rate)}">${fmt(w.rate)}</button>${w.custom ? ` <span class="badge own">${L.ownPrice}</span><button type="button" class="own-reset" data-reset="${w.id}">${L.ownReset}</button>` : ""}`
+      ? `<button type="button" class="own-btn" data-own="${w.id}" aria-label="${esc(L.ownEdit)}: ${esc(workName(w))}, ${fmt(w.rate)}">${fmt(w.rate)}</button>${w.custom ? ` <span class="badge own">${ownLbl}</span><button type="button" class="own-reset" data-reset="${w.id}">${L.ownReset}</button>` : ""}`
       : fmt(w.rate)}</span></span><span class="s">${fmt(w.sum)}</span></li>`).join("");
   const ex = r.extras.map((e) => `<li><span>${(e.id === "reserve" ? L.reserveName(e.pct ?? 10) : L.extrasNames[e.id])}</span><span class="s">${fmt(e.sum)}</span></li>`).join("");
   $("#details").innerHTML = `
@@ -533,21 +537,29 @@ async function loadPhoto(file) {
   if (pick !== S.pick) return; // пока раскодировали, выбрали другое фото
   if (!blob) return toast(t().tooBig);
   try { localStorage.removeItem(SAVE_KEY); } catch {}
+  if (curRender()) showPrevPic(curRender()); // картинку прошлого фото (может, купленную) можно сохранить
   const keepHave = !!S.inp.have; // уже в режиме «ремонт есть» — новое фото, скорее всего, той же комнаты
   setPhoto({ blob, w, h });
   // новое фото: старые картинки и очередь рендера больше не относятся к нему
-  S.gen++; S.renders = {}; S.layout = ""; S.issues = []; S.pending = null; S.noAI = false; S.manual = false; S.roomId = null; S.saveId = null;
+  S.gen++; S.renders = {}; S.layout = ""; S.issues = []; S.notRoomMsg = false; S.pending = null; S.noAI = false; S.manual = false; S.roomId = null; S.saveId = null;
   S.haveNow = !!S.haveIntent && Date.now() - S.haveIntent < 3 * 60e3; S.haveIntent = 0;
-  S.inp.have = S.haveNow || keepHave; S.inp.haveView = "improve"; S.inp.haveDesign = null; S.inp.havePick = null; S.inp.haveImp = null; S.inp.haveScreed = null; // дизайн и выбор прошлого фото к новому не относятся
+  S.inp.have = S.haveNow || keepHave; S.inp.haveView = "improve"; S.inp.haveDesign = null; S.inp.havePick = null; S.inp.haveImp = null; S.inp.haveCos = null; S.inp.haveScreed = null; // дизайн и выбор прошлого фото к новому не относятся
   if (S.haveNow) S.haveTab = "improve";
   renderView(); if (S.results) renderHave(); // пока идёт анализ, переключатель и варианты не показывают выбор прошлого фото
   resetRoomExtras();
   track("photo");
+  await runAnalyze();
+}
+// анализ фото → смета → первая картинка. Повтор — после обрыва сети или F5 посреди анализа
+async function runAnalyze() {
+  if (!S.photo) return;
   $("#issues").hidden = true;
   busy("analyzing");
   const gen = S.gen;
   // пока идёт анализ, выбор стиля только запоминается: рендер до анализа ушёл бы с неверной комнатой и потратил лимит
-  S.analyzing = true;
+  S.analyzing = true; S.anNet = false;
+  // фото пишем сразу: F5 посреди анализа не должна терять его (после перезагрузки анализ повторится)
+  { const ph = S.photo; (ph.data ? Promise.resolve(ph.data) : blobToData(ph.blob)).then((dt) => { ph.data ||= dt; if (S.photo === ph && S.analyzing) try { localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, kv: 25, at: Date.now(), photo: dt, w: ph.w, h: ph.h, inp: S.inp, tier: S.tier, style: S.style, anPending: true })); } catch {} }).catch(() => {}); }
   // форму на время анализа выключаем: ответ модели перезаписал бы то, что человек успел ввести сам
   setFormWait(true);
   await analyze();
@@ -557,6 +569,7 @@ async function loadPhoto(file) {
   recalc();
   track("estimate");
   save();
+  if (S.anNet) toast(t().anNoNet, { label: t().anRetry, ms: 20000, fn: () => { S.manual = false; runAnalyze(); } }); // нет связи — не сбой ИИ: даём повторить
   if (S.manual || S.notRoom) { S.notRoom = false; busy(null); setHint(); return; }
   render(S.style);
 }
@@ -583,10 +596,13 @@ function setPhoto(p) {
   $(".visual").classList.remove("no-photo");
   setHint();
   if (S.photo?.url) URL.revokeObjectURL(S.photo.url);
-  S.photo = { ...p, url: URL.createObjectURL(p.blob) };
+  S.photo = { ...p, url: URL.createObjectURL(p.blob) }; S.photoSig = "";
+  { const ph = S.photo; ph.blob.arrayBuffer().then((b) => crypto.subtle.digest("SHA-256", b)).then((h) => { if (S.photo === ph) S.photoSig = [...new Uint8Array(h)].slice(0, 8).map((x) => x.toString(16).padStart(2, "0")).join(""); }).catch(() => {}); }
   // фото для сохранения кодируем сразу: закроют вкладку в первую секунду — запись успеет без ожидания
   { const ph = S.photo; if (!ph.data) blobToData(ph.blob).then((d) => { ph.data ||= d; }).catch(() => {}); }
+  const hadFocus = $("#hero").contains(document.activeElement) || document.activeElement === document.body;
   $("#hero").hidden = true; $("#work").hidden = false;
+  if (hadFocus) { const c = $("#compare"); c.tabIndex = -1; c.setAttribute("aria-label", t().aria.photoBefore || ""); c.focus({ preventScroll: true }); }
   window.scrollTo({ top: 0 });
   $("#imgBefore").src = S.photo.url;
   $("#imgAfter").removeAttribute("src"); delete $("#imgAfter").dataset.src; clearMarked(); S.video = null;
@@ -613,11 +629,12 @@ async function analyze() {
     S.inp.scope = haveFill(defaultScope(S.inp));
     S.issues = a.issues || [];
     S.layout = a.layout || "";
-    S.notRoom = !a.is_room;
-    if (S.notRoom) toast(t().notRoom);
+    S.notRoom = !a.is_room; S.notRoomMsg = S.notRoom;
+    if (S.notRoom) toast(t().notRoom, { ms: 8000 });
     showIssues();
   } catch (e) {
     if (gen !== S.gen) return;
+    S.anNet = /TypeError|TimeoutError|AbortError/.test(e?.name || "") || !navigator.onLine;
     // без анализа смета всё равно считается — по размерам, которые введёт человек
     if (S.haveNow && !["good", "needs_cosmetic"].includes(S.inp.condition)) S.inp.condition = "good";
     S.inp.scope = haveFill(defaultScope(S.inp));
@@ -628,7 +645,7 @@ async function analyze() {
 }
 function showIssues() {
   const el = $("#issues");
-  el.textContent = S.manual ? t().manual : S.issues.length ? `${t().issues}: ${S.issues.join(" · ")}` : "";
+  el.textContent = S.notRoomMsg ? t().notRoom : S.manual ? t().manual : S.issues.length ? `${t().issues}: ${S.issues.join(" · ")}` : "";
   el.hidden = !el.textContent;
 }
 
@@ -666,6 +683,11 @@ const curRender = () => S.renders[renderKey()];
 function singleView() { stopReveal(); $("#compare").classList.remove("stale"); $("#compare .tag-r").textContent = t().after; $("#compare").classList.add("single"); $("#zoomBtn").hidden = true; spotsOff(); renderSpotsBtn(); renderVideoBtn(); }
 
 // Один рендер за раз. Пока идёт — последний запрос ждёт в S.pending и запустится следом.
+const DRAWN_KEY = "remont:drawn";
+const drawnList = () => { try { const a = JSON.parse(localStorage.getItem(DRAWN_KEY) || "[]"); return Array.isArray(a) ? a.filter((x) => typeof x === "string") : []; } catch { return []; } };
+const drawnHas = (key) => !!S.photoSig && drawnList().includes(S.photoSig + "|" + key);
+function drawnAdd(key) { if (!S.photoSig) return; const id = S.photoSig + "|" + key, a = drawnList().filter((x) => x !== id); a.push(id); try { localStorage.setItem(DRAWN_KEY, JSON.stringify(a.slice(-200))); } catch {} }
+const noMoney = (cr) => !!cr && !(cr.credits > 0) && cr.freeLeft === 0 && cr.freeWhy !== "";
 async function render(style, again = false, from) {
   if (!S.photo) return;
   const prev = from ?? S.style;
@@ -677,11 +699,15 @@ async function render(style, again = false, from) {
   // готовая картинка: показываем, отменяем стиль из очереди (человек уже передумал) и снимаем «Рисую…»
   if (S.renders[key] && !again) { S.pending = null; showAfter(S.renders[key]); busy(null); save(); return; }
   // бесплатная на сегодня потрачена и купленных нет — не делаем вид, что рисуем (было: картинка пропадала, «Рисую…», потом окно оплаты)
-  const cr = S.credit;
-  if (!ADM && !S.rendering && cr && !(cr.credits > 0) && cr.freeLeft === 0 && cr.freeWhy !== "") {
-    S.pending = null; busy(null); back(); save();
-    if (!$("#pay").open) openPay(cr.freeWhy === "site" ? "site" : "limit");
-    refreshCredits(); return;
+  if (!ADM && !S.rendering && !again && S.resumeKey !== key && !drawnHas(key) && noMoney(S.credit)) {
+    await refreshCredits(); // баланс мог прийти в другой вкладке (оплата) — не просим платить второй раз
+    if (S.style !== style || S.renders[key]) return; // пока узнавали баланс, человек выбрал другое
+    if (noMoney(S.credit)) {
+      const cr = S.credit;
+      S.pending = null; busy(null); back(); save();
+      if (!$("#pay").open) openPay(cr.freeWhy === "site" ? "site" : "limit");
+      return;
+    }
   }
   // нет картинки этого стиля — не показываем чужую; «Ещё вариант» — старая видна под оверлеем, пока рисуется новая
   if (!S.renders[key]) showNone();
@@ -703,17 +729,21 @@ async function render(style, again = false, from) {
   fd.append("w", S.photo.w); fd.append("h", S.photo.h);
   { const ref = refCode(); if (ref) fd.append("ref", ref); } // пришёл по приглашению — бонус обоим после первой картинки
   fd.append("device", deviceId()); // бесплатная картинка дня и купленные — по коду устройства
-  if (S.resumeKey === key) fd.append("resume", "1"); // прошлый раз связь оборвалась — воркер отдаст уже нарисованную, без второго списания
+  if (!again) fd.append("resume", "1"); // эта картинка уже рисовалась (обрыв связи, F5) — воркер отдаст готовую без второго списания; нет готовой — рисует как обычно
   try {
     const r = await fetch(API + "/api/render", { method: "POST", body: fd, headers: admH(), signal: AbortSignal.timeout?.(150000) });
     if (r.status === 429) { if (gen === S.gen) { S.noAI = new Date().toISOString().slice(0, 10); toast((S.credit?.credits || 0) > 0 ? t().limitPaid : t().limit, { label: t().remindShort, ms: 12000, fn: remind }); renderBuy(); if ($("#pay").open) renderPay(); } return; }
     if (r.status === 402) { if (gen === S.gen) S.pending = null; refreshCredits(); const j = await r.json().catch(() => ({})); if (gen === S.gen && !$("#pay").open) openPay(j.reason === "site" ? "site" : "limit"); return; } // бесплатные кончились, купленных нет
     if (r.status === 409) { if (gen === S.gen) toast(t().renderBusy); return; } // прошлая картинка ещё рисуется (другая вкладка)
+    if (r.status === 503) { const j = await r.json().catch(() => ({})); if (j.why === "ai") { refreshCredits(); if (gen === S.gen) toast(t().aiBusy, { ms: 12000 }); return; } throw new Error(j.error || "503"); }
     const j = await r.json();
     if (!j.image) throw new Error(j.error || "no image");
     if (S.resumeKey === key) S.resumeKey = null;
-    if (gen !== S.gen) return; // картинка для прошлого фото
-    S.renders[key] = j.image;
+    if (gen !== S.gen) { // картинка для прошлого фото: она уже засчитана (может, и куплена) — не выбрасываем, даём сохранить
+      showPrevPic(j.image); refreshCredits();
+      return;
+    }
+    S.renders[key] = j.image; drawnAdd(key);
     if (Array.isArray(j.spots)) S.spots[spotSig(j.image)] = cleanSpots(j.spots);
     noteRenderTime((Date.now() - S.renderT0) / 1000);
     if (refCode()) { try { localStorage.setItem("remont:refDone", "1"); localStorage.removeItem("remont:ref"); } catch {} } // бонус либо дали, либо уже не положен
@@ -721,11 +751,12 @@ async function render(style, again = false, from) {
     refreshCredits(); // могла списаться купленная картинка
     if (renderKey() === key) { dropToast(); showAfter(j.image, true); }
     else if (key.includes(":i") && renderKey().startsWith(key.split(":").slice(0, 3).join(":"))) // пока рисовали, поменяли галочки сметы — картинка за деньги не должна потеряться
-      toast(t().drawnOld, { label: t().drawnOldBtn, ms: 20000, fn: () => { const w = JSON.parse(was); if (w.sc) S.inp.scope = w.sc; else delete S.inp.scope; if (w.d) S.inp.haveDesign = w.d; else delete S.inp.haveDesign; buildScope(); syncForm(); recalc(); renderDesign(); renderHave(); } });
+      toast(JSON.stringify(S.inp.scope ?? null) === JSON.stringify(JSON.parse(was).sc) ? t().drawnOldDesign : t().drawnOld, { label: t().drawnOldBtn, ms: 20000, fn: () => { const w = JSON.parse(was); if (w.sc) S.inp.scope = w.sc; else delete S.inp.scope; if (w.d) S.inp.haveDesign = w.d; else delete S.inp.haveDesign; buildScope(); syncForm(); recalc(); renderDesign(); renderHave(); } });
     save();
   } catch (e) {
     if (/TypeError|TimeoutError|AbortError/.test(e?.name || "")) S.resumeKey = key; // ответ не дошёл — картинка могла дорисоваться
     if (gen === S.gen) toast(t().renderFail);
+    refreshCredits(); // сервер мог списать и вернуть — кнопка с балансом не должна врать
   } finally {
     // не получилось — если для текущего стиля уже есть картинка, возвращаем её
     if (gen === S.gen && !S.pending && !S.renders[key]) back();
@@ -785,7 +816,12 @@ function zoomToggle(p) {
   box.scrollLeft = fx * im.offsetWidth - box.clientWidth / 2; box.scrollTop = fy * im.offsetHeight - box.clientHeight / 2;
 }
 function clearMarked() { for (const u of marked.values()) if (u) URL.revokeObjectURL(u); marked.clear(); }
+function liveSay(text) {
+  let el = $("#liveSay"); if (!el) { el = document.createElement("p"); el.id = "liveSay"; el.className = "sr-only"; el.setAttribute("aria-live", "polite"); document.body.append(el); }
+  el.textContent = ""; setTimeout(() => (el.textContent = text), 50);
+}
 function showAfter(src, fx = false) {
+  if (fx) liveSay(t().afterReady(t().styles?.[S.style] || ""));
   if ($("#compare").classList.contains("stale")) { $("#compare").classList.remove("stale"); $("#compare .tag-r").textContent = t().after; }
   $("#imgAfter").dataset.src = src;
   $("#imgAfter").src = marked.get(src) || src;
@@ -933,7 +969,7 @@ function spotInfo(k) {
     const on = spotInScope(k);
     if (!on && improveView()) return { name: sp.keptNames[k], why: "", price: sp.kept, shop: "" }; // прежняя отделка: что там лежит — не знаем
     const sum = r && on ? spotSum(k, r) : 0;
-    price = sum > 0 ? sp.inSmeta(fmt(sum), !!r.laborOnly) : sp.noSmeta;
+    price = sum > 0 ? sp.inSmeta(fmt(Math.round(sum / 100) * 100), !!r.laborOnly) : sp.noSmeta; // ≈ — до сотен, как приблизительная сумма
   } else {
     price = ["toilet", "bath", "sink"].includes(k) ? sp.plumbing : sp.furniture; const q = spotShop(k);
     if (q) shop = `<a href="https://kaspi.kz/shop/search/?text=${encodeURIComponent(q)}" target="_blank" rel="noopener nofollow">${esc(sp.kaspi)}</a>`;
@@ -1318,16 +1354,21 @@ function save() {
       if (S.analyzing || S.noSave || ph !== S.photo) return; // пока кодировали — сменили фото
       const base = { v: 1, kv: 25, at: Date.now(), photo, w: ph.w, h: ph.h, inp: S.inp, tier: S.tier, style: S.style, layout: S.layout, issues: S.issues, manual: !!S.manual, roomId: S.roomId, flatEdit: S.flatEdit || null, saveId: S.saveId || null, drawing: !!S.rendering && !curRender() };
       // картинки тяжёлые (~0,5 МБ): если в хранилище не влезают все — оставляем только текущую, потом без них
-      for (const renders of [S.renders, curRender() ? { [renderKey()]: curRender() } : {}, {}]) {
-        const spots = {}; for (const src of Object.values(renders)) { const g = spotSig(src); if (S.spots[g]) spots[g] = S.spots[g]; }
-        try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...base, renders, spots })); return; } catch {}
-      }
+      const put = (renders) => { const spots = {}; for (const src of Object.values(renders)) { const g = spotSig(src); if (S.spots[g]) spots[g] = S.spots[g]; } try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...base, renders, spots })); return true; } catch { return false; } };
+      if (put(S.renders)) return;
+      // все не влезли: текущая, потом остальные с самой свежей — сколько влезет (не влезшие воркер отдаст по resume=1 без списания)
+      const cur = renderKey(), order = [...(S.renders[cur] ? [cur] : []), ...Object.keys(S.renders).filter((k) => k !== cur).reverse()];
+      let kept = {}, okAny = false;
+      for (const k of order) { const next = { ...kept, [k]: S.renders[k] }; if (put(next)) { kept = next; okAny = true; } else if (k === cur) break; }
+      if (okAny || put({})) return;
       // не влезло даже фото — стираем прошлый расчёт, иначе после перезагрузки откроется чужая комната
       localStorage.removeItem(SAVE_KEY);
     } catch {}
   }, S.photo ? 1200 : 400); // с фото запись тяжёлая (мегабайты) — пишем, когда перестали печатать
 }
 // вкладку закрывают/сворачивают — дописываем отложенное сразу (на телефоне вкладку могут выгрузить)
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && S.credit) refreshCredits(); });
+addEventListener("online", () => { if (S.credit) refreshCredits(); });
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") { if (saveTimer) { clearTimeout(saveTimer); save.run?.(); } flushSaves(); } });
 const blobToData = (b) => new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = no; fr.readAsDataURL(b); });
 
@@ -1352,7 +1393,8 @@ function sanitizeInp(i) {
   return o;
 }
 // комнаты квартиры из хранилища: только с данными, id — число или строка
-const sanitizeFlat = (a) => (Array.isArray(a) ? a.filter((r) => r && typeof r === "object" && r.inp && typeof r.inp === "object").slice(0, 20).map((r) => ({ ...r, inp: sanitizeInp(r.inp) })) : []);
+const okId = (v) => Number.isSafeInteger(+v) && +v > 0 && /^\d+$/.test(String(v));
+const sanitizeFlat = (a) => (Array.isArray(a) ? a.filter((r) => r && typeof r === "object" && r.inp && typeof r.inp === "object" && okId(r.id)).slice(0, 20).map((r) => ({ ...r, inp: sanitizeInp(r.inp) })) : []);
 
 async function restore() {
   let d;
@@ -1373,6 +1415,7 @@ async function restore() {
     S.spots = {}; if (d.spots && typeof d.spots === "object") for (const [g, v] of Object.entries(d.spots)) if (Array.isArray(v)) S.spots[g] = cleanSpots(v);
     setPhoto({ blob, w: d.w, h: d.h });
     buildScope(); syncForm(); showIssues(); setHint();
+    if (d.anPending) { setTimeout(() => runAnalyze(), 0); return true; } // F5 посреди «Смотрю на комнату…»
     // картинки «улучшения» до круга 25 — без работ в ключе: относим их к нынешним галочкам сметы
     if (!(d.kv >= 25)) { const ws = worksSig(); if (ws) for (const k of Object.keys(S.renders)) if (/:i(?::|$)/.test(k) && !k.includes("w=")) { const nk = k + (k.endsWith(":i") ? ":" : "|") + ws; S.renders[nk] ??= S.renders[k]; } }
     if (curRender()) showAfter(curRender());
@@ -1403,7 +1446,7 @@ function flatTotals() {
 // ---------- мои сметы: последние 10 смет, сохраняются сами (без фото) ----------
 const SAVES_KEY = "remont:saves";
 function loadSaves() {
-  try { const a = JSON.parse(localStorage.getItem(SAVES_KEY) || "[]"); return Array.isArray(a) ? a.filter((x) => x && typeof x === "object" && x.id && x.inp && typeof x.inp === "object").slice(0, 10).map((x) => {
+  try { const a = JSON.parse(localStorage.getItem(SAVES_KEY) || "[]"); return Array.isArray(a) ? a.filter((x) => x && typeof x === "object" && okId(x.id) && x.inp && typeof x.inp === "object").slice(0, 10).map((x) => {
     const flat = sanitizeFlat(x.flat);
     return { ...x, inp: sanitizeInp(x.inp), flat: flat.length > 1 ? flat : null, total: Number.isFinite(+x.total) ? +x.total : 0, at: Number.isFinite(+x.at) ? +x.at : Date.now(), name: typeof x.name === "string" ? x.name : "" };
   }) : []; } catch { return []; }
@@ -1434,6 +1477,8 @@ function writeSaves() {
     // та же смета ещё раз (дважды «2-комн», та же ссылка) — без копий в списке; переименованные не трогаем
     const sig = saveSig;
     if (!old && goneSigs().includes(sig(item))) return; // эту смету удалили — без изменений не сохраняем снова
+    // просто открыли старую смету: дату и место в списке не трогаем; сумма — по сегодняшним ценам (её и видно на экране)
+    if (old && sig(old) === sig(item)) { if (old.total !== item.total) { old.total = item.total; storeSaves(a); renderSaves(); } return; }
     const list = [item, ...a.filter((x) => x.id !== S.saveId && (x.name || sig(x) !== sig(item)))];
     while (list.length > 10) {
       const i = list.map((x) => !!x.name).lastIndexOf(false);
@@ -1446,7 +1491,7 @@ function writeSaves() {
   }
 }
 // служебное (что запомнено в «Улучшить», пустые поля) смету не меняет
-function cleanInp(i) { const o = { ...(i || {}) }; delete o.haveImp; delete o.havePick; delete o.haveScreed; if (o.prices && typeof o.prices === "object" && !Object.keys(o.prices).length) delete o.prices; for (const k of Object.keys(o)) if (o[k] == null) delete o[k]; return o; }
+function cleanInp(i) { const o = { ...(i || {}) }; delete o.haveImp; delete o.haveCos; delete o.havePick; delete o.haveScreed; if (o.prices && typeof o.prices === "object" && !Object.keys(o.prices).length) delete o.prices; for (const k of Object.keys(o)) if (o[k] == null) delete o[k]; return o; }
 const saveSig = (x) => JSON.stringify(x.flat ? [x.tier, x.flat.map(({ id, ...f }) => ({ ...f, inp: cleanInp(f.inp) }))] : [cleanInp(x.inp), x.tier]);
 const GONE_KEY = "remont:savesGone";
 function goneSigs() { try { const a = JSON.parse(localStorage.getItem(GONE_KEY) || "[]"); return Array.isArray(a) ? a.filter((g) => g && Date.now() - g.at < 864e5).map((g) => g.sig) : []; } catch { return []; } }
@@ -1746,7 +1791,7 @@ function openShared() {
   resetRoomExtras();
   if (svd && !S.ownLink && !S.example && svd.inp) { S.inp = JSON.parse(JSON.stringify(svd.inp)); if (TIERS.includes(svd.tier)) S.tier = svd.tier; }
   // своя ссылка: цифры — из неё, а режим «ремонт есть» в ссылку не пишется — берём из своей записи
-  else if (svd && S.ownLink && svd.inp?.have) for (const k of ["have", "haveView", "haveDesign", "havePick", "haveImp", "haveScreed"]) if (k in svd.inp) S.inp[k] = JSON.parse(JSON.stringify(svd.inp[k]));
+  else if (svd && S.ownLink && svd.inp?.have) for (const k of ["have", "haveView", "haveDesign", "havePick", "haveImp", "haveCos", "haveScreed"]) if (k in svd.inp) S.inp[k] = JSON.parse(JSON.stringify(svd.inp[k]));
   // ссылку открыли посреди анализа своего фото — анализ уже не нужен, форма должна работать
   S.analyzing = false; setFormWait(false);
   S.manualMode = false;
@@ -1893,6 +1938,23 @@ function deviceId() {
   return S.device;
 }
 const codeText = (d) => d.slice(0, 5) + "-" + d.slice(5);
+// старые версии (до 12.2026) после оплаты в другом браузере переводили на новый код, а прежний клали в remont:deviceOld —
+// и купленные на нём картинки стало не видно. Есть на нём картинки: нет своих — возвращаемся на него, есть — предлагаем
+async function checkOldDevice() {
+  let old = ""; try { old = localStorage.getItem("remont:deviceOld") || ""; } catch {}
+  if (!old) return;
+  const drop = () => { try { localStorage.removeItem("remont:deviceOld"); } catch {} };
+  if (!/^[A-HJ-NP-Z2-9]{10}$/.test(old) || old === deviceId()) return drop();
+  let j; try { const r = await fetch(API + "/api/credits", { headers: { "x-device": old } }); if (!r.ok) return; j = await r.json(); } catch { return; }
+  if (!(j?.credits > 0)) return drop();
+  const go = () => { try { localStorage.setItem(DEV_KEY, old); } catch {} drop(); S.device = old; refreshCredits(); };
+  if (!(S.credit?.credits > 0)) return go();
+  toast(t().oldCode(codeText(old), j.credits), { label: t().oldCodeBtn, ms: 20000, fn: go });
+}
+setTimeout(() => checkOldDevice().catch(() => {}), 2500);
+$("#issues")?.setAttribute("role", "status");
+for (const l of document.querySelectorAll('label[for="file"]')) if (!l.querySelector("input")) { l.tabIndex = 0; l.setAttribute("role", "button"); l.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("#file").click(); } }); }
+
 const DEFAULT_PACKS = { p3: { n: 3, price: 490 }, p10: { n: 10, price: 990 } };
 
 // ---------- приглашения ----------
@@ -1912,7 +1974,10 @@ function invite() {
   shareText(L.inviteText(`${siteOrigin()}${S.lang === "kk" ? "/kk/" : "/"}?r=${S.credit.invite}`));
 }
 async function refreshCredits() {
-  try { const r = await fetch(API + "/api/credits", { headers: { "x-device": deviceId() } }); const j = await r.json(); if (r.ok && Number.isFinite(j?.credits)) S.credit = j; } catch {}
+  try {
+    const r = await fetch(API + "/api/credits", { headers: { "x-device": deviceId(), ...admH() } }); const j = await r.json(); if (r.ok && Number.isFinite(j?.credits)) S.credit = j;
+    if (ADM && j?.adm === false) { try { localStorage.removeItem("remont:admin"); } catch {} location.reload(); return; } // ключ устарел: «без лимитов» было бы враньём
+  } catch {}
   // друг пришёл по ссылке — говорим пригласившему
   if (S.credit && Number.isFinite(S.credit.refs)) {
     const mk = "remont:refs:" + new Date().toISOString().slice(0, 7);
@@ -1924,7 +1989,8 @@ async function refreshCredits() {
 }
 function renderBuy() {
   const b = $("#buyBtn");
-  b.hidden = !S.photo || !S.credit || aiOutToday();
+  // пока бесплатная картинка дня не нарисована — «Купить» не мешает: сначала человек видит, что получает
+  b.hidden = !S.photo || !S.credit || aiOutToday() || (!(S.credit.credits > 0) && S.credit.freeLeft > 0 && !Object.keys(S.renders).length);
   if (!b.hidden) b.textContent = t().buyMore(S.credit.credits || 0);
   // бесплатная картинка дня — на виду: есть сегодня или «новая завтра» (повод вернуться)
   const n = $("#freeNote"), c = S.credit;
@@ -2081,11 +2147,29 @@ async function sendLead(e) {
 
 // окно закрыли, пока в нём висит тост, — тост остаётся на странице (не исчезает вместе с окном)
 document.addEventListener("close", (e) => { const el = $("#toast"); if (el && e.target instanceof HTMLDialogElement && e.target.contains(el)) document.body.append(el); }, true);
+// картинка, дорисованная для прежнего фото: плашка под «было/стало», пока не закроют (тост смахнула бы следующая же картинка)
+let prevPic = "";
+function showPrevPic(img) {
+  if (img) prevPic = img; if (!prevPic) return;
+  let el = $("#prevPic");
+  if (!el) { el = document.createElement("div"); el.id = "prevPic"; el.className = "prev-pic"; el.setAttribute("role", "status"); $("#compare").after(el); }
+  const ext = (/^data:image\/(\w+)/.exec(prevPic) || [, "jpg"])[1].replace("jpeg", "jpg");
+  el.innerHTML = `<img alt=""><span></span><a class="btn"></a><button type="button" class="pp-x">×</button>`;
+  el.querySelector("img").src = prevPic; el.querySelector("span").textContent = t().drawnPrevPhoto;
+  const a = el.querySelector("a"); a.href = prevPic; a.download = "remont-po-foto." + ext; a.textContent = t().drawnPrevPhotoBtn;
+  const x = el.querySelector(".pp-x"); x.setAttribute("aria-label", t().aria.close); x.onclick = () => { prevPic = ""; const f = el.contains(document.activeElement); el.remove(); if (f) $("#retry")?.focus(); };
+}
 function dropToast() { clearTimeout(toast.t); $("#toast").hidden = true; } // «Отменить» относится к прошлому экрану
+let kbMode = false;
+addEventListener("keydown", (e) => { if (e.key === "Tab") kbMode = true; if (e.key === "Escape" && !$("#toast").hidden && !document.querySelector("dialog[open]") && !spotOpen) $("#toast").hidden = true; }, true);
+addEventListener("pointerdown", () => { kbMode = false; }, true);
 function toast(s, action) {
   const el = $("#toast"), back = document.activeElement;
-  const host = [...document.querySelectorAll("dialog[open]")].pop() || document.body; // открытое окно — в верхнем слое, тост туда же
-  if (el.parentNode !== host) host.append(el);
+  const dlg = [...document.querySelectorAll("dialog[open]")].pop();
+  // внутри шапки (размытие) и нижней панели (transform) fixed-тост встал бы относительно них — туда не кладём
+  const near = !dlg && action?.label && back && back !== document.body && !back.closest(".top, .dock, .busy, #toast") ? back.closest("#work > *, main > section") : null;
+  const host = dlg || document.body; // открытое окно — в верхнем слое, тост туда же
+  if (near) { if (near.nextElementSibling !== el) near.after(el); } else if (el.parentNode !== host) host.append(el);
   el.textContent = s; el.hidden = false;
   if (action?.label) { // без подписи — только дольше висит, без кнопки
     const b = document.createElement("button");
@@ -2098,7 +2182,7 @@ function toast(s, action) {
   el.onfocusout = () => hide(4000);
   el.onpointerenter = (e) => { if (e.pointerType === "mouse") clearTimeout(toast.t); };
   el.onpointerleave = (e) => { if (e.pointerType === "mouse") hide(4000); };
-  hide(action?.ms || (action?.label ? 6000 : 3200));
+  hide(Math.max(action?.ms || (action?.label ? 6000 : 3200), kbMode && action?.label ? 30000 : 0));
 }
 
 // ---------- пример на первом экране ----------
@@ -2680,7 +2764,8 @@ function checkQuoteLines(byUser = false) {
     const tm = totalMatch(res), tl = tm.lo ? `${fmtNum(tm.lo)}–${fmt(res.total)}` : fmt(res.total); // «Итого» диапазоном — как написано
     h += !tm.ok ? `<p class="ql-warn">${esc(L.qlTotalDiff(fmt(res.linesSum), tl, fmt(tm.diff)))}</p>` : `<p class="ql-ok">${esc(L.qlTotalOk(tl))}</p>`;
   }
-  if (res.prepay?.pct) h += `<p class="${res.prepay.pct > 30 ? "ql-warn" : "ql-ok"}">${esc(L.qlPrepay(res.prepay.pct))}</p>`;
+  { const pp = res.prepay?.pct || (res.prepay?.sum && res.total > res.prepay.sum ? Math.round((res.prepay.sum / res.total) * 100) : 0); // «Аванс 40 000» при итоге 83 600 — тоже 48%
+    if (pp) h += `<p class="${pp > 30 ? "ql-warn" : "ql-ok"}">${esc(L.qlPrepay(pp))}</p>`; }
   if (res.missing.length) h += `<p><b>${esc(L.qlMissing)}</b> ${esc(res.missing.map((k) => (L.work[k] || k).toLowerCase()).join(", "))}. ${esc(L.qlMissingNote)}</p>`;
   h += `<p class="ql-note">${esc(L.qlNote)}</p>`;
   out.hidden = false; out.className = "quote-out ql-out" + (bad ? " has-bad" : ""); out.innerHTML = h;
@@ -2753,7 +2838,7 @@ function watchActions() {
 // ---------- события ----------
 function bind() {
   for (const b of document.querySelectorAll(".lang button")) b.onclick = () => {
-    S.lang = b.dataset.lang; try { localStorage.setItem("lang", S.lang); } catch {} if ($("#compare").classList.contains("spots-on")) { spotsOff(); setSlider(50); } applyLang(); if ($("#compare").classList.contains("stale")) $("#compare .tag-r").textContent = t().afterStale;
+    S.lang = b.dataset.lang; try { localStorage.setItem("lang", S.lang); } catch {} if (prevPic) showPrevPic(); if ($("#compare").classList.contains("spots-on")) { spotsOff(); setSlider(50); } applyLang(); if ($("#compare").classList.contains("stale")) $("#compare .tag-r").textContent = t().afterStale;
   };
   $("#file").onchange = (e) => { loadPhoto(e.target.files[0]); e.target.value = ""; };
   $("#file").addEventListener("cancel", () => { S.haveIntent = 0; });
@@ -2869,6 +2954,8 @@ function bind() {
   $("#floorSeg").onclick = (e) => { const b = e.target.closest("button"); if (b) { S.inp.scope = { ...defaultScope(S.inp), ...(S.inp.scope || {}), floorType: b.dataset.v }; syncForm(); recalc(); } };
   $("#laborOnly").onchange = (e) => { S.inp.laborOnly = e.target.checked; recalc(); };
   $("#reserveSeg").onclick = (e) => { const b = e.target.closest("button"); if (b) { S.inp.reserve = +b.dataset.v; syncForm(); recalc(); } };
+  // «6 600,50» → 6601, «4490.5» → 4491, «1.200» и «1 200 ₸» → 1200 (раньше запятая и точка выкидывались: цена в 100 раз больше)
+  const ownPrice = (x) => { const r = String(x).replace(/[\s\u00a0₸]|тг|тенге/gi, ""); if (/^\d{1,3}([.,]\d{3})+$/.test(r)) return +r.replace(/[.,]/g, ""); const n = parseFloat(r.replace(",", ".").replace(/[^\d.]/g, "")); return Number.isFinite(n) ? Math.round(n) : 0; };
   // своя цена материала: нажали на цену — поле; Enter или уход из поля — применить
   $("#details").addEventListener("click", (e) => {
     const rs = e.target.closest("[data-reset]");
@@ -2880,15 +2967,17 @@ function bind() {
     inp.setAttribute("aria-label", b.getAttribute("aria-label"));
     b.replaceWith(inp); inp.focus(); inp.select();
     let done = false;
-    const commit = (ok) => {
+    const commit = (ok, next) => {
       if (done) return; done = true;
-      const v = +String(inp.value).replace(/\D/g, "");
+      const v = ownPrice(inp.value);
       if (ok && v > 0 && v < 1e8) { S.inp.prices = { ...(S.inp.prices || {}), [`${id}@${S.tier}`]: v }; track("own_price"); }
       recalc();
-      if (inp.matches(":focus") || document.activeElement === document.body) $(`#details [data-own="${id}"]`)?.focus();
+      // нажали на другую цену или уровень, пока было открыто поле: пересчёт пересобрал смету, и нажатие ушло в пустоту — повторяем его
+      if (next && !next.isConnected) { const sel = next.dataset?.own ? `#details [data-own="${CSS.escape(next.dataset.own)}"]` : next.dataset?.tier ? `[data-tier="${CSS.escape(next.dataset.tier)}"]` : ""; const el = sel && document.querySelector(sel); if (el) { el.click(); return; } }
+      if (!next && (inp.matches(":focus") || document.activeElement === document.body)) $(`#details [data-own="${id}"]`)?.focus();
     };
     inp.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); commit(true); } if (ev.key === "Escape") { ev.preventDefault(); commit(false); } });
-    inp.addEventListener("blur", () => commit(true));
+    inp.addEventListener("blur", (ev) => commit(true, ev.relatedTarget?.closest?.("[data-own], [data-tier]") || null));
   });
   // таблица цен на главной: Астана / Алматы
   $("#priceTable").addEventListener("click", (e) => { const b = e.target.closest("[data-city]"); if (b && S.prices) { S.ptCity = b.dataset.city; if (!S.cityPicked && !$("#hero").hidden) { S.inp.city = S.ptCity; S.cityPicked = true; } renderDemo(); $(`#priceTable [data-city="${S.ptCity}"]`)?.focus(); } });
@@ -2931,6 +3020,9 @@ function bind() {
   $("#quote").onsubmit = (e) => { e.preventDefault(); checkQuote(true); };
   if ($("#ql") && $("#qlEx")) {
   $("#ql").onsubmit = (e) => { e.preventDefault(); checkQuoteLines(true); };
+  // вставленная смета переживает выгрузку вкладки (ушёл в WhatsApp за остальными строками) — только в этой вкладке
+  try { const q = sessionStorage.getItem("remont:ql"); if (q && !$("#qlIn").value) $("#qlIn").value = q; } catch {}
+  $("#qlIn").addEventListener("input", () => { try { sessionStorage.setItem("remont:ql", $("#qlIn").value.slice(0, 20000)); } catch {} });
   $("#qlEx").onclick = () => { $("#qlIn").value = t().qlExample; checkQuoteLines(true); $("#qlOut").scrollIntoView({ behavior: SM(), block: "nearest" }); };
   }
   if ($("#bud")) {
@@ -2987,8 +3079,12 @@ function bind() {
   for (const st of document.querySelectorAll(".stepper")) st.onclick = (e) => {
     const b = e.target.closest("button"); if (!b) return;
     const id = st.dataset.id, min = id === "doors" ? 1 : 0;
-    S.inp[id] = Math.max(min, Math.min(6, S.inp[id] + +b.dataset.d));
-    syncForm(); recalc();
+    const nv = Math.max(min, Math.min(6, S.inp[id] + +b.dataset.d));
+    // окна (~1,4 м) и двери (~0,9 м) не шире стен: в санузле 1×1 пять дверей не встанут
+    const o = { ...S.inp, [id]: nv }, perim = 2 * ((+o.width || 0) + (+o.length || 0));
+    if (+b.dataset.d > 0 && perim > 0 && o.windows * 1.4 + o.doors * 0.9 > Math.max(perim * 0.8, 2.3)) { toast(t().noWallRoom); return; }
+    S.inp[id] = nv;
+    syncForm(); recalc(); liveSay(`${t()[id]}: ${nv}`);
   };
   $("#tiers").onclick = (e) => { const b = e.target.closest(".tier"); if (b) { S.tier = b.dataset.tier; renderBudget(); refreshSpotCard(); autoSave(); save(); syncOwnHash(); $(`#tiers [data-tier="${S.tier}"]`)?.focus(); } };
   $("#sendEstimate").onclick = sendEstimate;
@@ -3194,7 +3290,7 @@ if (S.viaNew) track("master_open");
         const iv = setInterval(async () => {
           await refreshCredits();
           const now = S.credit?.credits;
-          if (Number.isFinite(now) && now > start) { clearInterval(iv); try { localStorage.removeItem("remont:payStart"); } catch {} toast(t().payAutoOk(now - start)); return; }
+          if (Number.isFinite(now) && now > start) { clearInterval(iv); try { localStorage.removeItem("remont:payStart"); } catch {} toast($("#pay").open ? t().payAutoOk(now - start) : t().payAutoOkTab(now - start)); return; } // во вкладке возврата окна нет — «закройте окно» путало
           if (++k >= 30) { clearInterval(iv); toast(t().payLate(codeText(deviceId()))); }
         }, 4000);
       }

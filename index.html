@@ -28,6 +28,10 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <script>
+  // казахский язык (выбран раньше или язык браузера) — сразу на /kk/, до отрисовки: иначе тексты подменяются на глазах и вёрстка прыгает
+  (function () { try { if (!/^\/(index\.html)?$/.test(location.pathname) || /[?&]group=/.test(location.search)) return; var s = localStorage.getItem("lang"); if (s === "kk" || (!s && /^kk/i.test(navigator.language || ""))) location.replace("/kk/" + location.search + location.hash); } catch (e) {} })();
+</script>
+<script>
   // ошибки JavaScript у посетителей — счётчиком в админку (до 3 за заход; адрес API как в app.js)
   (function () {
     var n = 0, api = /(\.workers\.dev|^localhost|^127\.0\.0\.1)$/.test(location.hostname) ? "" : "https://remont-ai.protemir.workers.dev";
@@ -286,7 +290,7 @@
         <div class="est-tools">
           <button type="button" class="link" id="toggleDetails" data-t="showDetails">Подробная смета</button>
           <button type="button" class="chip-btn" id="askBtn" data-t="askBtn">Спросить совета</button>
-          <button type="button" class="chip-btn" id="sendEstimate" data-t="sendShort">Отправить</button>
+          <button type="button" class="chip-btn" id="sendEstimate" data-t="sendShort">Отправить смету</button>
           <button type="button" class="chip-btn" id="printEstimate" data-t="printShort">PDF</button>
         </div>
         <div id="details" hidden></div>

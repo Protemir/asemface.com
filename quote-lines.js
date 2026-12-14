@@ -54,7 +54,8 @@ const LABOR = [
   ["plaster_walls", re("(?:plaster(?!\\s*board)|штукатур|<B>сыла)")],
   ["putty_walls", re("(?:putty|skim|spackl|filler|шпакл|шпатл|қабырға\\S*\\s+тегісте)")],
   ["paint_walls", re("(?:<B>painting<E>|<B>paint\\s+(?:the\\s+)?(?:walls?|ceiling)<E>|покраск|окраск|покрас|<B>бояу)")],
-  ["wallpaper_hang", re("(?:wallpaper|<B>обо[иея]|<B>обоев|поклейк|тұсқағаз)")],
+  ["wallpaper_hang", re("(?:wallpaper|<B>обо[иея]|<B>обой<E>|<B>обоев|поклейк|тұсқағаз)")],
+  ["waterproof", re("(?:waterproof|гидроизол|гидрооқшау)")],
   ["tile_lay", re("(?:<B>til(?:e|es|ing)<E>|плитк|кафел|керамогранит)")],
   ["door_install", re("(?:<B>doors?<E>|двер|<B>есік)")],
   ["electric_point", re("(?:socket|outlet|switch|electrical point|wiring point|розет|выключат|электроточ|точк\\W* электр|подрозетник|электромонтаж|<B>электрик|нүкте)")],
@@ -62,17 +63,17 @@ const LABOR = [
 ];
 // материалы, которые можно сравнить за единицу (за мешок или ведро — нет: фасовки разные)
 const MATS = [
-  ["stretch_ceiling", re("(?:stretch ceiling|натяжн\\W* потол|потол\\W* натяжн|кер[іе]?ме\\W* төбе)"), "m2"],
+  ["stretch_ceiling", re("(?:stretch ceiling|натяж[нк]\\W* потол|потол\\W* натяж[нк]|кер[іе]?ме\\W* төбе)"), "m2"],
   ["laminate", re("(?:laminate|vinyl plank|ламинат|кварцвинил|<B>spc<E>)"), "m2"],
   ["floor_tile", re("(?:керамогранит)"), "m2"],
   ["tile", re("(?:<B>til(?:e|es)<E>|плитк|кафел)"), "m2"],
   ["door", re("(?:<B>doors?<E>|двер|<B>есік)"), "pcs"],
-  ["socket", re("(?:socket|outlet|розет|выключат)"), "pcs"],
+  ["socket", re("(?:socket|outlet|(?<!под)розет|выключат)"), "pcs"],
   ["spotlight", re("(?:точечн|<B>спот|нүктелік)"), "pcs"],
   ["lamp", re("(?:chandelier|<B>lamps?<E>|люстр|светильник|<B>шам)"), "pcs"],
   ["cable", re("(?:<B>cable|<B>wire<E>|кабел|<B>провод<E>|<B>провода<E>)"), "m"],
 ];
-export const LABOR_UNIT = { demolition: "m2", debris: "lot", screed: "m2", laminate_lay: "m2", skirting_mount: "lm", plaster_walls: "m2", putty_walls: "m2", paint_walls: "m2", wallpaper_hang: "m2", tile_lay: "m2", door_install: "pcs", electric_point: "pcs", light_install: "pcs" };
+export const LABOR_UNIT = { waterproof: "m2", demolition: "m2", debris: "lot", screed: "m2", laminate_lay: "m2", skirting_mount: "lm", plaster_walls: "m2", putty_walls: "m2", paint_walls: "m2", wallpaper_hang: "m2", tile_lay: "m2", door_install: "pcs", electric_point: "pcs", light_install: "pcs" };
 const OUR_UNIT = { "м²": "m2", "п.м.": "lm", "шт": "pcs", "комната": "lot", "м": "m" };
 
 // «2.000» и «36,000» (английский Excel, Google Таблицы) — тысячи; «1,5» — дробь
@@ -135,6 +136,8 @@ function splits(g) {
   return out.filter((a) => a.every((v) => Number.isFinite(v) && v > 0));
 }
 
+// материал — работа при нём (раздел сметы одной суммой «Двери: 30 000» включает и установку)
+const MAT_WORK = { door: "door_install", socket: "electric_point", lamp: "light_install", spotlight: "light_install", laminate: "laminate_lay", tile: "tile_lay", floor_tile: "tile_lay", stretch_ceiling: "stretch_ceiling" };
 function layerTriple(ns, line) {
   const m = line && line.match(LAYERS); if (!m) return null;
   const k = layerK(m), v = ns.map((n) => n.v), last = v[v.length - 1];
@@ -330,6 +333,7 @@ export function checkLines(text, ctx) {
       total = v; totals.push(v); gaps.push(since); since = 0; rows.push({ line, kind: "total", sum: v });
       totalNs = ns; totalApprox = APPROX.test(line); continue;
     }
+    if (PROSE_HARD.test(line) && !/[=×*]|\d\s*[xх]\s*\d/i.test(line)) continue;
     const unit = unitOf(line), verb = VERB.test(line), matUnit = unit === "bag" || (BRAND.test(line) && !/материал\S*\s*(?:заказчик|клиент|наш|ваш)|(?:^|\s)со?\s+материал/i.test(line));
     let lab = LABOR.find(([, r]) => r.test(line)), mat = MATS.find(([, r]) => r.test(line));
     if (lab?.[0] === "paint_walls" && /обо[иея]|обоев|тұсқағаз|wallpaper/i.test(line) && /поклей|наклей|клеить|клейк|жапсыр|hang/i.test(line)) lab = LABOR.find(([k]) => k === "wallpaper_hang");
@@ -371,16 +375,18 @@ export function checkLines(text, ctx) {
       const n = pn();
       if (n.x != null) {
         if (R && n.qty) alt = pick(n, R.econ, R.premium);
-        else if (R && n.x >= R.econ * 0.3 && n.x <= R.premium * 3) n.rate = n.x; else n.sum = n.x;
+        // без «за м²/за шт» в строке число выше полутора верхних цен — скорее сумма («Гидроизоляция 8000» в санузле)
+        else if (R && n.x >= R.econ * 0.3 && n.x <= R.premium * (/\/|за\s*(?:1\s*)?(?:м|шт|кв|точк)|per\s|\bа?ед\b|бірлі|үшін/i.test(line) ? 3 : 1.5)) n.rate = n.x; else n.sum = n.x;
       }
       if (LABOR_UNIT[lab[0]] === "lot" && n.qty == null) n.qty = 1;
+      if (LABOR_UNIT[lab[0]] === "pcs" && n.qty == null && n.rate != null && n.sum == null) n.qty = 1;
       if (n.rate == null && n.sum != null && n.qty) n.rate = Math.round(n.sum / n.qty);
       if (n.sum == null && n.rate != null && n.qty) n.sum = Math.round(n.rate * n.qty);
       row = { line, kind, key, unit: u, qty: n.qty ?? null, rate: n.rate ?? null, sum: n.sum ?? null };
       { const lo = n.rateLo ?? loOf(row.rate); if (lo) Object.defineProperty(row, "rateLo", { value: lo, writable: true }); }
       if (n.bad && !layersOk(line, n) && !roughOk(line, n, ns)) row.mathErr = { expect: Math.round(n.qty * n.rate) };
       const labs = lab[0] === "demolition" ? [lab[0]] : LABOR.filter(([k, r]) => k !== "debris" && k !== "demolition" && r.test(line)).map(([k]) => k); // «Демонтаж плитки» — одна работа, не две
-      if (R && row.rate && u === LABOR_UNIT[lab[0]] && !PACK.test(line) && !COMBO.test(line) && labs.length < 2) { row.market = R; setVerdict(row); }
+      if (R && row.rate && u === LABOR_UNIT[lab[0]] && !PACK.test(line) && !COMBO.test(line) && labs.length < 2 && !(/подрозетник/i.test(line) && !verb)) { row.market = R; setVerdict(row); } // «Подрозетники 10 шт × 300» — это сами коробки, не работа
       for (const k of labs) seen.add(ceil && (k === "putty_walls" || k === "paint_walls") ? (k === "putty_walls" ? "putty_ceiling" : "paint_ceiling") : k);
       const o = ourLab[key];
       if (o && row.qty && OUR_UNIT[o.unit] === u && u !== "lot" && row.qty > o.qty * 1.2 && row.qty - o.qty >= 2) row.qtyMore = { ours: o.qty, pct: Math.round((row.qty / o.qty - 1) * 100) };
@@ -391,10 +397,13 @@ export function checkLines(text, ctx) {
       const n = pn();
       const ps = ["econ", "mid", "premium"].map((t) => T?.[t]?.price).filter((x) => x > 0);
       if (n.x != null) {
-        if (ps.length && n.qty) alt = pick(n, Math.min(...ps), Math.max(...ps)); else n.rate = n.x;
+        if (ps.length && n.qty) alt = pick(n, Math.min(...ps), Math.max(...ps));
+        else if (ps.length && !n.qty && n.x > Math.max(...ps) * 3) { n.sum = n.x; const pair = MAT_WORK[key]; if (pair && !verb) seen.add(pair); } // раздел «под ключ»: работа в нём тоже есть
+        else n.rate = n.x;
       }
       if (n.rate == null && n.sum != null && n.qty) n.rate = Math.round(n.sum / n.qty);
       if (n.sum == null && n.rate != null && n.qty) n.sum = Math.round(n.rate * n.qty);
+      if (mu === "pcs" && n.qty == null && n.rate != null && n.sum == null) { n.qty = 1; n.sum = n.rate; } // «Двери: 30 000» — одна позиция
       if (key === "stretch_ceiling") seen.add(key);
       row = { line, kind, key, unit: unit || mu, qty: n.qty ?? null, rate: n.rate ?? null, sum: n.sum ?? null };
       { const lo = n.rateLo ?? loOf(row.rate); if (lo) Object.defineProperty(row, "rateLo", { value: lo, writable: true }); }

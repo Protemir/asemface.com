@@ -20,7 +20,7 @@ const DEF = {
 const POINTS = { kitchen: 8, living: 6, bedroom: 5, kids: 5, office: 6, hallway: 3, bathroom: 3, other: 4 };
 
 // выработка бригады в день (на одного мастера) и сушка
-export const RATE = { putty_ceiling: 17, paint_ceiling: 30, demolition: 30, screed: 20, plaster_walls: 18, putty_walls: 25, paint_walls: 45, wallpaper_hang: 25, laminate_lay: 25, skirting_mount: 40, tile_lay: 5, door_install: 2, electric_point: 8, light_install: 10 };
+export const RATE = { waterproof: 15, putty_ceiling: 17, paint_ceiling: 30, demolition: 30, screed: 20, plaster_walls: 18, putty_walls: 25, paint_walls: 45, wallpaper_hang: 25, laminate_lay: 25, skirting_mount: 40, tile_lay: 5, door_install: 2, electric_point: 8, light_install: 10 };
 const CREW = { econ: 1, mid: 2, premium: 2 };
 const CARE = { econ: 1, mid: 1, premium: 0.85 }; // премиум делают медленнее и аккуратнее
 
@@ -197,6 +197,12 @@ export function estimate(inp, tier, P) {
     }
     mat("tile_glue", tileAll * cons("tile_glue", "glue_kg_m2"), { per: "kg" });
     mat("grout", tileAll * cons("grout", "grout_kg_m2"), { per: "kg" });
+  }
+  // санузел: под плитку пола — гидроизоляция с заходом на стены 20 см
+  if (bath && floorTile && g.floor > 0) {
+    const wp = g.floor + 2 * ((+inp.width || 0) + (+inp.length || 0)) * 0.2;
+    work("waterproof", wp);
+    mat("waterproof", wp * cons("waterproof", "waterproof_kg_m2"), { per: "kg" });
   }
 
   // --- потолок: натяжной, цена за м² уже с монтажом ---
