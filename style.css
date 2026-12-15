@@ -1119,3 +1119,15 @@ html.adm body { padding-top: 18px; } html.adm .top { top: 18px; }
 .pack-best { display: block; width: fit-content; margin: 0 auto 4px; padding: 1px 8px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 12px; font-weight: 700; line-height: 1.5; }
 #styles button.drawn::after { content: " ✓"; font-weight: 700; color: var(--accent-text, var(--accent)); }
 #styles button.drawn[aria-checked="true"]::after { color: inherit; }
+
+/* телефон боком (15.12): шапка и нижняя плашка съедали треть высоты, «Ещё вариант» под картинкой уходил под плашку.
+   Компактные шапка и плашка, картинка по высоте экрана — фото, «Ещё вариант» и плашка помещаются сразу */
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 999px) {
+  .top { height: 48px; padding-top: 4px; padding-bottom: 4px; }
+  .lang button { min-height: 36px; padding-top: 4px; padding-bottom: 4px; }
+  .dock { padding: 6px max(16px, env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+  .dock-cta { min-height: 40px; padding: 8px 14px; }
+  .dock-sum b { font-size: 17px; }
+  .compare > img { max-height: max(120px, calc(100dvh - 236px)); }
+  body.has-dock .foot { padding-bottom: 72px; }
+}

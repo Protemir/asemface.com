@@ -3510,6 +3510,28 @@ document.addEventListener("paste", (e) => {
   const f = it?.getAsFile(); if (f) { e.preventDefault(); loadPhoto(f); }
 });
 window.addEventListener("popstate", () => { if (!S.shared && S.sharedFromHero && !$("#work").hidden && !location.hash) location.replace(location.pathname + "?home"); });
+// «Назад» браузера (15.12): раньше из сметы сразу уходили с сайта, а открытое окно оставалось висеть.
+// Теперь: открыто окно (оплата, заявка, «Крупно») — «Назад» его закрывает; на смете — первый экран, расчёт остаётся («Вернуться к расчёту»)
+(() => {
+  const st = () => history.state || {};
+  const push = (k) => { try { history.pushState({ ...st(), rw: k }, "", location.href); } catch {} };
+  new MutationObserver(() => { if (!$("#work").hidden && !S.shared && !location.hash && !st().rw) push("work"); }).observe($("#work"), { attributes: true, attributeFilter: ["hidden"] });
+  if (!$("#work").hidden && !S.shared && !location.hash && !st().rw) push("work");
+  for (const d of document.querySelectorAll("dialog")) {
+    new MutationObserver(() => { if (d.open && st().rw !== "dlg") push("dlg"); }).observe(d, { attributes: true, attributeFilter: ["open"] });
+    // окно закрыли кнопкой — убираем его шаг из истории, чтобы «Назад» потом не «закрывал» уже закрытое
+    d.addEventListener("close", () => { if (S.popDlg) { S.popDlg = false; return; } if (st().rw === "dlg") { S.popSkip = true; history.back(); } });
+  }
+  window.addEventListener("popstate", () => {
+    if (S.popSkip) { S.popSkip = false; return; }
+    const d = document.querySelector("dialog[open]");
+    if (d) { S.popDlg = true; d.close(); return; }
+    if (!$("#work").hidden && !S.shared && !S.sharedFromHero && !location.hash && !st().rw) {
+      if (saveTimer) { clearTimeout(saveTimer); save.run?.(); }
+      location.replace((S.lang === "kk" && !isLocal() ? "/kk/" : "/") + "?home");
+    }
+  });
+})();
 // вторая ссылка на смету в той же вкладке меняет только #, без перезагрузки
 window.addEventListener("hashchange", () => {
   const fk = location.hash.match(FLAT_HASH); if (fk) { history.replaceState(null, "", location.pathname + location.search); goFlatHash(fk); return; }
