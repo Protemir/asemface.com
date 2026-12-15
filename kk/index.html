@@ -31,7 +31,7 @@
   (function () {
     var n = 0, api = /(\.workers\.dev|^localhost|^127\.0\.0\.1)$/.test(location.hostname) ? "" : "https://remont-ai.protemir.workers.dev";
     function rep(m) { if (++n > 3) return; try { navigator.sendBeacon && navigator.sendBeacon(api + "/api/event", new Blob([JSON.stringify({ e: "js_error", m: String(m || "").slice(0, 120) })], { type: "text/plain;charset=UTF-8" })); } catch (e) {} }
-    addEventListener("error", function (e) { rep(e.message); });
+    addEventListener("error", function (e) { rep(((e.filename || "").split("/").pop() || "-") + ":" + (e.lineno || 0) + ":" + (e.colno || 0) + " " + String(e.message || "").replace(/^Uncaught /, "")); });
     addEventListener("unhandledrejection", function (e) { rep(e.reason && e.reason.message || e.reason); });
   })();
 </script>
@@ -62,6 +62,7 @@
       <span class="upload-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/></svg><span data-t="upload">Бөлмені суретке түсіру</span></span>
       <span class="upload-hint" data-t="uploadHint">немесе галереядан таңдау · JPG, PNG</span>
     </label>
+    <details class="shoot-tips" id="shootTips"><summary data-t="tipsTitle">Бөлмені қалай суретке түсіру керек</summary><ul><li data-t="tip1">Бұрышта немесе есік алдында тұрыңыз, телефон — кеуде тұсында, көлденең ұстаған дұрыс</li><li data-t="tip2">Кадрда — еден, екі-үш қабырға, терезе және төбе: неғұрлым кең болса, өлшем мен сурет соғұрлым дәл</li><li data-t="tip3">Күндіз, жарықты қосып, жарқылсыз түсіріңіз</li><li data-t="tip4">Кадрда адам болмасын; едендегі заттарды жинамасаңыз да болады — нейросеть оларды алып тастайды</li></ul></details>
     <p class="free-hero" id="freeHero" role="status" hidden></p>
     <p class="via-master" id="viaMaster" hidden></p>
       <div class="flat-quick" id="flatQuick"><span data-t="flatQuick">Бүкіл пәтер бірден:</span>
@@ -141,8 +142,8 @@
 <div class="seg pt-city" role="radiogroup" aria-label="Қала"><button type="button" role="radio" data-city="astana" aria-checked="true">Астана</button><button type="button" role="radio" data-city="almaty" aria-checked="false">Алматы</button></div>
 <div class="pt-wrap"><table class="pt">
 <thead><tr><th scope="col">Бөлме</th><th scope="col">Эконом</th><th scope="col">Орташа</th><th scope="col">Премиум</th></tr></thead>
-<tbody><tr><th scope="row">Жатын бөлме 14 м², жалаңаш қабырға</th><td data-label="Эконом">430 мың ₸</td><td data-label="Орташа">706 мың ₸</td><td data-label="Премиум">1,45 млн ₸</td></tr><tr><th scope="row">Қонақ бөлме 20 м², ескі жөндеу</th><td data-label="Эконом">460 мың ₸</td><td data-label="Орташа">850 мың ₸</td><td data-label="Премиум">1,85 млн ₸</td></tr><tr><th scope="row">Ас үй 9 м², ескі жөндеу</th><td data-label="Эконом">344 мың ₸</td><td data-label="Орташа">612 мың ₸</td><td data-label="Премиум">1,26 млн ₸</td></tr><tr><th scope="row">Жуынатын бөлме 4 м², жалаңаш қабырға</th><td data-label="Эконом">403 мың ₸</td><td data-label="Орташа">601 мың ₸</td><td data-label="Премиум">1,37 млн ₸</td></tr><tr><th scope="row">Жатын бөлме 12 м², жаңарту</th><td data-label="Эконом">174 мың ₸</td><td data-label="Орташа">329 мың ₸</td><td data-label="Премиум">623 мың ₸</td></tr></tbody></table></div>
-<p class="muted small">Алматыда — шамамен осындай. Материал бағасы — Kaspi, 4 декабря 2026 г.; жұмыстар — бригадалар прайсының медианасы. Жиыны ±15%: нақтысын өлшеуші айтады.</p><!--prices:end--></section>
+<tbody><tr><th scope="row">Жатын бөлме 14 м², жалаңаш қабырға</th><td data-label="Эконом">444 мың ₸</td><td data-label="Орташа">725 мың ₸</td><td data-label="Премиум">1,47 млн ₸</td></tr><tr><th scope="row">Қонақ бөлме 20 м², ескі жөндеу</th><td data-label="Эконом">477 мың ₸</td><td data-label="Орташа">873 мың ₸</td><td data-label="Премиум">1,88 млн ₸</td></tr><tr><th scope="row">Ас үй 9 м², ескі жөндеу</th><td data-label="Эконом">364 мың ₸</td><td data-label="Орташа">643 мың ₸</td><td data-label="Премиум">1,3 млн ₸</td></tr><tr><th scope="row">Жуынатын бөлме 4 м², жалаңаш қабырға</th><td data-label="Эконом">411 мың ₸</td><td data-label="Орташа">612 мың ₸</td><td data-label="Премиум">1,39 млн ₸</td></tr><tr><th scope="row">Жатын бөлме 12 м², жаңарту</th><td data-label="Эконом">174 мың ₸</td><td data-label="Орташа">329 мың ₸</td><td data-label="Премиум">623 мың ₸</td></tr></tbody></table></div>
+<p class="muted small">Алматыда — шамамен осындай. Материал бағасы — Kaspi, 2026 ж. 4 желтоқсан; жұмыстар — бригадалар прайсының медианасы. Жиыны ±15%: нақтысын өлшеуші айтады.</p><!--prices:end--></section>
     <p class="seo-links"><a id="ptMore" href="/kk/remont/" data-t="ptMore">Бөлмелер мен пәтерлер бағасы →</a> <a id="aiMore" href="/kk/remont/dizayn-interera-neyroset/" data-t="aiMore">Нейрожелімен интерьер дизайны →</a> <a id="ckMore" href="/kk/remont/priemka-remonta/" data-t="ckMore">Жөндеуді қабылдау чек-листі →</a> <a id="idxMore" href="/kk/remont/indeks-cen/" data-t="idxMore">Жөндеу бағасының индексі →</a></p>
 
     <section class="faq" id="faq"><!--faq:start--><h2>Сұрақтар</h2><details><summary>Смета қаншалықты дәл?</summary><p>Материалдар — тексерілген күнгі Kaspi-дің нақты бағасы, саны қабырға мен еден ауданы бойынша кесуге қормен есептеледі. Жұмыстар — Астана мен Алматы бригадалары прайсының медианасы. Әдетте жиыны бригада бағасынан ±15% шегінде ерекшеленеді; нақтысын өлшеуші айтады.</p></details><details><summary>ChatGPT-ден сұрағаннан несі артық?</summary><p>Чат-бот сандарды «ойдан» айтады. Мұнда смета баға базасындағы формулалармен есептеледі: әр позицияда тауар, саны, бағасы және сілтемесі бар, жиыны бірден үш бюджетте.</p></details><details><summary>Сурет — дайын дизайн-жоба ма?</summary><p>Жоқ, бұл таңдалған стильде бөлме қалай көрінуі мүмкін екенінің мысалы. Модель терезе, есік пен қабырғаны орнында қалдыруға тырысады, бірақ кейде қателеседі — әсіресе панорамалық әйнекпен.</p></details><details><summary>Сметаға не кірмейді?</summary><p>Жиһаз, тұрмыстық техника, сантехника және ескі жиһазды шығару. Жуынатын бөлме мен ас үйді бөлек бөлме етіп есептеңіз — оларда өз плиткасы мен жұмысы бар.</p></details><details><summary>Менің фотом қайда кетеді?</summary><p>Фото модельге өңдеуге жіберіледі және біздің серверде сақталмайды. Соңғы есеп тек сіздің браузеріңізде сақталады, бет жаңартылғанда жоғалмас үшін.</p></details><details><summary>Бұл тегін бе?</summary><p>Смета және бригада бағасын тексеру — тегін. «Жөндеуден кейін» суреті — сайттың ортақ күндік лимиті бітпесе, күніне біреуі тегін; көбірек — 490 ₸-ден бастап пакетпен.</p></details><!--faq:end--></section>
@@ -180,10 +181,13 @@
         <div class="spot-card" id="spotCard" role="region" aria-live="polite" hidden></div>
         <div class="busy" id="busy" role="status" aria-live="polite" hidden><i class="scan" aria-hidden="true"></i><div class="bz"><ol class="bz-steps" id="bzSteps"></ol><div class="bz-bar" id="bzBar" aria-hidden="true" hidden><i></i></div><span id="busyText" aria-hidden="true"></span></div></div>
       </div>
+      <div class="ask-draw" id="askDraw" role="region" aria-labelledby="askDrawH" hidden></div>
       <div class="row-btns">
         <button type="button" class="ghost" id="retry" data-t="retry">Тағы нұсқа</button>
         <label class="ghost"><input id="file2" class="sr-only" type="file" accept="image/*"><span data-t="newPhoto">Басқа фото</span></label>
       </div>
+      <button type="button" class="link bad-pic" id="badPic" data-t="badBtn" hidden>Нашар шықты ма? Суретті қайтарамыз</button>
+      <div class="bad-box" id="badBox" role="group" hidden></div>
       <details class="more shop-look" id="shopLook" hidden><summary data-t="lookTitle">Суреттегідей — Kaspi-ден табу</summary>
         <p class="muted small" data-t="lookLead">Осы суреттің стиліндегі және осы бөлмеге арналған заттар. Сілтеме Kaspi іздеуіне апарады — бағасы мен қалаңызда бар-жоғы сонда.</p>
         <ul class="look-list" id="lookList"></ul>
@@ -388,32 +392,12 @@
     </div>
     <div class="dock" id="dock" hidden>
       <button type="button" class="dock-sum" id="dockSum"><span id="dockTier"></span><b id="dockTotal"></b></button>
-      <button type="button" class="dock-cta" id="dockLead" data-t="dockLead">Шеберге WhatsApp-та</button>
+      <button type="button" class="dock-cta" id="dockLead" data-t="dockLead">Шеберге WhatsApp‑та</button>
     </div>
   </section>
 </main>
 
 <footer class="foot"><svg class="logo" aria-hidden="true" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#1f6b57"/><clipPath id="lhf"><path d="M32 12.5 52 29v20.5a2.5 2.5 0 0 1-2.5 2.5h-35a2.5 2.5 0 0 1-2.5-2.5V29z"/></clipPath><g clip-path="url(#lhf)"><rect width="32" height="64" fill="#f5f1ea"/><rect x="32" width="32" height="64" fill="#f0a073"/></g><rect x="31" y="16" width="2" height="36" fill="#1f6b57"/><circle cx="32" cy="38" r="6.5" fill="#fff" stroke="#1f6b57" stroke-width="2.5"/></svg><span data-t="footer">Фото бойынша жөндеу · сурет — мысал, дизайн-жоба емес. Бағалар жұмыспен қоса теңгеде.</span><!--legal--><nav class="foot-links" aria-label="Құжаттар" data-ta="docs"><a href="/contacts/" data-t="footContacts">Байланыс және деректемелер</a><a href="/oferta/" data-t="footOferta">Оферта</a><a href="/privacy/" data-t="footPrivacy">Құпиялылық саясаты</a><span class="card-logos" aria-label="Visa, Mastercard"><svg viewBox="0 0 60 20" width="48" height="16" role="img" aria-label="Visa"><text x="30" y="16" text-anchor="middle" font-family="Arial, sans-serif" font-weight="700" font-style="italic" font-size="18" fill="#1a1f71">VISA</text></svg><svg viewBox="0 0 38 24" width="38" height="24" role="img" aria-label="Mastercard"><circle cx="14" cy="12" r="10" fill="#eb001b"/><circle cx="24" cy="12" r="10" fill="#f79e1b" fill-opacity=".9"/><path d="M19 4.2a10 10 0 0 1 0 15.6 10 10 0 0 1 0-15.6z" fill="#ff5f00"/></svg></span></nav><!--/legal--></footer>
-
-<dialog id="lead">
-  <form id="leadForm" method="dialog">
-    <button type="button" class="x" id="leadClose" aria-label="Жабу" data-ta="close">×</button>
-    <h2 data-t="leadTitle">Бригадалардан ұсыныс</h2>
-    <p class="lead-sum" id="leadSum"></p>
-    <label class="field"><span data-t="leadName">Аты</span><input name="name" autocomplete="name" maxlength="60"></label>
-    <label class="field"><span data-t="leadPhone">Телефон</span><input name="phone" id="leadPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+7 7__ ___ __ __" required aria-describedby="phoneErr"></label>
-    <p class="field-err" id="phoneErr" hidden></p>
-    <div class="field"><span data-t="leadContact">Қалай хабарласқан ыңғайлы</span><div class="seg" id="contactSeg" role="radiogroup" aria-label="Байланыс" data-ta="contact">
-      <button type="button" role="radio" data-v="call" data-t="contactCall">Қоңырау</button>
-      <button type="button" role="radio" data-v="wa">WhatsApp</button>
-    </div></div>
-    <label class="field"><span data-t="leadWhen">Қашан бастау</span><select name="when" id="leadWhen"></select></label>
-    <label class="field"><span data-t="leadComment">Түсініктеме (міндетті емес)</span><textarea name="comment" rows="2" maxlength="400"></textarea></label>
-    <button type="submit" class="primary" id="leadSend" data-t="leadSend">Өтінім жіберу</button>
-    <p class="muted small" data-t="leadConsent">Өтінім жіберу арқылы телефон мен сметаны 2–3 бригадаға беруге келісесіз.</p>
-    <p class="lead-msg" id="leadMsg" role="status"></p>
-  </form>
-</dialog>
 
 <dialog id="zoom" class="zoom" aria-labelledby="zoomTitle">
   <div class="zoom-bar">

@@ -21,7 +21,7 @@ const NOISE = [
   /(?:\+7|8)[\s(-]*7\d{2}[\s)-]*\d{3}[\s-]*\d{2}[\s-]*\d{2}/g,
   /№\s*\d+/g,
   // артикул модели «Империя света 5020-5», «08140020-21»: второе число меньше и короче — не диапазон
-  /(?<![\d.,])\d{3,}-\d{1,2}(?![\d.,])/g,
+  /(?<![\d.,])(?<!\d[\u00A0\u202F ])\d{3,}-\d{1,2}(?![\d.,])/g, // но не «5 000-6 500» — это хвост числа и диапазон
   // артикулы латиницей: «C046CL-03GG», «DL2001-L12W4K», «ATN000144», цоколь «E14»
   /(?<![A-Za-z0-9])(?![xX]\d+(?![A-Za-z0-9-]))[A-Za-z]{1,4}\d{2,}[A-Za-z0-9]*(?:-[A-Za-z0-9]+)*/g,
   /^\s*\d{1,2}\s*[.)]\s+/g,
@@ -58,6 +58,7 @@ const LABOR = [
   ["waterproof", re("(?:waterproof|гидроизол|гидрооқшау)")],
   ["tile_lay", re("(?:<B>til(?:e|es|ing)<E>|плитк|кафел|керамогранит)")],
   ["door_install", re("(?:<B>doors?<E>|двер|<B>есік)")],
+  ["cable_lay", re("(?:штроб|прокладк\\w*\\s+(?:\\w+\\s+)?кабел|кабел\\w*\\s+в\\s+гофр|cable\\s+(?:laying|routing)|wall\\s+chas|кабель\\s+тарт|ойық)")],
   ["electric_point", re("(?:socket|outlet|switch|electrical point|wiring point|розет|выключат|электроточ|точк\\W* электр|подрозетник|электромонтаж|<B>электрик|нүкте)")],
   ["light_install", re("(?:<B>light(?:ing)?\\s*(?:fixtures?|install\\W*|points?)<E>|<B>lighting<E>|install\\W*\\s+(?:of\\s+)?(?:lights?|lamps?|spotlights?)<E>|chandelier|spotlight|светильник|люстр|<B>спот|точечн\\W* свет|<B>шам|освещени|<B>жарық)")],
 ];
@@ -70,10 +71,11 @@ const MATS = [
   ["door", re("(?:<B>doors?<E>|двер|<B>есік)"), "pcs"],
   ["socket", re("(?:socket|outlet|(?<!под)розет|выключат)"), "pcs"],
   ["spotlight", re("(?:точечн|<B>спот|нүктелік)"), "pcs"],
+  ["bath_light", re("(?:IP\\s*44|влагозащ|влагостойк\\w*\\s+светильн|bathroom\\s+light)"), "pcs"],
   ["lamp", re("(?:chandelier|<B>lamps?<E>|люстр|светильник|<B>шам)"), "pcs"],
   ["cable", re("(?:<B>cable|<B>wire<E>|кабел|<B>провод<E>|<B>провода<E>)"), "m"],
 ];
-export const LABOR_UNIT = { waterproof: "m2", demolition: "m2", debris: "lot", screed: "m2", laminate_lay: "m2", skirting_mount: "lm", plaster_walls: "m2", putty_walls: "m2", paint_walls: "m2", wallpaper_hang: "m2", tile_lay: "m2", door_install: "pcs", electric_point: "pcs", light_install: "pcs" };
+export const LABOR_UNIT = { cable_lay: "pcs", waterproof: "m2", demolition: "m2", debris: "lot", screed: "m2", laminate_lay: "m2", skirting_mount: "lm", plaster_walls: "m2", putty_walls: "m2", paint_walls: "m2", wallpaper_hang: "m2", tile_lay: "m2", door_install: "pcs", electric_point: "pcs", light_install: "pcs" };
 const OUR_UNIT = { "м²": "m2", "п.м.": "lm", "шт": "pcs", "комната": "lot", "м": "m" };
 
 // «2.000» и «36,000» (английский Excel, Google Таблицы) — тысячи; «1,5» — дробь
@@ -137,7 +139,7 @@ function splits(g) {
 }
 
 // материал — работа при нём (раздел сметы одной суммой «Двери: 30 000» включает и установку)
-const MAT_WORK = { door: "door_install", socket: "electric_point", lamp: "light_install", spotlight: "light_install", laminate: "laminate_lay", tile: "tile_lay", floor_tile: "tile_lay", stretch_ceiling: "stretch_ceiling" };
+const MAT_WORK = { door: "door_install", socket: "electric_point", lamp: "light_install", bath_light: "light_install", spotlight: "light_install", laminate: "laminate_lay", tile: "tile_lay", floor_tile: "tile_lay", stretch_ceiling: "stretch_ceiling" };
 function layerTriple(ns, line) {
   const m = line && line.match(LAYERS); if (!m) return null;
   const k = layerK(m), v = ns.map((n) => n.v), last = v[v.length - 1];
@@ -174,7 +176,8 @@ function parseNums(ns) {
     const q = v[0], r = v[1], s = v[v.length - 1];
     // «17 м2 7800 13 260»: в сумме потерян ноль — это ошибка счёта, а не диапазон цены
     if (v.length === 3 && q < 10000 && r >= 50 && (near(q * r, s * 10, 0.005) || near(q * r * 10, s, 0.005))) return { qty: q, rate: r, sum: s, bad: true }; // и лишний ноль
-    if (v.length === 3 && q < 10000 && r >= 1000 && s > r && s <= r * 4 && q * r > s * 3 && r / q >= 200) return { qty: q, rate: Math.round(s / q), rateLo: Math.round(r / q), sum: s };
+    // вилка сумм «20 м² 30 000 – 45 000»; но «14 м² от 5 000 до 6 500» за натяжной — вилка цены за м²: решит рынок (range)
+    if (v.length === 3 && q < 10000 && r >= 1000 && s > r && s <= r * 4 && q * r > s * 3 && r / q >= 200) return { qty: q, rate: Math.round(s / q), rateLo: Math.round(r / q), sum: s, range: { rate: s, rateLo: r, sum: Math.round(q * s) } };
     // «40 м² | 1 200 | 1 800»: две расценки за единицу (от–до), а не сумма
     if (v.length === 3 && q >= 1 && q < 10000 && r >= 50 && s > r && s <= r * 2.5 && q * r > s * 3 && r / q < 200) return { qty: q, rate: s, rateLo: r };
     if (q < 10000 && r >= 50 && s >= 100 && s >= q * r * 0.5 && s <= q * r * 2) return { qty: q, rate: r, sum: s, bad: true };
@@ -362,7 +365,7 @@ export function checkLines(text, ctx) {
       // «Ламинат 20 м2 36 000»: что ближе к рынку — работа или материал (и цена ли это за м² или сумма)
       const R = P.labor?.[lab[0]]?.[city], T = P.materials?.[mat[0]]?.tiers, n = pn();
       const ps = ["econ", "mid", "premium"].map((t) => T?.[t]?.price).filter((x) => x > 0);
-      const fit = (lo, hi) => (n.rate != null ? off(n.rate, lo, hi) : n.x != null ? Math.min(off(n.x, lo, hi), n.qty ? off(n.x / n.qty, lo, hi) : Infinity) : Infinity);
+      const fit = (lo, hi) => (n.rate != null ? Math.min(off(n.rate, lo, hi), n.range ? off(n.range.rate, lo, hi) : Infinity) :n.x != null ? Math.min(off(n.x, lo, hi), n.qty ? off(n.x / n.qty, lo, hi) : Infinity) : Infinity);
       const dl = R ? fit(R.econ, R.premium) : Infinity, dm = ps.length ? fit(Math.min(...ps), Math.max(...ps)) : Infinity;
       if (!(R && dl <= dm && dl <= Math.log(1.3))) kind = "mat";
     }
@@ -371,6 +374,12 @@ export function checkLines(text, ctx) {
       const w = PO_RATE.test(line) ? "rate" : sumOrRate(n.x, n.qty, lo, hi); n[w] = n.x; // «10 м2 по 3 500» — цена за единицу
       const o = w === "rate" ? { rate: Math.round(n.x / n.qty), sum: n.x } : { rate: n.x, sum: Math.round(n.x * n.qty) };
       return lo > 0 && hi > 0 && (o.rate < lo / 2 || o.rate > hi * 2) ? null : o; // запасной смысл с ценой вне рынка вдвое — не подгоняем под «Итого» («покраска 950» ≠ 30 ₸/м²)
+    };
+    // «Натяжной потолок 14 м² от 5 000 до 6 500»: вилка после количества — цена за единицу, если она ближе к рынку, чем «сумма / количество»
+    const rangeFix = (n, lo, hi) => {
+      if (!n.range || !(lo > 0 && hi > 0)) return;
+      const mid = (a, b) => (a + b) / 2;
+      if (off(mid(n.range.rateLo, n.range.rate), lo, hi) < off(mid(n.rateLo, n.rate), lo, hi)) Object.assign(n, n.range);
     };
     let row, alt = null;
     if (kind === "labor") {
@@ -385,6 +394,7 @@ export function checkLines(text, ctx) {
       const lu = LABOR_UNIT[lab[0]];
       const u = !unit ? lu : unit === "m" ? (lu === "pcs" || lu === "lot" ? "m" : lu) : unit;
       const n = pn();
+      if (R) rangeFix(n, R.econ, R.premium);
       if (n.x != null) {
         if (R && n.qty) alt = pick(n, R.econ, R.premium);
         // без «за м²/за шт» в строке число выше полутора верхних цен — скорее сумма («Гидроизоляция 8000» в санузле)
@@ -403,13 +413,16 @@ export function checkLines(text, ctx) {
       if (R && row.rate && u === LABOR_UNIT[lab[0]] && !PACK.test(line) && !COMBO.test(line) && labs.length < 2 && !(/подрозетник/i.test(line) && !verb)) { row.market = R; setVerdict(row); } // «Подрозетники 10 шт × 300» — это сами коробки, не работа
       for (const k of labs) seen.add(ceil && (k === "putty_walls" || k === "paint_walls") ? (k === "putty_walls" ? "putty_ceiling" : "paint_ceiling") : k);
       const o = ourLab[key];
-      if (o && row.qty && OUR_UNIT[o.unit] === u && u !== "lot" && row.qty > o.qty * 1.2 && row.qty - o.qty >= 2) row.qtyMore = { ours: o.qty, pct: Math.round((row.qty / o.qty - 1) * 100) };
+      // наш объём — допущение «подшпаклевать 30% стен» (share): бригаде можно до всей площади стен, сверяем с ней
+      const oq = o && o.share > 0 && o.share < 1 ? Math.round((o.qty / o.share) * 10) / 10 : o?.qty;
+      if (o && row.qty && OUR_UNIT[o.unit] === u && u !== "lot" && row.qty > oq * 1.2 && row.qty - oq >= 2) row.qtyMore = { ours: oq, pct: Math.round((row.qty / oq - 1) * 100) };
       seen.add(key);
       if (key === "paint_walls" || key === "wallpaper_hang") { seen.add("paint_walls"); seen.add("wallpaper_hang"); }
     } else if (kind === "mat") {
       const [key, , mu] = mat, T = P.materials?.[key]?.tiers;
       const n = pn();
       const ps = ["econ", "mid", "premium"].map((t) => T?.[t]?.price).filter((x) => x > 0);
+      if (ps.length) rangeFix(n, Math.min(...ps), Math.max(...ps));
       if (n.x != null) {
         if (ps.length && n.qty) alt = pick(n, Math.min(...ps), Math.max(...ps));
         else if (ps.length && !n.qty && n.x > Math.max(...ps) * 3) { n.sum = n.x; const pair = MAT_WORK[key]; if (pair && !verb) seen.add(pair); } // раздел «под ключ»: работа в нём тоже есть

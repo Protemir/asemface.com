@@ -201,9 +201,6 @@ label.ghost:has(input:focus-visible) { outline: 3px solid var(--warm); outline-o
 
 dialog { background: var(--card); color: var(--ink); border: 0; border-radius: 20px; padding: 0; width: min(480px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); box-shadow: 0 20px 60px rgba(0,0,0,.3); }
 dialog::backdrop { background: rgba(31, 28, 24, .5); }
-#leadForm { padding: 20px 18px 18px; position: relative; }
-#leadForm h2 { margin: 0 40px 4px 0; font-size: 21px; }
-#leadForm .primary { margin-top: 16px; }
 .lead-sum { margin: 0; color: var(--muted); font-size: 14px; }
 .lead-msg { font-weight: 600; margin: 10px 0 0; }
 .lead-msg.ok { color: var(--accent); }
@@ -1131,3 +1128,28 @@ html.adm body { padding-top: 18px; } html.adm .top { top: 18px; }
   .compare > img { max-height: max(120px, calc(100dvh - 236px)); }
   body.has-dock .foot { padding-bottom: 72px; }
 }
+
+/* «Нарисую так — всё верно?» перед каждой новой картинкой, советы по съёмке, «Плохо получилось» (15.12) */
+.ask-draw { margin-top: 10px; background: var(--card); border: 2px solid var(--accent); border-radius: var(--radius); padding: 14px 14px 12px; box-shadow: var(--shadow); }
+.ask-draw h3 { margin: 0 0 8px; font-size: 17px; }
+.ask-draw dl { margin: 0 0 12px; display: grid; gap: 4px; }
+.ask-draw dl > div { display: flex; gap: 8px; font-size: 15px; line-height: 1.35; }
+.ask-draw dt { flex: 0 0 auto; min-width: 7.5em; color: var(--muted); }
+.ask-draw dd { margin: 0; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.ask-btns { display: flex; gap: 8px; align-items: stretch; }
+.ask-btns .primary { flex: 2; min-height: 52px; font-size: 16px; }
+.ask-btns .ghost { flex: 1; }
+.ask-warn { margin: 0 0 10px; padding: 10px 12px; border-radius: 12px; background: #fff4e5; color: #6b3d00; font-size: 14px; line-height: 1.4; }
+.ask-warn .link { padding: 0; min-height: 0; font-size: 14px; color: inherit; text-decoration: underline; }
+@media (max-width: 380px) { .ask-btns { flex-direction: column; } .ask-draw dt { min-width: 6.5em; } }
+.bad-pic { display: block; margin: 2px auto 0; font-size: 14px; font-weight: 600; color: var(--muted); }
+.bad-box { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 8px; }
+.bad-box p { flex: 1 0 100%; margin: 0; font-size: 14px; color: var(--muted); }
+.shoot-tips { margin: 10px auto 0; max-width: 520px; font-size: 14px; color: var(--muted); }
+.shoot-tips summary { cursor: pointer; text-align: center; font-weight: 600; color: var(--accent); min-height: 32px; list-style: none; }
+.shoot-tips summary::-webkit-details-marker { display: none; }
+.shoot-tips summary::before { content: "📷 "; }
+.shoot-tips ul { margin: 6px 0 0; padding-left: 20px; line-height: 1.45; text-align: left; }
+@media (prefers-color-scheme: dark) { .ask-warn { background: #3a2a12; color: #f3d9b1; } }
+
+.ask-draw .ask-note{margin:.4rem 0 0;font-size:.85rem;color:var(--muted,#667)}

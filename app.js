@@ -104,7 +104,6 @@ function applyLang() {
   $("#room").value = S.inp.room;
   $("#condSeg").innerHTML = CONDS.map((c) => `<button type="button" role="radio" data-v="${c}">${L.conds[c]}</button>`).join("");
   $("#styles").innerHTML = STYLES.map((s) => `<button type="button" role="radio" data-v="${s}">${L.styles[s]}</button>`).join("");
-  $("#leadWhen").innerHTML = L.whens.map((w) => `<option>${w}</option>`).join("");
   $("#presets").innerHTML = L.presets.map(([room, w, l]) => `<button type="button" class="chip-btn" data-room="${room}" data-w="${w}" data-l="${l}">${L.rooms[room]} ${fmtNum(w * l)} м²</button>`).join("");
   buildScope();
   syncForm();
@@ -185,7 +184,8 @@ function dn(v) { return String(v).replace(".", ","); } // 3.7 → «3,7» в п�
 function focusHead(sel = "#work h2") { const h = [...document.querySelectorAll(sel)].find((x) => x.offsetParent); if (h) { h.setAttribute("tabindex", "-1"); h.focus({ preventScroll: true }); } }
 
 function readForm() {
-  const n = (id, lo, hi, d) => { const v = parseFloat(String($(id).value).replace(",", ".")); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; };
+  // «340» — это сантиметры (было: молча 15 м и смета в 8 раз больше): 100…1500 делим на 100 и показываем в поле метры
+  const n = (id, lo, hi, d) => { let v = parseFloat(String($(id).value).replace(",", ".")); if (Number.isFinite(v) && v >= 100 && v <= hi * 100) { v = Math.round(v) / 100; $(id).value = dn(v); } return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; };
   S.inp.room = $("#room").value;
   S.inp.width = n("#width", 1, 15, S.inp.width);
   S.inp.length = n("#length", 1, 15, S.inp.length);
@@ -248,8 +248,6 @@ function renderBudget() {
     $("#printHead").textContent = (b ? `${brandLine(b)} · ` : "") + what + " · " + L.printHead(dt, shareLink());
   }
   renderLeadCta();
-  $("#leadSum").textContent = `${L.rooms[S.inp.room]} · ${fmtNum(geometry(S.inp).floor)} м² · ${L[S.inp.city]} · ${L.tiers[S.tier]} ${fmt(S.results[S.tier].total)}${S.results[S.tier].laborOnly ? ` (${L.laborShort})` : ""}`
-    + (S.flat.length ? ` · ${L.flatLead(L.flatRooms(S.flat.length), fmt(flatTotals()[S.tier]))}` : "");
   renderFlat();
   renderHave();
   renderVideoBtn();
@@ -414,16 +412,18 @@ function setDesign(ch) {
   // выбрали цвет стен — значит стены перекрашиваем: смета это учитывает (обои и плитку санузла не трогаем)
   if (ch.wall && ch.wall !== "auto" && S.inp.room !== "bathroom") {
     const sc = { ...defaultScope(S.inp), ...(S.inp.scope || {}) };
-    if (!sc.walls && sc.wallFinish !== "wallpaper") { S.inp.scope = { ...sc, walls: true }; buildScope(); syncForm(); recalc(); }
+    if (!sc.walls) { S.inp.scope = { ...sc, walls: true }; buildScope(); syncForm(); recalc(); }
   }
   save();
   if (curRender()) showAfter(curRender()); // этот вариант уже рисовали — показываем бесплатно
   else if (S.photo) showNone(); // не нарисован — чужую картинку не выдаём за эту: прежняя — с пометкой
   renderHave();
+  renderAsk(); // карточка «Нарисую так» сразу показывает новый выбор (цвет, вещи, свет)
 }
 // картинка «улучшения» зависит от галочек сметы: сменили работы — старую картинку не выдаём за новую
 function syncShown() {
-  if (!S.photo || S.analyzing || !improveView()) return;
+  renderAsk();
+  if (!S.photo || S.analyzing) return;
   const want = curRender(), single = $("#compare").classList.contains("single");
   if (want && (single || $("#imgAfter").dataset.src !== want || $("#compare").classList.contains("stale"))) showAfter(want);
   else if (!want && (!$("#compare").classList.contains("stale") || $("#imgAfter").dataset.src !== staleRender())) showNone();
@@ -434,7 +434,11 @@ const noWorks = (k) => k.replace(/[:|]?w=[^|]*$/, "");
 // и под прежний дизайн (цвет стен, вещи, свет): клик по цвету не стирает нарисованное, 14.12 круг 28
 const kHead = (k) => k.split(":").slice(0, 3).join(":");
 function staleInfo() {
-  if (!improveView()) return null;
+  if (!improveView()) {
+    const cur = renderKey(), base = `${S.style}:${S.inp.room}`; let same = null;
+    for (const [k, v] of Object.entries(S.renders)) if (k !== cur && (k === base || k.startsWith(base + ":f="))) same = v;
+    return same ? { src: same, design: false } : null;
+  }
   const cur = renderKey(), base = noWorks(cur), head = kHead(cur);
   let same = null, other = null;
   for (const [k, v] of Object.entries(S.renders)) { if (k === cur || kHead(k) !== head) continue; if (noWorks(k) === base) same = v; else other = v; } // последняя по времени
@@ -463,7 +467,7 @@ function setView(v) {
   if (curRender()) { dropToast(); showAfter(curRender()); return; }
   showNone();
   if (drawingNow()) { dropToast(); S.pending = null; busy("rendering"); return; }
-  toast(S.inp.haveView === "full" ? t().viewRedraw : t().viewRedrawImp, { label: t().roomRedrawBtn, ms: 12000, fn: () => render(S.style) });
+  render(S.style); // карточка «Нарисую так»
 }
 function setHave(on) {
   S.inp.have = !!on;
@@ -476,7 +480,7 @@ function setHave(on) {
   buildScope(); syncForm(); recalc();
   if (S.photo) {
     if (curRender()) { dropToast(); showAfter(curRender()); }
-    else { singleView(); toast(on ? t().viewRedrawImp : t().viewRedraw, { label: t().roomRedrawBtn, ms: 12000, fn: () => render(S.style) }); }
+    else { singleView(); render(S.style); }
   }
 }
 
@@ -487,6 +491,7 @@ const unitText = (u) => t().units[u] || u;
 const matUnit = (m) => (m.packWord ? `${unitText(m.packWord)} ${m.packLabel}` : unitText(m.unit || ""));
 
 function renderDetails() {
+  if (!S.results) return; // цены ещё грузятся (медленная сеть)
   const L = t(), r = S.results[S.tier];
   // в присланной смете цену ставил не человек, а тот, кто прислал (мастер)
   const ownLbl = S.shared && !S.ownLink ? (S.sharedBrand && !S.example ? L.ownPriceMaster : L.ownPriceSent) : L.ownPrice;
@@ -555,7 +560,7 @@ async function loadPhoto(file) {
   const keepHave = !!S.inp.have; // уже в режиме «ремонт есть» — новое фото, скорее всего, той же комнаты
   setPhoto({ blob, w, h });
   // новое фото: старые картинки и очередь рендера больше не относятся к нему
-  S.gen++; S.renders = {}; S.layout = ""; S.issues = []; S.notRoomMsg = false; S.pending = null; S.noAI = false; S.manual = false; S.roomId = null; S.saveId = null;
+  S.gen++; S.renders = {}; S.layout = ""; S.issues = []; S.photoQ = ""; S.ask = null; S.badKey = null; S.notRoomMsg = false; S.pending = null; S.noAI = false; S.manual = false; S.roomId = null; S.saveId = null;
   if (wasFlat && S.flat.some((f) => f.id === wasFlat)) S.roomId = wasFlat;
   S.haveNow = !!S.haveIntent && Date.now() - S.haveIntent < 3 * 60e3; S.haveIntent = 0;
   S.inp.have = S.haveNow || keepHave; S.inp.haveView = "improve"; S.inp.haveDesign = null; S.inp.havePick = null; S.inp.haveImp = null; S.inp.haveCos = null; S.inp.haveScreed = null; // дизайн и выбор прошлого фото к новому не относятся
@@ -639,7 +644,7 @@ async function analyze() {
     const a = await r.json();
     if (gen !== S.gen) return;
     if (a.error) throw new Error(a.error);
-    Object.assign(S.inp, { room: a.room, condition: a.condition, width: a.width, length: a.length, height: a.height, windows: a.windows, doors: a.doors });
+    Object.assign(S.inp, { room: a.room, condition: a.condition, width: a.width, length: a.length, height: a.height, windows: a.windows, doors: a.doors, wallsNow: a.walls_now || "" });
     { const hk = S.handKeep; S.handKeep = null; const ai = { width: S.inp.width, length: S.inp.length, height: S.inp.height };
       if (hk && (hk.width !== ai.width || hk.length !== ai.length || hk.height !== ai.height)) { Object.assign(S.inp, hk); setTimeout(() => { if (gen === S.gen) toast(t().handKept(dn(ai.width), dn(ai.length)), { label: t().handTakeAi, ms: 12000, fn: () => { if (gen !== S.gen) return; Object.assign(S.inp, ai); syncForm(); recalc(); save(); } }); }, 400); } }
     // человек сам сказал «ремонт уже есть» — «голые стены / старый ремонт» от модели не перебивают его; модель увидела почти новое — режим включаем сами
@@ -648,6 +653,7 @@ async function analyze() {
     if (!S.haveNow && S.inp.condition === "good" && !S.inp.have) { S.inp.have = true; S.inp.haveView = "improve"; S.haveTab = "improve"; track("have_on"); }
     S.inp.scope = haveFill(defaultScope(S.inp));
     S.issues = a.issues || [];
+    S.photoQ = a.photo || "ok";
     S.layout = a.layout || "";
     S.notRoom = !a.is_room; S.notRoomMsg = S.notRoom;
     if (S.notRoom) toast(t().notRoom, { ms: 8000 });
@@ -696,7 +702,17 @@ function haveWorks() {
 }
 const worksSig = () => { const h = haveWorks(); return h.w.length ? "w=" + h.w.map((k) => k + (k === "walls" ? "-" + h.wf : k === "ceiling" ? "-" + h.ct : k === "floor" ? "-" + h.ft : "")).join("+") : ""; };
 const designSig = () => { const d = design(); return [d.wall !== "auto" ? d.wall : "", [...d.add].sort().join("+"), d.light === "evening" ? "eve" : "", worksSig()].filter(Boolean).join("|"); };
-const keyFor = (style, view) => `${style}:${S.inp.room}${view === "improve" ? ":i" + (designSig() ? ":" + designSig() : "") : ""}`;
+// «С нуля»: что меняем и чем — из галочек сметы (раньше картинка их не знала: выбрал плитку — нарисовало ламинат, 15.12)
+const FULL_K = ["floor", "walls", "ceiling", "doors", "apron"];
+function fullScope() { return S.inp.have && havePick() !== "full" ? haveVariants().full.scope : { ...defaultScope(S.inp), ...(S.inp.scope || {}) }; }
+function fullWorksOf(sc) {
+  const bath = S.inp.room === "bathroom";
+  return { w: FULL_K.filter((k) => sc[k] && (k !== "apron" || S.inp.room === "kitchen")), wf: sc.wallFinish === "wallpaper" ? "wallpaper" : "paint", ct: sc.ceilingType === "paint" ? "paint" : "stretch", ft: bath || sc.floorType === "tile" ? "tile" : "laminate" };
+}
+const fullWorks = () => fullWorksOf(fullScope());
+const sigOf = (a) => a.w.map((k) => k + (k === "walls" ? "-" + a.wf : k === "ceiling" ? "-" + a.ct : k === "floor" ? "-" + a.ft : "")).join("+") || "none";
+const fullSig = () => { const cur = sigOf(fullWorks()), def = sigOf(fullWorksOf({ ...defaultScope({ ...S.inp, condition: S.inp.have ? "needs_full" : S.inp.condition }), wallFinish: "paint", ceilingType: "stretch", floorType: "laminate" })); return cur === def ? "" : cur; };
+const keyFor = (style, view) => `${style}:${S.inp.room}${view === "improve" ? ":i" + (designSig() ? ":" + designSig() : "") : fullSig() ? ":f=" + fullSig() : ""}`;
 const renderKey = (style = S.style) => keyFor(style, improveView() ? "improve" : "full");
 const curRender = () => S.renders[renderKey()];
 // показываем только фото «до» (картинки для этого варианта нет) — и ролик собирать не из чего
@@ -708,7 +724,7 @@ const drawnList = () => { try { const a = JSON.parse(localStorage.getItem(DRAWN_
 const drawnHas = (key) => !!S.photoSig && drawnList().includes(S.photoSig + "|" + key);
 function drawnAdd(key) { if (!S.photoSig) return; const id = S.photoSig + "|" + key, a = drawnList().filter((x) => x !== id); a.push(id); try { localStorage.setItem(DRAWN_KEY, JSON.stringify(a.slice(-200))); } catch {} }
 const noMoney = (cr) => !!cr && !(cr.credits > 0) && cr.freeLeft === 0 && cr.freeWhy !== "";
-async function render(style, again = false, from) {
+async function render(style, again = false, from, ok = false) {
   if (!S.photo) return;
   const prev = from ?? S.style;
   S.style = style; syncForm();
@@ -717,7 +733,10 @@ async function render(style, again = false, from) {
   if (S.analyzing) return; // нарисуем выбранный стиль сразу после анализа
   const key = renderKey(style);
   // готовая картинка: показываем, отменяем стиль из очереди (человек уже передумал) и снимаем «Рисую…»
-  if (S.renders[key] && !again) { S.pending = null; showAfter(S.renders[key]); busy(null); save(); return; }
+  if (S.renders[key] && !again) { S.pending = null; S.ask = null; showAfter(S.renders[key]); busy(null); renderAsk(); save(); return; }
+  // картинку не рисуем, пока человек не увидел, что выбрано, и не согласился (просьба владельца 15.12): карточка #askDraw
+  if (!ok && S.resumeKey !== key) { S.ask = again && S.renders[key] ? { again: true, key } : null; if (!S.renders[key]) showNone(); if (!S.rendering) busy(null); renderAsk(true); save(); return; }
+  S.ask = null;
   // бесплатная на сегодня потрачена и купленных нет — не делаем вид, что рисуем (было: картинка пропадала, «Рисую…», потом окно оплаты)
   if (!ADM && !S.rendering && S.resumeKey !== key && (again || !drawnHas(key)) && noMoney(S.credit)) { // «Ещё вариант» без денег — тоже сразу окно оплаты
     await refreshCredits(); // баланс мог прийти в другой вкладке (оплата) — не просим платить второй раз
@@ -737,12 +756,14 @@ async function render(style, again = false, from) {
   if (S.rendering && !again && key === S.renderingKey && S.renderGen === S.gen) { S.pending = null; busy("rendering"); save(); return; }
   if (S.rendering) { S.pending = { style, again, prev: S.pending ? S.pending.prev : S.renders[renderKey(prev)] ? prev : S.renderPrev ?? prev }; busy("rendering"); save(); return; }
   S.rendering = true; S.renderPrev = prev; S.renderingKey = key;
-  busy("rendering"); renderDesign(); save(); // 2: перезагрузили, пока рисуется, — после перезагрузки предложим нарисовать
+  busy("rendering"); renderDesign(); renderAsk(); save(); // 2: перезагрузили, пока рисуется, — после перезагрузки предложим нарисовать
   const gen = S.gen, room = S.inp.room, was = JSON.stringify({ sc: S.inp.scope ?? null, d: S.inp.haveDesign ?? null });
-  S.renderT0 = Date.now(); S.renderGen = gen; busyView();
+  S.renderT0 = Date.now(); S.renderGen = gen; busyView(); renderAsk();
   const fd = new FormData();
   fd.append("photo", S.photo.blob, "room.jpg");
   fd.append("style", style); fd.append("room", room); fd.append("layout", S.layout || "");
+  if (!key.includes(":i")) { const f = fullWorks(); fd.append("fw", f.w.join(",")); fd.append("wf", f.wf); fd.append("ct", f.ct); fd.append("ft", f.ft); }
+  if (again) fd.append("again", "1"); // воркер: пока рисуется новый вариант, прежний «догрузкой» не отдаёт
   if (key.includes(":i")) { // ремонт уже есть: пол, потолок, двери остаются — меняем цвет стен, мебель, свет, декор
     const d = design(); fd.append("mode", "improve"); fd.append("wall", d.wall); fd.append("add", d.add.join(",")); fd.append("light", d.light);
     const h = haveWorks(); fd.append("work", h.w.join(",")); fd.append("wf", h.wf); fd.append("ct", h.ct); fd.append("ft", h.ft);
@@ -757,8 +778,9 @@ async function render(style, again = false, from) {
     if (r.status === 402) { if (gen === S.gen) S.pending = null; refreshCredits(); const j = await r.json().catch(() => ({})); if (gen === S.gen && !$("#pay").open) openPay(j.reason === "site" ? "site" : "limit"); return; } // бесплатные кончились, купленных нет
     if (r.status === 409) { // прошлая картинка ещё рисуется (другая вкладка или до F5)
       if (gen === S.gen) toast(t().renderBusy);
+      if (gen === S.gen) S.resumeKey = key; // другая вкладка рисует — когда допишет, повтор с resume заберёт готовую, а не встанет
       // забираем готовую сами: раньше после «подождите минуту» ничего не происходило
-      if (gen === S.gen && S.resumeKey === key && (S.busyTry = (S.busyTry || 0) + 1) <= 15) setTimeout(() => { if (gen === S.gen && S.resumeKey === key && !S.rendering) render(style, again, from); }, 8000);
+      if (gen === S.gen && S.resumeKey === key && (S.busyTry = (S.busyTry || 0) + 1) <= 15) setTimeout(() => { if (gen === S.gen && S.resumeKey === key && !S.rendering) render(style, again, from, true); }, 8000);
       return;
     }
     S.busyTry = 0;
@@ -773,6 +795,8 @@ async function render(style, again = false, from) {
       return;
     }
     S.renders[key] = j.image; drawnAdd(key);
+    S.badKey = j.paid ? key : null; S.badAt = Date.now();
+    if (!j.paid && !ADM && S.credit?.freeLeft > 0) S.credit.freeLeft--; // пока ответ /api/credits не пришёл (нет сети), «бесплатная есть» было бы враньём
     if (Array.isArray(j.spots)) S.spots[spotSig(j.image)] = cleanSpots(j.spots);
     noteRenderTime((Date.now() - S.renderT0) / 1000);
     if (refCode()) { try { localStorage.setItem("remont:refDone", "1"); localStorage.removeItem("remont:ref"); } catch {} } // бонус либо дали, либо уже не положен
@@ -786,7 +810,7 @@ async function render(style, again = false, from) {
     const cut = /TypeError|TimeoutError|AbortError/.test(e?.name || "");
     if (cut) S.resumeKey = key; // ответ не дошёл — картинка могла дорисоваться
     // обрыв: даём забрать её без нового списания (иначе «Ещё вариант» списывал вторую, а оплаченная не показывалась)
-    if (gen === S.gen) toast(cut ? t().renderCut : t().renderFail, cut ? { label: t().renderCutBtn, ms: 20000, fn: () => render(style, again, from) } : undefined);
+    if (gen === S.gen) toast(cut ? t().renderCut : t().renderFail, cut ? { label: t().renderCutBtn, ms: 20000, fn: () => render(style, again, from, true) } : undefined);
     refreshCredits(); // сервер мог списать и вернуть — кнопка с балансом не должна врать
   } finally {
     // не получилось — если для текущего стиля уже есть картинка, возвращаем её
@@ -794,9 +818,73 @@ async function render(style, again = false, from) {
     if (gen === S.gen && !S.pending && curRender() && ($("#imgAfter").dataset.src !== curRender() || $("#compare").classList.contains("single"))) showAfter(curRender()); // уже показана — не мешаем раскрытию
     S.rendering = false; S.renderingKey = null;
     const p = S.pending; S.pending = null;
-    if (p) render(p.style, p.again, p.prev);
-    else if (gen === S.gen) { busy(null); renderView(); renderDesign(); save(); } // у нового фото свой оверлей «смотрю на комнату» — не трогаем
+    if (p) render(p.style, p.again, p.prev, true);
+    else if (gen === S.gen) { busy(null); renderView(); renderDesign(); renderAsk(); save(); } // у нового фото свой оверлей «смотрю на комнату» — не трогаем
   }
+}
+
+// ---------- «Нарисую так — согласны?» ----------
+function askItems() {
+  const L = t(), out = [[L.askStyle, L.styles[S.style] || S.style], [L.askRoom, L.rooms[S.inp.room] || ""]];
+  if (improveView()) {
+    const h = haveWorks(), d = design(), bath = S.inp.room === "bathroom";
+    const nm = (k) => k === "walls" ? (bath ? L.haveItems.wallsBath : h.wf === "wallpaper" ? L.haveItems.wallsWp : L.haveItems.walls) : k === "ceiling" ? (h.ct === "paint" ? L.haveItems.ceilingPaint : L.haveItems.ceiling) : k === "floor" ? (h.ft === "tile" ? L.haveItems.floorTile : L.haveItems.floor) : L.haveItems[k];
+    out.push([L.askView, L.viewImprove]);
+    out.push([L.askWorks, h.w.length ? h.w.map(nm).join(", ") : L.askDecorOnly]);
+    if (d.wall !== "auto" && !bath) out.push([L.wallTitle, L.walls[d.wall]]);
+    if (d.add.length) out.push([L.askAdd, d.add.map((k) => L.items[k] || k).join(", ")]);
+    if (d.light === "evening") out.push([L.lightTitle, L.lights.evening]);
+  } else {
+    const f = fullWorks(), on = new Set(f.w), keep = L.askKeep, bath = S.inp.room === "bathroom";
+    if (S.inp.have) out.push([L.askView, L.viewFull]);
+    out.push([L.scopes.floor, on.has("floor") ? (f.ft === "tile" ? L.floorTile : L.floorLam) : keep]);
+    out.push([L.scopes.walls, on.has("walls") ? (bath ? L.floorTile : f.wf === "wallpaper" ? L.wallpaper : L.paint) : keep]);
+    out.push([L.scopes.ceiling, on.has("ceiling") ? (f.ct === "paint" ? L.ceilPaint : L.ceilStretch) : keep]);
+    if (on.has("doors")) out.push([L.scopes.doors, L.askNew]);
+    if (S.inp.room === "kitchen") out.push([L.scopes.apron, on.has("apron") ? L.askNew : keep]);
+  }
+  return out;
+}
+const escA = (x) => String(x ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+function renderAsk(scroll = false) {
+  const el = $("#askDraw"); if (!el) return;
+  const pendHere = S.pending && renderKey(S.pending.style) === renderKey();
+  const show = !!S.photo && !S.analyzing && !S.notRoom && !drawingNow() && !pendHere && (S.ask?.again ? S.ask.key === renderKey() : !curRender());
+  el.hidden = !show; renderBad();
+  if (!show) { if (S.ask && !S.ask.again) S.ask = null; return; }
+  const L = t(), cr = S.credit || {}, n = cr.credits || 0;
+  const cost = ADM ? L.askTest : (S.resumeKey === renderKey() || (!S.ask?.again && drawnHas(renderKey()))) ? L.askDrawn : cr.freeLeft > 0 ? L.askFree : n > 0 ? L.askBal(n) : noMoney(cr) ? L.askPay : "";
+  const warn = ["partial", "dark", "blurry", "people"].includes(S.photoQ) ? `<p class="ask-warn" role="alert">${escA(L.photoWarn[S.photoQ])} <button type="button" class="link" data-a="photo">${escA(L.askNewPhoto)}</button></p>` : "";
+  const items = askItems(), keepNote = items.some(([, b]) => b === L.askKeep) ? `<p class="ask-note">${escA(L.askKeepNote)}</p>` : ""; // ИИ держит то, что хорошо видно; закрытое мебелью может додумать
+  el.innerHTML = `<h3 id="askDrawH">${escA(S.ask?.again ? L.drawTitleAgain : L.drawTitle)}</h3>${warn}<dl>${items.map(([a, b]) => `<div><dt>${escA(a)}</dt><dd>${escA(b)}</dd></div>`).join("")}</dl>${keepNote}
+    <div class="ask-btns"><button type="button" class="primary" data-a="go">${escA(L.askGo)}${cost ? `<small>${escA(cost)}</small>` : ""}</button><button type="button" class="ghost" data-a="edit">${escA(L.askEdit)}</button></div>`;
+  if (scroll && innerWidth < 1000) requestAnimationFrame(() => { const r = el.getBoundingClientRect(); if (r.bottom > innerHeight - 90 || r.top < 60) el.scrollIntoView({ behavior: SM(), block: "center" }); });
+}
+function askAct(e) {
+  const a = e.target.closest("[data-a]")?.dataset.a; if (!a) return;
+  if (a === "go") {
+    if (!navigator.onLine) { toast(t().askOffline, { ms: 8000 }); return; } // запрос не уйдёт — не пугаем «ответ не дошёл»
+    const again = !!S.ask?.again; S.ask = null; track("ask_go");
+    const c = $("#compare"); c.setAttribute("tabindex", "-1"); c.focus({ preventScroll: true }); c.scrollIntoView({ behavior: SM(), block: "nearest" }); // кнопка сейчас спрячется — фокус не уходит в никуда
+    render(S.style, again, undefined, true);
+  }
+  else if (a === "edit") { track("ask_edit"); const tgt = improveView() ? $("#have") : $("#scope")?.closest(".field") || $("#check"); tgt?.scrollIntoView({ behavior: SM(), block: "start" }); }
+  else if (a === "photo") { track("ask_photo"); $("#file2").click(); }
+}
+// ---------- «Плохо получилось? Вернём картинку» — только последняя купленная, 2 часа ----------
+function renderBad() {
+  const b = $("#badPic"); if (!b) return;
+  const on = !!S.badKey && S.renders[S.badKey] && curRender() === S.renders[S.badKey] && Date.now() - (S.badAt || 0) < 2 * 3600e3 && !S.rendering;
+  b.hidden = !on; if (!on) { const box = $("#badBox"); if (box) box.hidden = true; }
+}
+async function badSend(why) {
+  const box = $("#badBox");
+  try {
+    const r = await fetch(API + "/api/bad", { method: "POST", body: JSON.stringify({ device: deviceId(), why }), headers: { "content-type": "text/plain" } });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok && j.ok) { S.badKey = null; if (box) box.hidden = true; renderBad(); toast(t().badOk(j.credits)); refreshCredits(); track("bad_" + why); return; }
+    toast(j.error === "limit_bad" ? t().badLimit : j.error === "no" ? t().badNo : t().badErr, { ms: 12000 });
+  } catch { toast(t().badErr, { ms: 10000 }); }
 }
 
 // на картинке «после» — адрес сайта в углу: сохранят долгим нажатием или перешлют — по ней найдут сайт.
@@ -958,7 +1046,7 @@ const curSpots = () => S.spots[spotSig(curRender())] || [];
 const SPOT_IDS = {
   walls: ["plaster_walls", "putty_walls", "paint_walls", "wallpaper_hang", "plaster", "putty", "primer", "paint", "wallpaper"],
   floor: ["screed", "laminate_lay", "skirting_mount", "laminate", "underlay", "skirting", "floor_tile"],
-  lights: ["light_install", "stretch_ceiling", "spotlight", "lamp", "putty_ceiling", "paint_ceiling"],
+  lights: ["light_install", "stretch_ceiling", "spotlight", "lamp", "bath_light", "putty_ceiling", "paint_ceiling"],
   doors: ["door_install", "door"],
 };
 const SURF = new Set(["walls", "floor", "lights"]);
@@ -1455,13 +1543,13 @@ async function restore() {
     if (curRender()) {
       showAfter(curRender());
       // F5 посреди платного «Ещё вариант»: новый вариант списан — даём забрать его без второго списания
-      if (d.drawAgain) { const want = S.style; S.resumeKey = renderKey(want); setTimeout(() => toast(t().againCut, { label: t().renderCutBtn, ms: 20000, fn: () => render(want, true) }), 600); }
+      if (d.drawAgain) { const want = S.style; S.resumeKey = renderKey(want); setTimeout(() => toast(t().againCut, { label: t().renderCutBtn, ms: 20000, fn: () => render(want, true, undefined, true) }), 600); }
     }
     else if (d.drawing) {
       const want = S.style, alt = STYLES.find((s) => S.renders[renderKey(s)]);
       S.resumeKey = renderKey(want); // перезагрузили, пока рисовалось, — заберём готовую
       if (alt) { S.style = alt; syncForm(); showAfter(S.renders[renderKey(alt)]); }
-      setTimeout(() => toast(t().drawCut, { label: t().roomRedrawBtn, ms: 15000, fn: () => render(want, false, alt) }), 600);
+      setTimeout(() => toast(t().drawCut, { label: t().roomRedrawBtn, ms: 15000, fn: () => render(want, false, alt, true) }), 600);
     }
     if (S.prices) recalc(); // цены могли загрузиться раньше фото
     return true;
@@ -1861,24 +1949,20 @@ function startManual(restored = false, quiet = false) {
 function normPhone(v) {
   const raw = String(v || "").trim();
   let d = raw.replace(/\D/g, "");
-  if (raw.startsWith("+")) return d.length === 11 && d[0] === "7" && d[1] === "7" ? "+" + d : null; // с плюсом — номер целиком, ничего не дописываем
+  if (raw.startsWith("+")) return d.length === 11 && d[0] === "7" && d[1] === "7" && !"12".includes(d[2]) ? "+" + d : null; // с плюсом — номер целиком, ничего не дописываем
   if (d.length === 11 && (d[0] === "8" || d[0] === "7")) d = "7" + d.slice(1);
   else if (d.length === 10) d = "7" + d;
-  return d.length === 11 && d[1] === "7" ? "+" + d : null; // все номера Казахстана: +7 7xx / +7 7172…
+  return d.length === 11 && d[1] === "7" && !"12".includes(d[2]) ? "+" + d : null; // мобильные Казахстана +7 70x/74x–77x; городские (+7 71xx, 72xx) в WhatsApp не ответят
 }
 const prettyPhone = (p) => p.replace(/^\+7(\d{3})(\d{3})(\d{2})(\d{2})$/, "+7 $1 $2 $3 $4");
-function phoneError(show) {
-  $("#phoneErr").hidden = !show;
-  $("#phoneErr").textContent = show ? t().phoneErr : "";
-  $("#leadPhone").setAttribute("aria-invalid", String(!!show));
-}
-const CONTACT_KEY = "remont:contact";
+// окна заявки бригадам больше нет — имя и телефон, сохранённые им раньше, в браузере не держим
+try { localStorage.removeItem("remont:contact"); } catch {}
 // Смету прислал мастер (по ссылке) — клиент связывается с ним, а не уходит к нам в заявку: иначе мастер не станет пользоваться сервисом
 function brandContact() {
   const sb = (S.shared && !S.example && !S.ownLink && S.sharedBrand) || (!(S.shared && S.example) && viaBrand());
   if (!sb) return null;
   const d = (sb.phone || "").replace(/\D/g, "");
-  return d ? { name: sb.name, href: `https://wa.me/${d}` } : null;
+  return d ? { name: sb.name, href: `https://wa.me/${d}`, to: d } : null;
 }
 function renderLeadCta() {
   const L = t(), sb = brandContact();
@@ -1968,7 +2052,7 @@ function renderBrand(fill = true) {
   renderVia();
 }
 
-// ---------- оплата картинок: код устройства, баланс, окно пакетов, перевод на Kaspi ----------
+// ---------- оплата картинок: код устройства, баланс, окно пакетов ----------
 const DEV_KEY = "remont:device", DEV_ABC = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // без 0/O и 1/I — код диктуют голосом
 function deviceId() {
   if (S.device) return S.device;
@@ -2030,18 +2114,18 @@ async function refreshCredits() {
     let seen = S.refsSeen || 0; try { seen = Math.max(seen, +localStorage.getItem(mk) || 0); } catch {}
     if (S.credit.refs > seen) { S.refsSeen = S.credit.refs; try { localStorage.setItem(mk, String(S.credit.refs)); } catch {} if ((seen || S.credit.refs) && $("#toast").hidden) toast(t().refBonusInviter(S.credit.refs - seen)); }
   }
-  renderBuy();
+  renderBuy(); renderAsk();
   if ($("#pay").open) { renderPayCode(); renderPayLead(); } // «оплата на доработке», если ответ пришёл, когда окно уже открыто
 }
 function renderBuy() {
   const b = $("#buyBtn");
   // пока бесплатная картинка дня не нарисована — «Купить» не мешает: сначала человек видит, что получает
-  b.hidden = !S.photo || !S.credit || aiOutToday() || (!(S.credit.credits > 0) && S.credit.freeLeft > 0 && !Object.keys(S.renders).length);
+  b.hidden = !!ADM || !S.photo || !S.credit || aiOutToday() || (!(S.credit.credits > 0) && S.credit.freeLeft > 0 && !Object.keys(S.renders).length);
   if (!b.hidden) b.textContent = t().buyMore(S.credit.credits || 0);
   // бесплатная картинка дня — на виду: есть сегодня или «новая завтра» (повод вернуться)
   const n = $("#freeNote"), c = S.credit;
   n.hidden = b.hidden || (c.credits || 0) > 0 || c.freeWhy === "off";
-  if (!n.hidden) n.textContent = c.freeLeft > 0 ? t().freeToday : c.freeWhy === "site" ? t().freeSite : t().freeTomorrow;
+  if (!n.hidden) n.textContent = c.freeLeft > 0 ? t().freeToday : c.freeWhy === "site" ? t().freeSite : c.freeWhy === "ip" ? t().freeHeroIp : t().freeTomorrow;
   const noInv = !c || !c.canInvite || !c.invite || (c.refs || 0) >= (c.refMax || 5); // приглашать можно, когда сам уже рисовал; месячный предел — кнопку прячем
   $("#inviteLink").hidden = n.hidden || c.freeLeft > 0 || noInv;
   // на первом экране — до фото: человек сразу знает, есть ли сегодня бесплатная картинка
@@ -2070,7 +2154,7 @@ function renderPay() {
   $("#packs").innerHTML = pe.map(([id, p]) => `<button type="button" data-pack="${esc(id)}" aria-pressed="${S.payPack === id}"${aiOutToday() ? " disabled" : ""}>${id === best ? `<span class="pack-best">${esc(L.packBest)}</span>` : ""}${esc(L.packLabel(p.n, p.price))}${p.n > 1 ? `<small class="pack-each">${esc(L.packEach(Math.round(p.price / p.n)))}</small>` : ""}</button>`).join("");
   if (!S.payPack) { $("#payStep").hidden = true; $("#payStep").innerHTML = ""; }
   else if (S.payIntent && !$("#payStep").hidden && !$("#payStep").contains(document.activeElement)) {
-    const r = S.payIntent; if (r.mode === "card") renderCard(r); else if (r.mode === "kaspi") renderKaspi(r); else renderSoon(S.payPack);
+    const r = S.payIntent; if (r.mode === "card") renderCard(r); else renderSoon(S.payPack);
   }
   renderPayCode();
 }
@@ -2081,10 +2165,10 @@ function renderPayLead() {
   $("#payLead").textContent = out ? L.payAiOut : S.payReason === "limit" ? (S.credit?.freeWhy === "ip" ? L.payLeadIp : L.payLeadLimit) : S.payReason === "site" ? L.payLeadSite : L.payLeadMore;
   if (out) return;
   // оплата не подключена — говорим сразу, а не после нажатия на пакет
-  if (S.credit?.pay && S.credit.pay.provider === "none" && !S.credit.pay.kaspi) $("#payLead").textContent += " " + L.paySoonShort;
+  if (S.credit?.pay && S.credit.pay.provider === "none") $("#payLead").textContent += " " + L.paySoonShort;
 }
 const STORE_OK = (() => { try { localStorage.setItem("remont:t", "1"); localStorage.removeItem("remont:t"); return true; } catch { return false; } })();
-function renderPayCode() { $("#payCode").textContent = t().payCode(codeText(deviceId()), S.credit?.credits || 0) + (STORE_OK ? "" : " " + t().payNoStore); }
+function renderPayCode() { const n = S.credit?.credits || 0, el = $("#payCode"); el.textContent = (n > 0 ? t().payCode(codeText(deviceId()), n) : "") + (STORE_OK ? "" : (n > 0 ? " " : "") + t().payNoStore); el.hidden = !el.textContent; }
 
 async function choosePack(pack) {
   if (S.payBusy === pack || aiOutToday()) return; // счёт на этот пакет уже создаётся / картинок сегодня нет
@@ -2096,7 +2180,7 @@ async function choosePack(pack) {
   if (S.payBusy === pack) S.payBusy = null;
   if (S.payPack !== pack) return; // пока ждали — выбрали другой пакет
   S.payIntent = r;
-  if (r.mode === "card") renderCard(r); else if (r.mode === "kaspi") renderKaspi(r); else if (r.mode === "soon") renderSoon(pack); else { step.textContent = t().payErr; S.payIntent = null; }
+  if (r.mode === "card") renderCard(r); else if (r.mode === "soon") renderSoon(pack); else { step.textContent = t().payErr; S.payIntent = null; }
   step.scrollIntoView({ block: "nearest", behavior: SM() });
 }
 // оплата ещё не включена
@@ -2109,10 +2193,8 @@ function renderSoon(pack) {
 function renderCard(r) {
   const L = t(), step = $("#payStep");
   step.innerHTML = `<a class="primary pay-card" id="payCard" href="${esc(r.url)}" target="_blank" rel="noopener">${esc(L.payCardBtn)}</a>
-    <p class="muted small">${esc(L.payCardHint)}</p><p class="pay-ok" id="payMsg" role="status"></p>
-    ${r.kaspi ? `<button type="button" class="link" id="payKaspiAlt">${esc(L.payKaspiAlt)}</button>` : ""}`;
+    <p class="muted small">${esc(L.payCardHint)}</p><p class="pay-ok" id="payMsg" role="status"></p>`;
   $("#payCard").onclick = () => { track("pay_card_open"); try { localStorage.setItem("remont:payStart", JSON.stringify({ n: S.credit?.credits || 0, pk: +((S.credit?.packs || DEFAULT_PACKS)[S.payPack]?.n) || 0, at: Date.now() })); } catch {} $("#payMsg").textContent = L.payCardWait; waitPaid(); };
-  if (r.kaspi) $("#payKaspiAlt").onclick = () => renderKaspi(r.kaspi);
 }
 function waitPaid() {
   clearInterval(S.payPoll);
@@ -2129,68 +2211,7 @@ function waitPaid() {
     }
   }, 4000);
 }
-// перевод на Kaspi по номеру: номер, код для комментария, «Я оплатил» → заявка владельцу на начисление
-function renderKaspi(r) {
-  const L = t(), step = $("#payStep"), code = codeText(deviceId());
-  step.innerHTML = `<p>${esc(L.payKaspi(r.amount, r.phone))}</p><div class="phone">${esc(r.phone)}</div>
-    <button type="button" class="chip-btn" id="payCopy">${esc(L.payCopy)}</button>
-    <p>${esc(L.payCodeBig)}<br><span class="code">${esc(code)}</span></p>
-    <button type="button" class="primary" id="payClaim">${esc(L.payClaimBtn)}</button><p class="pay-ok" id="payMsg" role="status"></p>`;
-  $("#payCopy").onclick = async () => { try { await navigator.clipboard.writeText(String(r.phone).replace(/[^\d+]/g, "")); toast(L.payCopied); } catch {} };
-  $("#payClaim").onclick = async () => {
-    const msg = $("#payMsg"); $("#payClaim").disabled = true;
-    try {
-      const res = await fetch(API + "/api/pay/claim", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ device: deviceId(), pack: S.payPack, lang: S.lang }) });
-      if (!res.ok) throw new Error(res.status);
-      const j = await res.json().catch(() => ({}));
-      msg.className = "pay-ok";
-      if (j.credited > 0) { msg.textContent = L.payAutoOk(j.credited); toast(L.payAutoOk(j.credited)); refreshCredits(); }
-      else msg.textContent = L.payClaimOk(code);
-    } catch { msg.className = "field-err"; msg.textContent = L.leadBusy; $("#payClaim").disabled = false; }
-  };
-}
 
-// ---------- заявка ----------
-async function sendLead(e) {
-  e.preventDefault();
-  if (S.leadDone) { $("#lead").close(); return; }
-  const f = new FormData($("#leadForm")), L = t(), r = S.results?.[S.tier];
-  if (!navigator.onLine) { $("#leadMsg").className = "lead-msg err"; $("#leadMsg").textContent = L.offline; return; }
-  const phone = normPhone(f.get("phone"));
-  if (!phone) { phoneError(true); $("#leadPhone").focus(); return; }
-  phoneError(false);
-  $("#leadPhone").value = prettyPhone(phone);
-  const msg = $("#leadMsg");
-  msg.className = "lead-msg"; msg.textContent = "";
-  $("#leadSend").disabled = true;
-  try {
-    const res = await fetch(API + "/api/lead", {
-      method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ name: f.get("name"), phone, when: f.get("when"), comment: f.get("comment"), city: S.inp.city, tier: S.tier, total: r?.total, area: r?.geo.floor, room: S.inp.room, lang: S.lang,
-        contact: S.contact || "call", link: S.results ? shareLink() : "", laborOnly: !!r?.laborOnly,
-        // без цен (не загрузились) квартиру не считаем — заявка всё равно уходит
-        flat: S.prices ? S.flat.map((x) => ({ room: x.inp.room, area: geometry(x.inp).floor, total: estimate(x.inp, S.tier, S.prices).total })) : [] }),
-    });
-    if (!res.ok) throw new Error(String(res.status));
-    msg.className = "lead-msg ok"; msg.textContent = L.leadOk;
-    setTimeout(() => msg.scrollIntoView({ block: "nearest", behavior: SM() }), 50);
-    if (S.results) {
-      const p = document.createElement("p"), a = document.createElement("a");
-      p.className = "lead-next"; p.textContent = L.leadNext + " ";
-      a.href = shareLink() + "&own"; a.textContent = shareLink().replace(/^https:\/\//, "").slice(0, 48) + "…"; a.target = "_blank"; a.rel = "noopener";
-      p.append(a); msg.append(p);
-    }
-    $("#leadSend").textContent = L.leadClose; $("#leadSend").disabled = false; S.leadDone = true;
-    // в следующий раз не вводить заново (хранится только в этом браузере)
-    try { localStorage.setItem(CONTACT_KEY, JSON.stringify({ name: f.get("name") || "", phone })); } catch {}
-    // кнопка «Отправить» становится «Готово» и закрывает окно — второй заявки по ней не уйдёт
-  } catch (e) {
-    // 400 — сервер не принял телефон; остальное (лимит, сбой хранилища) — не вина человека
-    msg.className = "lead-msg err"; msg.textContent = e.message === "400" ? L.leadErr : e.message === "429" ? L.leadLimit : L.leadBusy;
-    msg.scrollIntoView({ block: "nearest", behavior: SM() });
-    $("#leadSend").disabled = false;
-  }
-}
 
 // окно закрыли, пока в нём висит тост, — тост остаётся на странице (не исчезает вместе с окном)
 document.addEventListener("close", (e) => { const el = $("#toast"); if (el && e.target instanceof HTMLDialogElement && e.target.contains(el)) document.body.append(el); }, true);
@@ -2683,7 +2704,8 @@ function parseSum(v) {
 function parseSum1(s) {
   if (/млн|миллион|mln|тыс|мың|\d[mkк](?![a-zа-яё])/.test(s)) {
     let sum = 0;
-    for (const m of s.matchAll(/(\d+(?:[.,]\d+)?)(миллион[а-яё]*|млн|mln|m|тысяч[а-яё]*|тыс|мың|k|к)?/g)) sum += parseFloat(m[1].replace(",", ".")) * (/^(миллион|млн|mln|m)/.test(m[2] || "") ? 1e6 : m[2] ? 1e3 : 1);
+    let prev = 0; // «1 млн 200» — это 1,2 млн: голое число до 1000 после миллионов — тысячи
+    for (const m of s.matchAll(/(\d+(?:[.,]\d+)?)(миллион[а-яё]*|млн|mln|m|тысяч[а-яё]*|тыс|мың|k|к)?/g)) { const v = parseFloat(m[1].replace(",", ".")), k = /^(миллион|млн|mln|m)/.test(m[2] || "") ? 1e6 : m[2] ? 1e3 : prev === 1e6 && v < 1000 ? 1e3 : 1; sum += v * k; prev = k; }
     return Math.round(sum);
   }
   return +s.replace(/[^\d.,]/g, "").replace(/[.,]\d{1,2}$/, "").replace(/\D/g, "") || 0;
@@ -2752,9 +2774,12 @@ function renderBud(byUser = false) {
 }
 function checkQuote(byUser = false) {
   const L = t(), out = $("#quoteOut");
-  const q = parseSum($("#quoteIn").value);
+  const raw = $("#quoteIn").value, q = parseSum(raw);
   if (!S.results) return;
-  if (!(q >= 10000)) {
+  // «300 тыс без материалов», «материалсыз», «тек жұмысқа» — бригада назвала цену только работ: сравниваем с работами
+  const loW = /без\s*материал|только\s*(за\s*)?работ|материалсыз|тек\s*жұмыс/i.test(raw);
+  if (loW && !S.inp.laborOnly && q >= 10000) { const lo = $("#laborOnly"); lo.checked = true; lo.dispatchEvent(new Event("change", { bubbles: true })); }
+  if (!(q >= 10000) || q > 1e9) {
     if (byUser) { out.hidden = false; out.className = "quote-out bad"; out.textContent = L.quoteBad; }
     else out.hidden = true; // поле стёрли — старый вердикт про другую сумму не показываем
     return;
@@ -2772,7 +2797,7 @@ function checkQuote(byUser = false) {
     : q <= premium * 1.15 ? L.q.prem
     : L.q.tooHigh(pct(q, premium));
   out.hidden = false; out.className = "quote-out"; out.textContent = `${v} ${flat ? L.quoteNoteFlat(S.flat.length) : L.quoteNote}`;
-  $("#quoteIn").value = q.toLocaleString("ru-RU");
+  if (!loW) $("#quoteIn").value = q.toLocaleString("ru-RU"); // пометку «без материалов» не стираем
   if (byUser) track("quote_check");
 }
 
@@ -2848,19 +2873,19 @@ function downloadCsv() {
 }
 
 // ---------- WhatsApp: коротко + ссылка на эту смету (полный список в URL не влезет) ----------
-function waEstimate() {
+function waEstimate(to = "") { // to — номер мастера по ссылке ?m=: раньше ему уходил пустой чат без сметы
   if (!S.results) return;
   const L = t(), r = S.results[S.tier];
   if (S.flatEdit && S.flat.length > 1 && !S.photo && S.prices && S.flat.some((f) => f.id === S.flatEdit)) {
     const rows = S.flat.map((f) => `— ${L.rooms[f.inp.room] || ""} ${fmtNum(geometry(f.inp).floor)} м²: ${fmt(estimate(f.inp, S.tier, S.prices).total)}`);
     const txt = (activeBrand() ? brandLine(activeBrand()) + ". " : "") + `${L.estimateHead}: ${L.flatLead(L.flatRooms(S.flat.length), fmt(flatTotals()[S.tier]))} · ${L[S.flat[0].inp.city] || ""} · ${L.tiers[S.tier]}\n${rows.join("\n")}${flatTotals().save[S.tier] > 0 ? "\n" + L.flatJoin(fmt(flatTotals().save[S.tier])) : ""}`;
     track("wa");
-    window.open("https://wa.me/?text=" + encodeURIComponent(txt), "_blank", "noopener");
+    window.open(`https://wa.me/${to}?text=` + encodeURIComponent(txt), "_blank", "noopener");
     return;
   }
   const head = (activeBrand() ? brandLine(activeBrand()) + ". " : "") + `${L.estimateHead}: ${L.rooms[S.inp.room]} ${fmtNum(r.geo.floor)} м² · ${L[S.inp.city]} · ${L.tiers[S.tier]}${r.laborOnly ? ` · ${L.laborShort}` : ""}`;
   track("wa");
-  window.open("https://wa.me/?text=" + encodeURIComponent(L.waText(head, fmt(r.total), shareLink())), "_blank", "noopener");
+  window.open(`https://wa.me/${to}?text=` + encodeURIComponent(L.waText(head, fmt(r.total), shareLink())), "_blank", "noopener");
 }
 
 // ---------- нижняя панель (телефон): видна, пока настоящие кнопки заявки за экраном ----------
@@ -2894,7 +2919,7 @@ function watchActions() {
 // ---------- события ----------
 function bind() {
   for (const b of document.querySelectorAll(".lang button")) b.onclick = () => {
-    S.lang = b.dataset.lang; try { localStorage.setItem("lang", S.lang); } catch {} if (prevPic) showPrevPic(); if ($("#compare").classList.contains("spots-on")) { spotsOff(); setSlider(50); } applyLang(); if ($("#compare").classList.contains("stale")) $("#compare .tag-r").textContent = t().afterStale;
+    S.lang = b.dataset.lang; try { localStorage.setItem("lang", S.lang); } catch {} if (prevPic) showPrevPic(); renderAsk(); if ($("#compare").classList.contains("spots-on")) { spotsOff(); setSlider(50); } applyLang(); if ($("#compare").classList.contains("stale")) $("#compare .tag-r").textContent = t().afterStale;
   };
   $("#file").onchange = (e) => { loadPhoto(e.target.files[0]); e.target.value = ""; };
   $("#file").addEventListener("cancel", () => { S.haveIntent = 0; });
@@ -2977,6 +3002,9 @@ function bind() {
       if (n - last < 300 && Math.hypot(tc.clientX - lx, tc.clientY - ly) < 40) { e.preventDefault(); zoomToggle(tc); last = 0; }
       else { last = n; lx = tc.clientX; ly = tc.clientY; }
     }); }
+  $("#askDraw")?.addEventListener("click", askAct);
+  $("#badPic")?.addEventListener("click", () => { const box = $("#badBox"); if (!box) return; box.hidden = !box.hidden; if (!box.hidden) { box.innerHTML = `<p>${t().badAsk}</p>` + Object.entries(t().badWhy).map(([k, v]) => `<button type="button" class="chip-btn" data-why="${k}">${v}</button>`).join(""); box.querySelector("button")?.focus(); } });
+  $("#badBox")?.addEventListener("click", (e) => { const w = e.target.closest("[data-why]")?.dataset.why; if (w) badSend(w); });
   $("#retry").onclick = () => { if (S.rendering || S.analyzing) return toast(S.analyzing ? t().analyzing : t().rendering); render(S.style, true); };
   $("#styles").onclick = (e) => { const b = e.target.closest("button"); if (b) { track("style"); render(b.dataset.v); } };
   $("#citySeg").onclick = (e) => { const b = e.target.closest("button"); if (b) { S.inp.city = b.dataset.v; S.cityPicked = true; if (S.flat.length && (S.flatEdit || S.photo) && !S.shared) { S.flat.forEach((f) => (f.inp.city = S.inp.city)); saveFlat(); } syncForm(); recalc(); } };
@@ -2994,7 +3022,7 @@ function bind() {
     buildScope(); syncForm(); recalc();
   };
   $("#wallSeg").onclick = (e) => { const b = e.target.closest("button"); if (b) { S.inp.scope = { ...(S.inp.scope || defaultScope(S.inp)), wallFinish: b.dataset.v }; syncForm(); recalc(); } };
-  $("#scope").onchange = (e) => { const k = e.target.dataset.k; if (k) { S.inp.scope = { ...(S.inp.scope || defaultScope(S.inp)), [k]: e.target.checked }; syncForm(); recalc(); } };
+  $("#scope").onchange = (e) => { const k = e.target.dataset.k; if (k) { S.inp.scope = { ...(S.inp.scope || defaultScope(S.inp)), [k]: e.target.checked }; if (k === "walls" && !e.target.checked && S.inp.haveDesign?.wall && S.inp.haveDesign.wall !== "auto") { S.inp.haveDesign = { ...S.inp.haveDesign, wall: "auto" }; renderDesign(); } syncForm(); recalc(); } };
   $("#ceilSeg").onclick = (e) => { const b = e.target.closest("button"); if (b) { S.inp.scope = { ...defaultScope(S.inp), ...(S.inp.scope || {}), ceilingType: b.dataset.v }; syncForm(); recalc(); } };
   $("#check").oninput = (e) => {
     if (e.target.matches("#areaIn")) return fromArea();
@@ -3040,7 +3068,6 @@ function bind() {
   });
   // таблица цен на главной: Астана / Алматы
   $("#priceTable").addEventListener("click", (e) => { const b = e.target.closest("[data-city]"); if (b && S.prices) { S.ptCity = b.dataset.city; if (!S.cityPicked && !$("#hero").hidden) { S.inp.city = S.ptCity; S.cityPicked = true; } renderDemo(); $(`#priceTable [data-city="${S.ptCity}"]`)?.focus(); } });
-  $("#contactSeg").onclick = (e) => { const b = e.target.closest("button"); if (b) { S.contact = b.dataset.v; setSeg("#contactSeg", S.contact); } };
   $("#fb").onclick = (e) => {
     const b = e.target.closest("button"); if (!b) return;
     track(b.dataset.v === "yes" ? "fb_yes" : "fb_no");
@@ -3132,7 +3159,7 @@ function bind() {
     if (prev !== S.inp.room && S.photo) {
       if (S.renders[renderKey()]) { dropToast(); render(S.style); } // для этой комнаты уже нарисовано — показываем бесплатно
       else if (drawingNow()) { singleView(); dropToast(); S.pending = null; busy("rendering"); }
-      else { singleView(); toast(t().roomRedraw(t().rooms[S.inp.room]), { label: t().roomRedrawBtn, ms: 12000, fn: () => render(S.style) }); }
+      else { singleView(); render(S.style); }
     }
   };
   for (const st of document.querySelectorAll(".stepper")) st.onclick = (e) => {
@@ -3167,11 +3194,10 @@ function bind() {
   if ($("#videoBtn")) $("#videoBtn").onclick = makeVideo;
   $("#leadBtn").onclick = () => {
     const sb = brandContact();
-    if (sb) { track("brand_contact"); window.open(sb.href, "_blank", "noopener"); return; }
+    if (sb) { track("brand_contact"); if (S.results) waEstimate(sb.to); else window.open(sb.href, "_blank", "noopener"); return; }
     // сети бригад нет — не собираем заявки, а помогаем отправить смету своему мастеру
     waEstimate();
   };
-  $("#leadPhone").addEventListener("blur", () => { const p = normPhone($("#leadPhone").value); if (p) { $("#leadPhone").value = prettyPhone(p); phoneError(false); } });
   $("#noPhotoBtn").onclick = () => { if (!keepLast()) return; startManual(); focusHead(); };
   // «Проверить ответ ChatGPT»: прошлый расчёт или смета без фото → открытая сверка по строчкам, курсор в поле
   if ($("#vsCheck")) $("#vsCheck").onclick = async () => { // старая страница из кэша — без кнопки, скрипт не падает
@@ -3226,6 +3252,7 @@ function bind() {
   $("#haveList").onchange = (e) => {
     const k = e.target.dataset.hk; if (!k) return;
     S.inp.scope = { ...(S.inp.scope || defaultScope(S.inp)), [k]: e.target.checked };
+    if (k === "walls" && !e.target.checked && S.inp.haveDesign?.wall && S.inp.haveDesign.wall !== "auto") { S.inp.haveDesign = { ...S.inp.haveDesign, wall: "auto" }; renderDesign(); } // стены не трогаем — и цвет на картинке не рисуем
     buildScope(); syncForm(); recalc();
     $(`#haveList input[data-hk="${k}"]`)?.focus();
     if (!S.haveImpTracked) { S.haveImpTracked = true; track("have_improve"); }
@@ -3319,8 +3346,6 @@ function bind() {
   $("#packs").onclick = (e) => { const b = e.target.closest("[data-pack]"); if (b) choosePack(b.dataset.pack); };
   $("#dockLead").onclick = () => $("#leadBtn").click();
   $("#dockSum").onclick = () => $("#budget").scrollIntoView({ behavior: SM(), block: "start" });
-  $("#leadClose").onclick = () => $("#lead").close();
-  $("#leadForm").onsubmit = sendLead;
 }
 
 bind();
@@ -3364,7 +3389,7 @@ if (S.viaNew) track("master_open");
 // после оплаты: стиль, на котором открылось окно оплаты, — кнопкой в тосте
 function wantToast(msg) {
   const w = S.payWant; S.payWant = null;
-  if (w && w.gen === S.gen && S.photo && !S.renders[renderKey(w.style)]) toast(msg, { label: t().payWantBtn(t().styles[w.style] || w.style), ms: 20000, fn: () => { S.style = w.style; syncForm(); render(w.style); } });
+  if (w && w.gen === S.gen && S.photo && !S.renders[renderKey(w.style)]) toast(msg, { label: t().payWantBtn(t().styles[w.style] || w.style), ms: 20000, fn: () => { S.style = w.style; syncForm(); render(w.style, false, undefined, true); } });
   else toast(msg, { ms: 9000 });
 }
 function paidN(d) { try { const p = JSON.parse(localStorage.getItem("remont:payStart") || "null"); if (+p?.pk > 0) return +p.pk; } catch {} return d; }
@@ -3414,8 +3439,9 @@ const goFlatHash = (m) => (m[3] ? startZhk(m[3], +m[4], m[5]) : startFlat(+m[1],
 // логотип из сметы ведёт на главный экран (?home): прошлый расчёт не открываем сами, а предлагаем кнопкой «Вернуться к расчёту»
 // то же, если пришли на главную с наших внутренних страниц (логотип, «Ремонт по фото» в крошках, «Сфотографировать комнату»)
 const fromInner = (() => { try { if (performance.getEntriesByType("navigation")[0]?.type !== "navigate") return false; /* F5 и «назад» помнят старый referrer — там расчёт открываем */ const r = new URL(document.referrer); return r.origin === location.origin && !/^\/(kk\/?)?(index\.html)?$/.test(r.pathname) && !/^\/admin/.test(r.pathname); } catch { return false; } })();
-const wentHome = new URLSearchParams(location.search).has("home") || fromInner;
-if (wentHome) try { const u = new URL(location.href); u.searchParams.delete("home"); history.replaceState(history.state, "", u.pathname + u.search + u.hash); } catch {}
+// флаг «главная» живёт и в history.state: «Назад → Вперёд → Назад» грузит запись без ?home — раньше открывался расчёт (15.12)
+const wentHome = new URLSearchParams(location.search).has("home") || fromInner || !!history.state?.home;
+if (wentHome) try { const u = new URL(location.href); u.searchParams.delete("home"); history.replaceState({ ...(history.state || {}), home: 1 }, "", u.pathname + u.search + u.hash); } catch {}
 function showLastBack() {
   let d = null; try { d = JSON.parse(localStorage.getItem(SAVE_KEY) || "null"); } catch {}
   const btn = $("#lastBack");
@@ -3514,7 +3540,7 @@ window.addEventListener("popstate", () => { if (!S.shared && S.sharedFromHero &&
 // Теперь: открыто окно (оплата, заявка, «Крупно») — «Назад» его закрывает; на смете — первый экран, расчёт остаётся («Вернуться к расчёту»)
 (() => {
   const st = () => history.state || {};
-  const push = (k) => { try { history.pushState({ ...st(), rw: k }, "", location.href); } catch {} };
+  const push = (k) => { try { const { home, ...rest } = st(); history.pushState({ ...rest, rw: k }, "", location.href); } catch {} }; // флаг «главная» — только у записи главной
   new MutationObserver(() => { if (!$("#work").hidden && !S.shared && !location.hash && !st().rw) push("work"); }).observe($("#work"), { attributes: true, attributeFilter: ["hidden"] });
   if (!$("#work").hidden && !S.shared && !location.hash && !st().rw) push("work");
   for (const d of document.querySelectorAll("dialog")) {

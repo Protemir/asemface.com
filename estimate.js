@@ -20,7 +20,7 @@ const DEF = {
 const POINTS = { kitchen: 8, living: 6, bedroom: 5, kids: 5, office: 6, hallway: 3, bathroom: 3, other: 4 };
 
 // выработка бригады в день (на одного мастера) и сушка
-export const RATE = { waterproof: 15, putty_ceiling: 17, paint_ceiling: 30, demolition: 30, screed: 20, plaster_walls: 18, putty_walls: 25, paint_walls: 45, wallpaper_hang: 25, laminate_lay: 25, skirting_mount: 40, tile_lay: 5, door_install: 2, electric_point: 8, light_install: 10 };
+export const RATE = { waterproof: 15, putty_ceiling: 17, paint_ceiling: 30, demolition: 30, screed: 20, plaster_walls: 18, putty_walls: 25, paint_walls: 45, wallpaper_hang: 25, laminate_lay: 25, skirting_mount: 40, tile_lay: 5, door_install: 2, electric_point: 8, cable_lay: 6, light_install: 10 };
 const CREW = { econ: 1, mid: 2, premium: 2 };
 const CARE = { econ: 1, mid: 1, premium: 0.85 }; // премиум делают медленнее и аккуратнее
 
@@ -65,8 +65,24 @@ export function estimate(inp, tier, P) {
   const mat = (id, qtyBase, opts = {}) => {
     const m = P.materials?.[id];
     if (!m || !(qtyBase > 0)) return;
-    const t = m.tiers?.[tier] || m.tiers?.mid;
+    let t = m.tiers?.[tier] || m.tiers?.mid;
     if (!t) return;
+    let b = buy(m, t, qtyBase, opts);
+    if (!b) return;
+    const own = +inp.prices?.[`${id}@${tier}`];
+    const custom = own > 0 && own < 1e8;
+    // фасовка: товар уровня выше бывает дешевле на этот объём (подложка 10,5 м² против рулона 35 м², клей на 30 м² против двух пачек на 25 м²) —
+    // берём его, чтобы эконом не выходил дороже среднего. Краску и обои не меняем: их объём считан по расходу и рулону своего уровня
+    if (!custom && b.packSize && id !== "paint" && id !== "wallpaper") for (const up of TIERS.slice(TIERS.indexOf(tier) + 1)) {
+      const t2 = m.tiers?.[up], b2 = t2 && buy(m, t2, qtyBase, opts);
+      if (b2 && b2.packSize && Math.round(b2.qty * b2.price) < Math.round(b.qty * b.price)) { t = t2; b = b2; }
+    }
+    let { qty, price } = b; const { unit, packWord, packLabel, packSize } = b;
+    if (custom) price = Math.round(own);
+    mats.push({ id, name: m.name, product: t.product, unit, packWord, packLabel, qty, price, sum: Math.round(qty * price), url: t.url, verified: !!t.verified, custom, note: opts.note, base: qtyBase, pack: packSize || 0 });
+  };
+  // сколько упаковок товара t и почём (без своей цены человека)
+  const buy = (m, t, qtyBase, opts) => {
     const pack = t.pack || m.pack || {};
     const per = opts.per;
     const packSize = per && pack[per];
@@ -85,19 +101,16 @@ export function estimate(inp, tier, P) {
       unit = (t.price_unit || m.unit || "шт").split(" (")[0];
       if (per === undefined && pack.m && t.price_unit !== "м" && /бухт|упак/.test(t.price_unit || "")) { price = Math.round(price / pack.m); unit = "м"; }
     }
-    if (!(price > 0) || !(qty > 0)) return;
+    if (!(price > 0) || !(qty > 0)) return null;
     if (packSize) packLabel = fmtPack(packSize, per);
-    const own = +inp.prices?.[`${id}@${tier}`];
-    const custom = own > 0 && own < 1e8;
-    if (custom) price = Math.round(own);
-    mats.push({ id, name: m.name, product: t.product, unit, packWord, packLabel, qty, price, sum: Math.round(qty * price), url: t.url, verified: !!t.verified, custom, note: opts.note, base: qtyBase, pack: packSize || 0 });
+    return { qty, price, unit, packWord, packLabel, packSize };
   };
-  const work = (id, qty) => {
+  const work = (id, qty, extra) => {
     const L = P.labor?.[id];
     if (!L || !(qty > 0)) return;
     const rate = +(L[city]?.[tier] ?? L.astana?.[tier]);
     if (!(rate > 0)) return;
-    labor.push({ id, name: L.name, unit: L.unit, qty: r1(qty), rate, sum: Math.round(r1(qty) * rate) });
+    labor.push({ id, name: L.name, unit: L.unit, qty: r1(qty), rate, sum: Math.round(r1(qty) * rate), ...extra });
   };
   const workK = (id, src, qty, k) => {
     const L = P.labor?.[src];
@@ -118,7 +131,8 @@ export function estimate(inp, tier, P) {
   const apronArea = kitchen && s.apron ? Math.min(r1(Math.min(3.6, Math.max(+inp.length, +inp.width)) * 0.65), r1(g.walls)) : 0;
   let demo = 0;
   if (c === "needs_full") demo = (s.floor ? g.floor : 0) + (s.walls ? g.walls : apronArea); // фартук входит в площадь стен
-  else if (c === "needs_cosmetic" || c === "good") demo = (s.floor ? g.floor : 0) + (s.walls && bath ? g.walls : 0) + apronArea; // старую плитку перед новой снимают
+  else if (c === "needs_cosmetic" || c === "good") demo = (s.floor ? g.floor : 0) + (s.walls && bath ? g.walls : 0) + apronArea // старую плитку перед новой снимают
+    + (s.walls && !bath && hasWallpaper(inp) ? Math.max(0, g.walls - apronArea) : 0); // и старые обои перед покраской или новыми обоями (walls_now из анализа фото)
   if (demo > 0) { work("demolition", demo); work("debris", 1); }
 
   // --- пол ---
@@ -152,12 +166,12 @@ export function estimate(inp, tier, P) {
     const plasterArea = g.walls * plasterShare;
     if (plasterArea > 0) {
       mat("plaster", plasterArea * cons("plaster", "plaster_kg_m2"), { per: "kg" });
-      work("plaster_walls", plasterArea);
+      work("plaster_walls", plasterArea, plasterShare < 1 ? { share: plasterShare } : undefined); // share: объём — допущение «часть стен», сверка сметы бригады сравнит с полной площадью
     }
     if (finishWalls > 0) {
       const puttyShare = inp.whitebox ? 0.5 : c === "good" ? 0.3 : (c === "needs_cosmetic" && tier === "econ") ? 0.5 : 1;
       puttyArea += finishWalls * puttyShare;
-      work("putty_walls", finishWalls * puttyShare);
+      work("putty_walls", finishWalls * puttyShare, puttyShare < 1 ? { share: puttyShare } : undefined);
       primerArea += finishWalls * 2;
       if (s.wallFinish === "wallpaper") {
         const wp = P.materials?.wallpaper, wpk = wp?.tiers?.[tier]?.pack || wp?.pack || {};
@@ -221,17 +235,19 @@ export function estimate(inp, tier, P) {
     mat("socket", pts);
     if (!inp.whitebox) mat("cable", pts * (+P.materials?.cable?.consumption?.per_point || 8)); // берём метражом, не бухтой
     work("electric_point", pts);
+    if (!inp.whitebox) work("cable_lay", pts); // кабель покупаем — значит, его и прокладывают: штроба, гофра, заделка (аудит 15.12)
   }
   if (s.ceiling || s.electric) {
     // в санузле люстры нет — даже в экономе ставим хотя бы 2 точечных
     const stretch = s.ceiling && s.ceilingType !== "paint";
     // точечные встраиваются в натяжной потолок; в бетон — нет, там один светильник
     // санузел: люстры нет никогда — 2 светильника (в бетонный потолок — накладные), в натяжной — по площади
-    const spots = bath ? (stretch && tier !== "econ" ? Math.max(2, Math.round(g.floor / (tier === "premium" ? 2.5 : 4))) : 2)
-      : !stretch ? 0 : tier === "econ" ? 0 : Math.max(2, Math.round(g.floor / (tier === "premium" ? 2.5 : 4)));
-    const lamp = bath || (spots && g.floor < 6) ? 0 : 1; // маленькая прихожая с точечными — люстра там лишняя
+    // встраиваемые точечные — только в натяжной; крашеный или прежний потолок санузла — один потолочный светильник
+    const spots = !stretch ? 0 : bath ? (tier !== "econ" ? Math.max(2, Math.round(g.floor / (tier === "premium" ? 2.5 : 4))) : 2)
+      : tier === "econ" ? 0 : Math.max(2, Math.round(g.floor / (tier === "premium" ? 2.5 : 4)));
+    const lamp = (bath && stretch) || (spots && g.floor < 6) ? 0 : 1; // маленькая прихожая с точечными — люстра там лишняя
     if (spots) mat("spotlight", spots);
-    if (lamp) mat("lamp", 1);
+    if (lamp) mat(bath ? "bath_light" : "lamp", 1); // в санузел — влагозащищённый накладной, не люстра
     work("light_install", spots + lamp);
   }
 
@@ -294,6 +310,11 @@ export const RESERVES = [0, 0.05, 0.1];
 // null, "" и NaN из старых сохранений — это «не выбрано» (10 %), а не «без запаса»
 export const reserveRate = (inp) => (typeof inp.reserve === "number" && RESERVES.includes(inp.reserve) ? inp.reserve : typeof inp.reserve === "string" && inp.reserve !== "" && RESERVES.includes(+inp.reserve) ? +inp.reserve : 0.1);
 
+// стены сейчас в обоях: walls_now из анализа фото («обои», «старые обои на стенах»); «без обоев», «обои сняты» — нет
+export const hasWallpaper = (inp) => {
+  const w = String(inp.wallsNow ?? inp.walls_now ?? "").toLowerCase();
+  return /обо[иейяю]|обой|тұсқағаз|wallpaper/.test(w) && !/без\s+обо|нет\s+обо|обо\S*\s+(?:нет|снят|содран|убран)/.test(w);
+};
 const fmtPack = (n, per) => `${String(Math.round(n * 100) / 100).replace(".", ",")} ${{ m2: "м²", kg: "кг", l: "л", m: "м" }[per] || ""}`;
 const r1 = (x) => Math.round(x * 10) / 10;
 const round1000 = (x) => Math.round(x / 1000) * 1000;
@@ -302,7 +323,7 @@ const round1000 = (x) => Math.round(x / 1000) * 1000;
 // Длительность этапов — по выработке RATE; r.days = plan().total (одно число везде).
 const STAGES = [
   { key: "demo", work: ["demolition", "debris"], buy: [] },
-  { key: "electric", work: ["electric_point"], buy: ["cable"] },
+  { key: "electric", work: ["electric_point", "cable_lay"], buy: ["cable"] },
   { key: "plaster", work: ["plaster_walls"], buy: ["plaster", "primer"], dry: (t) => 2 },
   { key: "screed", work: ["screed"], buy: [], dry: (t) => (t === "econ" ? 5 : 7) },
   { key: "waterproof", work: ["waterproof"], buy: ["waterproof"], dry: () => 1 }, // санузел: 2 слоя и сутки сушки до плитки
@@ -311,7 +332,7 @@ const STAGES = [
   { key: "finish", work: ["paint_walls", "paint_ceiling", "wallpaper_hang"], buy: ["paint", "wallpaper", "wallpaper_glue"] },
   { key: "ceiling", work: ["stretch_ceiling"], buy: ["stretch_ceiling"], fixed: 1 },
   { key: "floor", work: ["laminate_lay", "skirting_mount"], buy: ["laminate", "underlay", "skirting"] },
-  { key: "final", work: ["door_install", "light_install"], buy: ["door", "socket", "spotlight", "lamp"] },
+  { key: "final", work: ["door_install", "light_install"], buy: ["door", "socket", "spotlight", "lamp", "bath_light"] },
 ];
 export function plan(r) {
   const tier = r.tier;

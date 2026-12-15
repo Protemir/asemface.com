@@ -5,7 +5,8 @@
     "materials_source": "Kaspi Магазин, город Астана (c=710000000). Цена = минимальная цена продавцов на карточке товара в выдаче Kaspi на 28.11.2026, пересверено 04.12.2026 (изменились 7 позиций). Ламинат, SPC и плитка на Kaspi продаются кратно упаковке, но цена указана за м² (price_unit = м²); pack_price = цена × м² в упаковке. Leroy Merlin KZ (leroymerlin.kz) недоступен — домен не резолвится.",
     "verified_meaning": "verified=true — цену видел сам на странице Kaspi (карточка в выдаче Астаны или страница товара). verified=false — оценка, источник в поле source.",
     "almaty_materials": "Цены материалов собраны для Астаны. Сверил только один товар: Kronospan Expert Choice в Алматы стоил 3500 ₸/м² против 3950 ₸/м² в Астане (−11%). Для Алматы можно брать те же цены или коэффициент ~0.9–1.0, но это не проверено по всем позициям.",
-    "labor_note": "Работы — без материалов. econ = частные мастера (нижняя граница/медиана по profi.kz и объявлениям), mid = медиана прайсов компаний, premium = верх диапазона profi.kz / прайсы компаний «под ключ». Значения округлены до 50 ₸."
+    "labor_note": "Работы — без материалов. econ = частные мастера (нижняя граница/медиана по profi.kz и объявлениям), mid = медиана прайсов компаний, premium = верх диапазона profi.kz / прайсы компаний «под ключ». Значения округлены до 50 ₸.",
+    "audit_2026_12_15": "Аудит 15.12.2026: Kaspi отдавал 429/капчу — цены Kaspi сверены по аналогам на satu.kz и др., сами карточки Kaspi не открывались. Изменены: waterproof.premium, wallpaper_glue.premium, paint.premium.url, labor.demolition.tile mid, labor.waterproof Алматы. Подробности — price-audit-15-12.md"
   },
   "materials": {
     "waterproof": {
@@ -41,17 +42,19 @@
         },
         "premium": {
           "product": "Ceresit CL 51, 15 кг + лента CL 152",
-          "price": 36000,
+          "price": 43000,
           "price_unit": "ведро",
           "pack": {
             "kg": 15
           },
           "url": "",
-          "verified": false
+          "verified": false,
+          "source": "satu.kz 15.12.2026: CL 51 15 кг 26 130–36 150 (медиана ≈30 700, напр. https://satu.kz/p75270595-ceresit-elastichnaya-gidroizolyatsionnaya.html 30 715); лента CL 152 10 м 8 396–17 445 (https://satu.kz/p57712274-lenta-dlya-gidroizolyatsii.html 12 000, https://satu.kz/p56473226-ceresit-cl152-lenta.html 14 576) → в сумме ≈43 000"
         }
       },
       "sources": [
-        "https://satu.kz/Tserezit-51.html (Ceresit CL 51, 15 кг: 28 500–36 150 ₸, 12.2026)"
+        "https://satu.kz/Tserezit-51.html (Ceresit CL 51, 15 кг: 28 500–36 150 ₸, 12.2026)",
+        "https://satu.kz/search?search_term=ceresit%20cl%20152 (лента CL 152, 10 м: 8 396 / 12 000 / 14 576 / 17 445 ₸, 15.12.2026)"
       ]
     },
     "laminate": {
@@ -369,8 +372,9 @@
           },
           "consumption_per_m2": 0.1,
           "consumption_unit": "л на 1 слой (8–12 м²/л по карточке)",
-          "url": "https://www.olx.kz/d/obyavlenie/tikkurila-harmony-2-7-l-belyy-tsvet-IDr176k.html",
-          "verified": false
+          "url": "https://satu.kz/p133002273-akrilatnaya-interernaya-kraska.html",
+          "verified": false,
+          "source": "15.12.2026: прежняя ссылка OLX отдаёт 410 (объявление снято). satu.kz, ТОО «АРСА и К»: Tikkurila «Гармония» 2,7 л — 35 990 ₸; Harmony Care 2,7 л база A — 34 000 ₸ (https://satu.kz/p134306182-kraska-tikkurila-akrilovaya.html)"
         }
       }
     },
@@ -445,7 +449,8 @@
             "m2": 25
           },
           "url": "",
-          "verified": false
+          "verified": false,
+          "source": "15.12.2026: Quelyd Спец-Флизелин 300 г 1 226–2 082 ₸, Metylan Экстра Комфорт 200 г 1 220 ₸, PUFAS 300 г 2 100 ₸ (satu.kz)"
         },
         "mid": {
           "product": "Metylan Флизелин Экстра Комфорт, 300 г",
@@ -455,17 +460,19 @@
             "m2": 30
           },
           "url": "",
-          "verified": false
+          "verified": false,
+          "source": "15.12.2026: Metylan Флизелин Экстра Комфорт 300 г — 2 550 ₸ (Строймаркет плюс, satu.kz https://satu.kz/almaty/Metylan.html); по техкарте 300 г хватает на 42–54 м² винила на флизелине — «30 м²» с запасом"
         },
         "premium": {
           "product": "Metylan Флизелин Ультра Премиум, 250 г",
-          "price": 3500,
+          "price": 3000,
           "price_unit": "пачка",
           "pack": {
             "m2": 30
           },
           "url": "",
-          "verified": false
+          "verified": false,
+          "source": "15.12.2026: Metylan Флизелин Ультра Премиум — 3 000 ₸ (Золотые Ворота), ≈2 700 ₸ (satu.kz)"
         }
       }
     },
@@ -853,6 +860,37 @@
           "verified": true
         }
       }
+    },
+    "bath_light": {
+      "name": "Светильник для санузла (накладной, влагозащищённый IP44)",
+      "unit": "шт",
+      "pack": null,
+      "tiers": {
+        "econ": {
+          "product": "Накладной светильник IP44, LED 12–18 Вт",
+          "price": 6500,
+          "price_unit": "шт",
+          "url": "https://kaspi.kz/shop/search/?text=%D1%81%D0%B2%D0%B5%D1%82%D0%B8%D0%BB%D1%8C%D0%BD%D0%B8%D0%BA%20%D0%BD%D0%B0%D0%BA%D0%BB%D0%B0%D0%B4%D0%BD%D0%BE%D0%B9%20IP44",
+          "verified": false,
+          "source": "оценка 15.12.2026 — Kaspi был недоступен; satu.kz: IP44-светильники 6–12 тыс. ₸"
+        },
+        "mid": {
+          "product": "Накладной светильник-цилиндр IP44, LED 20 Вт",
+          "price": 11400,
+          "price_unit": "шт",
+          "url": "https://satu.kz/Spot-tsilindr.html",
+          "verified": false,
+          "source": "satu.kz: Barrel 20W 4000K IP44 — 11 390 ₸"
+        },
+        "premium": {
+          "product": "Дизайнерский потолочный светильник IP44 для ванной",
+          "price": 24000,
+          "price_unit": "шт",
+          "url": "https://kaspi.kz/shop/search/?text=%D1%81%D0%B2%D0%B5%D1%82%D0%B8%D0%BB%D1%8C%D0%BD%D0%B8%D0%BA%20%D0%BD%D0%B0%D0%BA%D0%BB%D0%B0%D0%B4%D0%BD%D0%BE%D0%B9%20IP44",
+          "verified": false,
+          "source": "оценка 15.12.2026 — брендовые IP44 (Maytoni, Eglo) 18–35 тыс. ₸"
+        }
+      }
     }
   },
   "labor": {
@@ -865,14 +903,17 @@
         "premium": 3000
       },
       "almaty": {
-        "econ": 1300,
-        "mid": 1800,
-        "premium": 2700
+        "econ": 1500,
+        "mid": 2000,
+        "premium": 3000
       },
       "sources": [
-        "оценка 14.12.2026: около трети цены укладки плитки (tile_lay); бригады обычно берут 1 500–3 000 ₸/м²"
+        "https://remontcrm.kz/work/nanesenie-obmazochnoi-polimernoi-gidroizolyatsii (Алматы, 43 сметы, 12.2026: полимерная обмазочная 2 000–3 000 ₸/м²)",
+        "https://remontcrm.kz/work/nanesenie-obmazochnoi-tsementnoi-gidroizolyatsii (Алматы: цементная обмазочная 1 500–2 500 ₸/м²)",
+        "https://profi.kz/geo-alm/remont/izolyacionnye-raboty/gidroizolyaciya/price/ (Алматы: гидроизоляция пола в ванной 800–5 000 ₸/м²)",
+        "https://osnovakz.kz/p81775122-gidroizolyatsiya.html (Астана: 2 500 ₸/м², тип не указан)"
       ],
-      "note": "без замеров цен бригад — проверить по сметам"
+      "note": "15.12.2026: Алматы выставлен по сметам remontcrm (1 500–3 000). По Астане один источник (2 500) — оставлены прежние 1 500/2 000/3 000, проверить по сметам бригад"
     },
     "demolition": {
       "name": "Демонтаж старых покрытий (ламинат/линолеум, обои, плитка — в среднем)",
@@ -898,20 +939,22 @@
         "unit": "м²",
         "astana": {
           "econ": 855,
-          "mid": 2400,
+          "mid": 1200,
           "premium": 4000
         },
         "almaty": {
           "econ": 1000,
-          "mid": 2500,
+          "mid": 1200,
           "premium": 4000
         },
-        "note": "эконом и премиум — края вилки источников, средний — её середина",
-        "checked": "2026-12-08",
+        "note": "эконом — прайс компании (proff-remont 855), премиум — верх вилки мастеров profi.kz (4 000), средний — по прайсам компаний и объявлениям 800–1 200 (как в labor_note), а не середина вилки profi",
+        "checked": "2026-12-15",
         "sources": [
           "https://astana.proff-remont.kz/ceny/ (Астана: демонтаж плитки со стен 855 ₸/м²)",
           "https://profi.kz/remont/professionalnaya-ukladka-plitki/price/ (Астана: демонтаж плитки 1000–4000 ₸/м², 34 мастера)",
-          "https://profi.kz/geo-alm/remont/professionalnaya-ukladka-plitki/price/ (Алматы: демонтаж плитки 1000–4000 ₸/м², 54 мастера)"
+          "https://profi.kz/geo-alm/remont/professionalnaya-ukladka-plitki/price/ (Алматы: демонтаж плитки 1000–4000 ₸/м², 54 мастера)",
+          "https://remontcrm.kz (Алматы, сметы 12.2026: демонтаж плитки со стен и пола 800–1 000 ₸/м²)",
+          "https://www.olx.kz/d/obyavlenie/ukladka-plitki-kafelya-v-almaty-IDnQBnZ.html (Алматы: демонтаж плитки от 1 200 ₸/м², 12.2026)"
         ]
       },
       "wallpaper": {
@@ -1169,7 +1212,7 @@
         "https://profi.kz/remont/electromontajnye-raboty/price/ (Астана 800–5000 ₸/шт)",
         "https://profi.kz/geo-alm/remont/electromontajnye-raboty/price/ (Алматы розетки/выключатели 1000–5000 ₸/шт)"
       ],
-      "note": "без штробления и прокладки кабеля; новая точка «с нуля» (штроба + кабель + подрозетник) у бригад обычно 3000–6000 ₸ — это оценка, прямых прайсов не нашёл"
+      "note": "без штробления и прокладки кабеля. Новая точка «под ключ» (штроба + кабель + подрозетник + механизм) — 3 500–5 000 ₸ и выше: sultanconstruction.kz от 3 500, electric-astana.kz от 5 000 (Астана), ilt.kz и pro-electric.kz от 3 500 (Алматы), 15.12.2026. В смете такой строки нет — см. аудит 15.12"
     },
     "light_install": {
       "name": "Установка светильника (точечный / люстра — в среднем)",
@@ -1190,6 +1233,26 @@
         "https://www.alma-potolok.kz/price.html (Алматы: люстра от 2000, спот в натяжной потолок от 3000 ₸)",
         "https://profi.kz/geo-alm/remont/electromontajnye-raboty/price/ (Алматы люстры 1000–10 000, светильники 2500–10 000 ₸)"
       ]
+    },
+    "cable_lay": {
+      "name": "Прокладка кабеля к точке: штроба, кабель в гофре, заделка штробы",
+      "unit": "шт",
+      "astana": {
+        "econ": 2500,
+        "mid": 3500,
+        "premium": 5000
+      },
+      "almaty": {
+        "econ": 2500,
+        "mid": 3500,
+        "premium": 5000
+      },
+      "sources": [
+        "sultanconstruction.kz — электроточка под ключ от 3 500 ₸",
+        "electric-astana — точка под ключ от 5 000 ₸",
+        "ilt.kz, pro-electric — от 3 500 ₸"
+      ],
+      "note": "Аудит 15.12.2026: точка «под ключ» 3 500–5 000+ ₸ = установка (electric_point) + прокладка; ставится только когда в смете покупается кабель (не предчистовая)."
     }
   },
   "ai_pricing": {
