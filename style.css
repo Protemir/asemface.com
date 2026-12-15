@@ -127,6 +127,18 @@ label.ghost:has(input:focus-visible) { outline: 3px solid var(--warm); outline-o
 .compare.single .after-wrap, .compare.single .handle, .compare.single .tag-r, .compare.single input[type=range] { display: none; }
 .tag { z-index: 2; }
 .tag-r { left: auto; right: 10px; background: var(--accent); }
+/* 15.12: шторка не ловит пальцы — двигается только стрелками с клавиатуры; «Было | Стало» — кнопки, держите картинку — видно «было» */
+.compare input[type=range] { inset: auto 0 0 0; height: 1px; pointer-events: none; cursor: default; }
+.compare .handle { display: none; }
+.compare .after-wrap { transition: clip-path .28s ease; }
+.compare.revealing .after-wrap { transition: none; }
+#compare button.tag { border: 0; cursor: pointer; font: inherit; font-size: 13px; font-weight: 600; min-height: 32px; padding: 5px 12px; color: #fff; touch-action: manipulation; }
+#compare button.tag::before { content: ""; position: absolute; inset: -8px -6px; }
+#compare button.tag[aria-pressed="false"] { background: rgba(0, 0, 0, .38); opacity: .9; }
+#compare button.tag-l[aria-pressed="true"] { background: rgba(0, 0, 0, .78); }
+#compare button.tag:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.compare.single button.tag-l { pointer-events: none; }
+.compare img { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
 .busy { position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: rgba(31, 28, 24, .45); color: #fff; font-weight: 600; text-align: center; padding: 16px; }
 .spin { width: 40px; height: 40px; border-radius: 50%; border: 4px solid rgba(255,255,255,.35); border-top-color: #fff; animation: spin 0.9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -1153,3 +1165,15 @@ html.adm body { padding-top: 18px; } html.adm .top { top: 18px; }
 @media (prefers-color-scheme: dark) { .ask-warn { background: #3a2a12; color: #f3d9b1; } }
 
 .ask-draw .ask-note{margin:.4rem 0 0;font-size:.85rem;color:var(--muted,#667)}
+
+/* «Восстановить покупку» в окне оплаты (15.12) */
+.restore{margin-top:.6rem;font-size:.9rem}
+.restore summary{cursor:pointer;color:var(--muted);text-decoration:underline;text-underline-offset:3px}
+.restore form{margin-top:.5rem;display:grid;gap:.35rem}
+.restore label{font-size:.85rem;color:var(--muted)}
+.restore-row{display:flex;gap:.4rem;flex-wrap:wrap}
+.restore-row input{flex:1 1 12rem;min-width:0;padding:.55rem .6rem;border:1px solid var(--line);border-radius:10px;background:var(--field,#fff);color:var(--ink);font:inherit}
+.restore-row button{flex:0 0 auto}
+#restoreMsg:empty{display:none}
+.compare:has(input[type=range]:focus-visible) { outline: 3px solid var(--accent); outline-offset: 2px; }
+#compare[tabindex="-1"]:focus:not(:focus-visible), #compare[tabindex="-1"]:focus { outline: none; }

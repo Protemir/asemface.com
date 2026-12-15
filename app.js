@@ -735,7 +735,7 @@ async function render(style, again = false, from, ok = false) {
   // готовая картинка: показываем, отменяем стиль из очереди (человек уже передумал) и снимаем «Рисую…»
   if (S.renders[key] && !again) { S.pending = null; S.ask = null; showAfter(S.renders[key]); busy(null); renderAsk(); save(); return; }
   // картинку не рисуем, пока человек не увидел, что выбрано, и не согласился (просьба владельца 15.12): карточка #askDraw
-  if (!ok && S.resumeKey !== key) { S.ask = again && S.renders[key] ? { again: true, key } : null; if (!S.renders[key]) showNone(); if (!S.rendering) busy(null); renderAsk(true); save(); return; }
+  if (!ok && S.resumeKey !== key) { S.ask = again && S.renders[key] ? { again: true, key } : null; if (!S.renders[key]) showNone(); if (!S.rendering || S.renderGen !== S.gen) busy(null); renderAsk(true); save(); return; } // плашка дорисовки прошлого фото — не про эту комнату
   S.ask = null;
   // бесплатная на сегодня потрачена и купленных нет — не делаем вид, что рисуем (было: картинка пропадала, «Рисую…», потом окно оплаты)
   if (!ADM && !S.rendering && S.resumeKey !== key && (again || !drawnHas(key)) && noMoney(S.credit)) { // «Ещё вариант» без денег — тоже сразу окно оплаты
@@ -820,6 +820,7 @@ async function render(style, again = false, from, ok = false) {
     const p = S.pending; S.pending = null;
     if (p) render(p.style, p.again, p.prev, true);
     else if (gen === S.gen) { busy(null); renderView(); renderDesign(); renderAsk(); save(); } // у нового фото свой оверлей «смотрю на комнату» — не трогаем
+    else if (!S.analyzing && S.busyMode) { busy(null); renderAsk(); } // дорисовалась картинка прошлого фото, а анализ нового уже кончился — плашку не оставляем
   }
 }
 
@@ -956,15 +957,15 @@ function showAfter(src, fx = false) {
   spotsOff(); renderSpotsBtn();
   renderVideoBtn();
   stopReveal();
-  if (fx) reveal(); else setSlider(50);
+  if (fx) reveal(); else setSlider(0);
   scheduleCard();
 }
-// только что нарисовано: шторка уходит почти до конца — видно весь новый ремонт, — потом встаёт посередине
+// только что нарисовано: «было» плавно уходит — и видна вся новая картинка (шторка больше не стоит посередине: мешала смотреть)
 let revealRaf = 0;
 function stopReveal() { cancelAnimationFrame(revealRaf); revealRaf = 0; $("#compare").classList.remove("revealing"); }
 function reveal() {
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return setSlider(50);
-  const seq = [[100, 0], [8, 1100], [8, 1700], [50, 2500]], t0 = performance.now(), ease = (x) => 1 - Math.pow(1 - x, 3);
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return setSlider(0);
+  const seq = [[100, 0], [100, 250], [0, 1400]], t0 = performance.now(), ease = (x) => 1 - Math.pow(1 - x, 3);
   $("#compare").classList.add("revealing");
   const step = (now) => {
     const tt = now - t0; let i = 1;
@@ -1147,6 +1148,8 @@ function showSpot(k) {
 }
 function setSlider(v) {
   $("#slider").value = v;
+  const c = $("#compare"); c.classList.toggle("show-before", v >= 50);
+  c.querySelector(".tag-l")?.setAttribute("aria-pressed", String(v >= 50)); c.querySelector(".tag-r")?.setAttribute("aria-pressed", String(v < 50));
   $("#afterWrap").style.clipPath = `inset(0 0 0 ${v}%)`;
   $("#handle").style.left = v + "%";
   $("#slider").setAttribute("aria-valuetext", t().sliderText(100 - Math.round(v)));
@@ -2168,7 +2171,24 @@ function renderPayLead() {
   if (S.credit?.pay && S.credit.pay.provider === "none") $("#payLead").textContent += " " + L.paySoonShort;
 }
 const STORE_OK = (() => { try { localStorage.setItem("remont:t", "1"); localStorage.removeItem("remont:t"); return true; } catch { return false; } })();
-function renderPayCode() { const n = S.credit?.credits || 0, el = $("#payCode"); el.textContent = (n > 0 ? t().payCode(codeText(deviceId()), n) : "") + (STORE_OK ? "" : (n > 0 ? " " : "") + t().payNoStore); el.hidden = !el.textContent; }
+function renderPayCode() { const n = S.credit?.credits || 0, el = $("#payCode"); el.textContent = (n > 0 ? t().payCode(n) : "") + (STORE_OK ? "" : (n > 0 ? " " : "") + t().payNoStore); el.hidden = !el.textContent; }
+
+// «Восстановить покупку» (15.12): номер из чека Freedom Pay → весь остаток с прежнего браузера переезжает сюда (оферта 4.2)
+async function restoreSend(e) {
+  e.preventDefault();
+  const f = $("#restoreForm"), inp = f.elements.num, msg = $("#restoreMsg"), btn = f.querySelector("button");
+  const num = inp.value.trim(); if (!num) { inp.focus(); return; }
+  if (S.restoreBusy) return; S.restoreBusy = true; btn.disabled = true; msg.textContent = "…";
+  const L = t(); let text = L.restoreErr, good = false;
+  try {
+    const r = await fetch(API + "/api/restore", { method: "POST", body: JSON.stringify({ device: deviceId(), num }), headers: { "content-type": "text/plain" }, signal: AbortSignal.timeout?.(30000) });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok && j.ok) { good = true; text = j.here ? L.restoreHere(j.credits) : j.moved > 0 ? L.restoreOk(j.moved, j.credits) : L.restoreEmpty; track(j.moved > 0 ? "restore_ok" : "restore_none"); }
+    else text = { not_found: L.restoreNo, format: L.restoreFormat, unpaid: L.restoreWait, limit: L.restoreLimit }[j.error] || L.restoreErr;
+  } catch {}
+  S.restoreBusy = false; btn.disabled = false; msg.textContent = text;
+  if (good) { inp.value = ""; await refreshCredits().catch(() => {}); renderPayCode(); }
+}
 
 async function choosePack(pack) {
   if (S.payBusy === pack || aiOutToday()) return; // счёт на этот пакет уже создаётся / картинок сегодня нет
@@ -2960,9 +2980,29 @@ function bind() {
   };
   $("#slider").oninput = (e) => { stopReveal(); if ($("#compare").classList.contains("spots-on")) spotsOff(); setSlider(+e.target.value); }; // шторку двинули стрелками — точки к «стало» уже не относятся
   $("#compare").addEventListener("pointerdown", () => { if (revealRaf) { stopReveal(); setSlider(+$("#slider").value); } });
+  // «Было | Стало» — переключатель; держите палец на картинке — видно, как было, отпустили — снова «стало».
+  // Удержание включается через 220 мс и без сдвига пальца: прокрутка страницы картинку не дёргает.
+  $("#compare").addEventListener("click", (e) => {
+    const b = e.target.closest(".tag"); if (!b || $("#compare").classList.contains("single")) return;
+    stopReveal(); if (b.classList.contains("tag-l") && $("#compare").classList.contains("spots-on")) spotsOff();
+    setSlider(b.classList.contains("tag-l") ? 100 : 0); track("ba_tap");
+  });
+  {
+    let hold = 0, sx = 0, sy = 0, held = false, prev = 0;
+    const end = () => { clearTimeout(hold); hold = 0; if (held) { held = false; setSlider(prev); } };
+    $("#compare").addEventListener("pointerdown", (e) => {
+      const c = $("#compare");
+      if (e.button > 0 || c.classList.contains("single") || c.classList.contains("spots-on") || e.target.closest("button, a, .spot-card, .busy") || !curRender()) return;
+      sx = e.clientX; sy = e.clientY;
+      hold = setTimeout(() => { hold = 0; held = true; prev = +$("#slider").value; stopReveal(); setSlider(100); }, 220);
+    });
+    $("#compare").addEventListener("pointermove", (e) => { if (hold && Math.hypot(e.clientX - sx, e.clientY - sy) > 10) { clearTimeout(hold); hold = 0; } });
+    for (const ev of ["pointerup", "pointercancel", "pointerleave"]) $("#compare").addEventListener(ev, end);
+    $("#compare").addEventListener("contextmenu", (e) => { if (held) e.preventDefault(); }); // долгое нажатие на телефоне — не меню «сохранить картинку»
+  }
   $("#zoomBtn").onclick = openZoom;
   if ($("#spotsBtn")) {
-    $("#spotsBtn").onclick = () => ($("#compare").classList.contains("spots-on") ? (spotsOff(), setSlider(50)) : spotsOn());
+    $("#spotsBtn").onclick = () => ($("#compare").classList.contains("spots-on") ? (spotsOff(), setSlider(0)) : spotsOn());
     $("#spotLayer").addEventListener("click", (e) => { const b = e.target.closest(".spot"); if (b) showSpot(b.dataset.spot); });
     $("#compare").addEventListener("click", (e) => { if (spotOpen && !e.target.closest(".spot, .spot-card, .spots-btn")) showSpot(spotOpen); }); // мимо точки — карточку закрываем
     $("#spotCard").addEventListener("click", (e) => { if (e.target.closest(".sc-x")) { const k = spotOpen; showSpot(k); $(`#spotLayer [data-spot="${k}"]`)?.focus(); } }); // фокус — на точку, а не в никуда
@@ -3176,6 +3216,7 @@ function bind() {
   $("#sendEstimate").onclick = sendEstimate;
   $("#askBtn").onclick = askAdvice;
   $("#inviteBtn").onclick = invite;
+  $("#restoreForm").onsubmit = restoreSend;
   $("#inviteLink").onclick = invite;
   $("#askVote").onclick = (e) => {
     const b = e.target.closest("[data-vote]"); if (!b || !S.results) return;
@@ -3376,7 +3417,7 @@ if (S.viaNew) track("master_open");
           await refreshCredits();
           const now = S.credit?.credits;
           if (Number.isFinite(now) && now > start) { clearTimeout(iv); const n = pick(now - start); toast($("#pay").open ? t().payAutoOk(n) : S.photo ? t().payAutoOkHere(n) : t().payAutoOkTab(n), { ms: 9000 }); return; } // во вкладке возврата окна нет — «закройте окно» путало
-          if (++k === 30) toast(t().payLate(codeText(deviceId())), { ms: 60000 });
+          if (++k === 30) toast(t().payLate(), { ms: 60000 });
           if (k < 150) iv = setTimeout(tick, k < 30 ? 4000 : 30000);
         };
         let iv = setTimeout(tick, 4000);

@@ -178,8 +178,8 @@
         <div class="after-wrap" id="afterWrap"><img id="imgAfter" alt=""></div>
         <input type="range" id="slider" min="0" max="100" value="50" aria-label="До / после" data-ta="ba">
         <div class="handle" id="handle"><span></span></div>
-        <b class="tag tag-l" data-t="before">Было</b>
-        <b class="tag tag-r" data-t="after">Стало</b>
+        <button type="button" class="tag tag-l" data-t="before" aria-pressed="false">Было</button>
+        <button type="button" class="tag tag-r" data-t="after" aria-pressed="true">Стало</button>
         <button type="button" class="zoom-btn" id="zoomBtn" aria-label="Открыть картинку крупно" data-ta="zoomBtn" hidden><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         <button type="button" class="spots-btn" id="spotsBtn" aria-pressed="false" hidden><i aria-hidden="true"></i><span data-t="spotsBtn">Что тут сделано</span></button>
         <div class="spot-layer" id="spotLayer" hidden></div>
@@ -425,6 +425,10 @@
     <button type="button" class="chip-btn invite" id="remindBtn" data-t="remindBtn" hidden>Напомнить утром — будет новая бесплатная</button>
     <button type="button" class="chip-btn invite" id="inviteBtn" data-t="inviteBtn">Пригласить друга — +1 картинка</button>
     <p class="muted small" id="payCode"></p>
+    <details class="restore" id="restoreBox"><summary data-t="restoreBtn">Покупали раньше, а картинок нет? Восстановить покупку</summary>
+      <form id="restoreForm" novalidate><label for="restoreNum" data-t="restoreLabel">Номер платежа или заказа из чека Freedom Pay (письмо или SMS после оплаты)</label>
+        <div class="restore-row"><input id="restoreNum" name="num" autocomplete="off" inputmode="text" maxlength="80" spellcheck="false"><button type="submit" class="primary" data-t="restoreGo">Вернуть картинки</button></div>
+        <p class="small" id="restoreMsg" role="status" aria-live="polite"></p></form></details>
   </div>
 </dialog>
 
