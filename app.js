@@ -416,7 +416,7 @@ function setDesign(ch) {
   }
   save();
   if (curRender()) showAfter(curRender()); // этот вариант уже рисовали — показываем бесплатно
-  else if (S.photo) showNone(); // не нарисован — чужую картинку не выдаём за эту: прежняя — с пометкой
+  else if (S.photo) { showNone(); if (drawingNow()) busy("rendering"); } // не нарисован — чужую картинку не выдаём за эту: прежняя — с пометкой; рисуется — плашка
   renderHave();
   renderAsk(); // карточка «Нарисую так» сразу показывает новый выбор (цвет, вещи, свет)
 }
@@ -464,9 +464,9 @@ function setView(v) {
   S.inp.haveView = v === "full" ? "full" : "improve";
   renderView(); renderDesign(); save();
   if (!S.photo) return;
-  if (curRender()) { dropToast(); showAfter(curRender()); return; }
+  if (curRender()) { dropToast(); S.ask = null; showAfter(curRender()); renderAsk(); return; }
   showNone();
-  if (drawingNow()) { dropToast(); S.pending = null; busy("rendering"); return; }
+  if (drawingNow()) { dropToast(); S.pending = null; S.ask = null; busy("rendering"); renderAsk(); return; }
   render(S.style); // карточка «Нарисую так»
 }
 function setHave(on) {
@@ -560,7 +560,7 @@ async function loadPhoto(file) {
   const keepHave = !!S.inp.have; // уже в режиме «ремонт есть» — новое фото, скорее всего, той же комнаты
   setPhoto({ blob, w, h });
   // новое фото: старые картинки и очередь рендера больше не относятся к нему
-  S.gen++; S.renders = {}; S.layout = ""; S.issues = []; S.photoQ = ""; S.ask = null; S.badKey = null; S.notRoomMsg = false; S.pending = null; S.noAI = false; S.manual = false; S.roomId = null; S.saveId = null;
+  S.gen++; S.resumeKey = null; S.busyTry = 0; S.renders = {}; S.layout = ""; S.issues = []; S.photoQ = ""; S.ask = null; S.badKey = null; S.notRoomMsg = false; S.pending = null; S.noAI = false; S.manual = false; S.roomId = null; S.saveId = null;
   if (wasFlat && S.flat.some((f) => f.id === wasFlat)) S.roomId = wasFlat;
   S.haveNow = !!S.haveIntent && Date.now() - S.haveIntent < 3 * 60e3; S.haveIntent = 0;
   S.inp.have = S.haveNow || keepHave; S.inp.haveView = "improve"; S.inp.haveDesign = null; S.inp.havePick = null; S.inp.haveImp = null; S.inp.haveCos = null; S.inp.haveScreed = null; // дизайн и выбор прошлого фото к новому не относятся
@@ -734,6 +734,8 @@ async function render(style, again = false, from, ok = false) {
   const key = renderKey(style);
   // готовая картинка: показываем, отменяем стиль из очереди (человек уже передумал) и снимаем «Рисую…»
   if (S.renders[key] && !again) { S.pending = null; S.ask = null; showAfter(S.renders[key]); busy(null); renderAsk(); save(); return; }
+  // этот вариант сейчас и рисуется: очередь снимаем, карточку прячем, показываем «Рисую…» (раньше уходило в карточку и очередь оставалась)
+  if (S.rendering && !again && key === S.renderingKey && S.renderGen === S.gen) { S.pending = null; S.ask = null; showNone(); busy("rendering"); renderAsk(); save(); return; }
   // картинку не рисуем, пока человек не увидел, что выбрано, и не согласился (просьба владельца 15.12): карточка #askDraw
   if (!ok && S.resumeKey !== key) { S.ask = again && S.renders[key] ? { again: true, key } : null; if (!S.renders[key]) showNone(); if (!S.rendering || S.renderGen !== S.gen) busy(null); renderAsk(true); save(); return; } // плашка дорисовки прошлого фото — не про эту комнату
   S.ask = null;
@@ -754,7 +756,7 @@ async function render(style, again = false, from, ok = false) {
   if (S.noAI && S.noAI === new Date().toISOString().slice(0, 10)) { busy(null); back(); save(); toast(t().limit, { label: t().remindShort, ms: 12000, fn: remind }); return; } // «Ещё вариант» без квоты: старая картинка остаётся
   // в очередь — последний нарисованный стиль: тот, что сейчас рисуется, может и не выйти
   if (S.rendering && !again && key === S.renderingKey && S.renderGen === S.gen) { S.pending = null; busy("rendering"); save(); return; }
-  if (S.rendering) { S.pending = { style, again, prev: S.pending ? S.pending.prev : S.renders[renderKey(prev)] ? prev : S.renderPrev ?? prev }; busy("rendering"); save(); return; }
+  if (S.rendering) { S.pending = { style, again, prev: S.pending ? S.pending.prev : S.renders[renderKey(prev)] ? prev : S.renderPrev ?? prev }; busy("rendering"); renderAsk(); save(); return; }
   S.rendering = true; S.renderPrev = prev; S.renderingKey = key;
   busy("rendering"); renderDesign(); renderAsk(); save(); // 2: перезагрузили, пока рисуется, — после перезагрузки предложим нарисовать
   const gen = S.gen, room = S.inp.room, was = JSON.stringify({ sc: S.inp.scope ?? null, d: S.inp.haveDesign ?? null });
@@ -816,6 +818,7 @@ async function render(style, again = false, from, ok = false) {
     // не получилось — если для текущего стиля уже есть картинка, возвращаем её
     if (gen === S.gen && !S.pending && !S.renders[key]) back();
     if (gen === S.gen && !S.pending && curRender() && ($("#imgAfter").dataset.src !== curRender() || $("#compare").classList.contains("single"))) showAfter(curRender()); // уже показана — не мешаем раскрытию
+    else if (gen === S.gen && !S.pending && !curRender() && S.photo) showNone(); // выбор сменили, пока рисовалось: оплаченная видна с пометкой «прежний вариант»
     S.rendering = false; S.renderingKey = null;
     const p = S.pending; S.pending = null;
     if (p) render(p.style, p.again, p.prev, true);
@@ -901,7 +904,7 @@ function markAfter(src) {
     const x = c.getContext("2d"); x.drawImage(im, 0, 0, w, h);
     const fs = Math.max(13, Math.round(Math.min(w, h) * 0.034)), pad = Math.round(fs * 0.55), host = isLocal() ? SITE : location.host;
     x.font = `600 ${fs}px Inter, system-ui, sans-serif`; x.textBaseline = "middle";
-    const tw = x.measureText(host).width, bw = tw + pad * 2, bh = fs + pad * 1.2, bx = w - bw - pad, by = h - bh - pad;
+    const tw = x.measureText(host).width, bw = tw + pad * 2, bh = fs + pad * 1.2, bx = (w - bw) / 2, by = pad; // сверху по центру: углы заняты «Было/Стало», низ — «Крупно» и «Что тут сделано»
     x.fillStyle = "rgba(0,0,0,.42)"; roundRect(x, bx, by, bw, bh, bh / 2); x.fill();
     x.fillStyle = "rgba(255,255,255,.92)"; x.fillText(host, bx + pad, by + bh / 2 + 1);
     c.toBlob((b) => {
@@ -957,15 +960,15 @@ function showAfter(src, fx = false) {
   spotsOff(); renderSpotsBtn();
   renderVideoBtn();
   stopReveal();
-  if (fx) reveal(); else setSlider(0);
+  if (fx) reveal(); else setSlider(50);
   scheduleCard();
 }
-// только что нарисовано: «было» плавно уходит — и видна вся новая картинка (шторка больше не стоит посередине: мешала смотреть)
+// только что нарисовано: шторка уходит почти до конца — видно весь новый ремонт, — потом встаёт посередине
 let revealRaf = 0;
 function stopReveal() { cancelAnimationFrame(revealRaf); revealRaf = 0; $("#compare").classList.remove("revealing"); }
 function reveal() {
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return setSlider(0);
-  const seq = [[100, 0], [100, 250], [0, 1400]], t0 = performance.now(), ease = (x) => 1 - Math.pow(1 - x, 3);
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return setSlider(50);
+  const seq = [[100, 0], [8, 1100], [8, 1700], [50, 2500]], t0 = performance.now(), ease = (x) => 1 - Math.pow(1 - x, 3);
   $("#compare").classList.add("revealing");
   const step = (now) => {
     const tt = now - t0; let i = 1;
@@ -1008,9 +1011,9 @@ function busyView(fresh = false) {
   const r = S.results?.[S.tier], known = mode === "rendering" && !!r && !S.manual;
   const g = known ? geometry(S.inp) : null;
   const steps = [
-    [mode === "analyzing" ? L.analyzing : L.bzRoom, known ? `${L.rooms[S.inp.room] || ""} · ${fmtNum(S.inp.width)} × ${fmtNum(S.inp.length)} м` : ""],
+    [mode === "analyzing" ? L.analyzing : L.bzRoom, known ? `${L.rooms[S.inp.room] || ""} · ${fmtNum(S.inp.width)}\u00a0×\u00a0${fmtNum(S.inp.length)}\u00a0м` : ""],
     [L.bzArea, known ? L.bzAreas(fmtNum(g.floor), fmtNum(g.walls)) : ""],
-    [L.bzPrice, known && r.total > 0 ? "≈ " + fmt(r.total) : ""],
+    [L.bzPrice, known && r.total > 0 ? "≈\u00a0" + fmt(r.total) : ""],
     [L.bzDraw, ""],
   ];
   const cur = mode === "analyzing" ? 0 : 3;
@@ -1046,7 +1049,7 @@ const curSpots = () => S.spots[spotSig(curRender())] || [];
 // строки сметы, из которых складывается эта часть комнаты
 const SPOT_IDS = {
   walls: ["plaster_walls", "putty_walls", "paint_walls", "wallpaper_hang", "plaster", "putty", "primer", "paint", "wallpaper"],
-  floor: ["screed", "laminate_lay", "skirting_mount", "laminate", "underlay", "skirting", "floor_tile"],
+  floor: ["screed", "waterproof", "laminate_lay", "skirting_mount", "laminate", "underlay", "skirting", "floor_tile"],
   lights: ["light_install", "stretch_ceiling", "spotlight", "lamp", "bath_light", "putty_ceiling", "paint_ceiling"],
   doors: ["door_install", "door"],
 };
@@ -1125,13 +1128,17 @@ function placeSpots() {
   const lay = $("#spotLayer"), im = $("#imgAfter"); if (!lay || lay.hidden) return;
   const box = $("#compare").getBoundingClientRect(), nw = im.naturalWidth || 1, nh = im.naturalHeight || 1;
   const k = Math.max(box.width / nw, box.height / nh), dw = nw * k, dh = nh * k, ox = (box.width - dw) / 2, oy = (box.height - dh) / 2;
+  const taken = [];
   for (const b of lay.querySelectorAll(".spot")) {
     const p = curSpots().find((x) => x.k === b.dataset.spot); if (!p) continue;
     const x = ox + (p.x / 100) * dw, y = oy + (p.y / 100) * dh;
     // за краем видимой части — не показываем; у нижнего края — чуть выше, над кнопками «Крупно» и «Что тут сделано»
     // стены, пол и потолок тянутся за край — точку подвигаем внутрь; вещь за краем — не показываем
     b.hidden = !SURF.has(p.k) && (x < 8 || y < 8 || x > box.width - 8 || y > box.height - 8);
-    b.style.left = Math.min(Math.max(x, 22), box.width - 22) + "px"; b.style.top = Math.min(Math.max(y, 22), box.height - 74) + "px";
+    let L = Math.min(Math.max(x, 22), box.width - 22), T = Math.min(Math.max(y, 22), Math.max(22, box.height - 74));
+    for (let i = 0; i < 6 && !b.hidden && taken.some(([a, c]) => Math.hypot(a - L, c - T) < 34); i++) { T += 36; if (T > box.height - 22) { T = 22; L = Math.max(22, L - 36); } } // прижатые к краю не ложатся друг на друга
+    if (!b.hidden) taken.push([L, T]);
+    b.style.left = L + "px"; b.style.top = T + "px";
   }
 }
 function showSpot(k) {
@@ -1146,12 +1153,39 @@ function showSpot(k) {
   card.classList.toggle("at-top", !!dot && dot.getBoundingClientRect().top - box.top > box.height / 2);
   card.hidden = false; track("spot_tap");
 }
+// шторка «было/стало» тянется пальцем или мышью вбок — на столько, на сколько протянули: тап её не переносит,
+// дрожь пальца (< 8 px) не двигает, вертикальное движение — прокрутка страницы, а не шторка
+function dragBA(c, o) {
+  let id = null, sx = 0, sy = 0, sv = 50, drag = false, wpx = 1;
+  const stop = () => { if (drag) { c.classList.remove("dragging"); o.end?.(); } id = null; drag = false; };
+  c.addEventListener("dragstart", (e) => { if (e.target.tagName === "IMG") e.preventDefault(); }); // мышью: браузер иначе тащит саму картинку и шторка не двигается
+  c.addEventListener("pointerdown", (e) => {
+    if (e.button > 0 || id !== null || (o.can && !o.can(e))) return;
+    id = e.pointerId; sx = e.clientX; sy = e.clientY; sv = o.get(); drag = false; wpx = c.getBoundingClientRect().width || 1;
+  });
+  c.addEventListener("pointermove", (e) => {
+    if (e.pointerId !== id) return;
+    const dx = e.clientX - sx, dy = e.clientY - sy;
+    if (!drag) {
+      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { id = null; return; } // это прокрутка страницы
+      if (Math.abs(dx) < 8) return;
+      drag = true; o.start?.(); c.classList.add("dragging"); sx = e.clientX; // от текущего места — без скачка на первые 8 px
+      try { c.setPointerCapture(id); } catch {}
+      return;
+    }
+    e.preventDefault();
+    o.set(Math.max(0, Math.min(100, sv + ((e.clientX - sx) / wpx) * 100)));
+  });
+  // lostpointercapture от картинки (палец сначала захвачен ею) всплывает сюда при перехвате — это не конец жеста
+  for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) c.addEventListener(ev, (e) => { if (e.pointerId === id && (ev !== "lostpointercapture" || e.target === c)) stop(); });
+}
 function setSlider(v) {
   $("#slider").value = v;
-  const c = $("#compare"); c.classList.toggle("show-before", v >= 50);
-  c.querySelector(".tag-l")?.setAttribute("aria-pressed", String(v >= 50)); c.querySelector(".tag-r")?.setAttribute("aria-pressed", String(v < 50));
+  const c = $("#compare"); c.classList.toggle("show-before", v >= 95);
+  c.querySelector(".tag-l")?.setAttribute("aria-pressed", String(v >= 95)); c.querySelector(".tag-r")?.setAttribute("aria-pressed", String(v <= 5));
   $("#afterWrap").style.clipPath = `inset(0 0 0 ${v}%)`;
-  $("#handle").style.left = v + "%";
+  $("#handle").style.left = `clamp(1.5px, ${v}%, calc(100% - 1.5px))`;
+  { const W = $("#compare").clientWidth, sp = $("#handle span"); if (W && sp) { const px = (v / 100) * W; sp.style.translate = `${Math.round(Math.max(24, Math.min(W - 24, px)) - px)}px 0`; } } // у края кружок не режется пополам
   $("#slider").setAttribute("aria-valuetext", t().sliderText(100 - Math.round(v)));
 }
 
@@ -1251,8 +1285,10 @@ function renderShopLook(show) {
   const L = t(), base = LOOK_STYLE[S.style] || LOOK_STYLE.scandi, room = LOOK_ROOM[S.inp.room] ? S.inp.room : "other";
   const wall = improveView() ? LOOK_WALL[design().wall] : null, s = wall ? { ...base, paint: wall + " матовая" } : base;
   const improve = improveView(); // как на картинке: в виде «Улучшение» пол прежний (не по варианту в смете)
-  const items = [...LOOK_ROOM[room].map(([k, q]) => [k, q(s)]),
-    ...(room === "bathroom" || improve ? [] : [["floor", LOOK_COMMON.floor(s)]]), ...(room === "bathroom" ? [] : [["paint", LOOK_COMMON.paint(s)]]),
+  const fw = improve ? haveWorks() : fullWorks(), on = new Set(fw.w); // пол и стены — как на картинке: что выбрано и чем (плитка/ламинат, обои/краска)
+  const floorIt = room === "bathroom" || !on.has("floor") ? [] : fw.ft === "tile" ? [["tileFloor", "керамогранит для пола матовый"]] : [["floor", LOOK_COMMON.floor(s)]];
+  const wallIt = room === "bathroom" || (!improve && !on.has("walls")) ? [] : on.has("walls") && fw.wf === "wallpaper" ? [["wallpaper", "обои флизелиновые " + (wall || "светлые")]] : [["paint", LOOK_COMMON.paint(s)]];
+  const items = [...LOOK_ROOM[room].map(([k, q]) => [k, q(s)]), ...floorIt, ...wallIt,
     ["light", LOOK_COMMON.light(s)], ...s.extra.map((k) => [k, LOOK_COMMON[k](s)]), ["decor", LOOK_COMMON.decor(s)]];
   const seen = new Set();
   const html = items.filter(([k]) => !seen.has(k) && seen.add(k)).map(([k, q]) => `<li><a href="https://kaspi.kz/shop/search/?text=${encodeURIComponent(q)}" target="_blank" rel="noopener nofollow" data-look="${k}">${esc(L.look[k] || k)}</a></li>`).join("");
@@ -1655,7 +1691,9 @@ function openSave(id) {
   if (S.shared) { S.shared = false; history.replaceState(null, "", location.pathname); }
   S.example = S.ownLink = S.askLink = S.ptLink = false; S.sharedStart = null; S.sharedNoStart = false; S.openPlan = false; dropToast(); 
   if (S.photo) { URL.revokeObjectURL(S.photo.url); S.photo = null; S.renders = {}; S.gen++; renderBuy(); }
+  S.resumeKey = null; S.busyTry = 0;
   if (S.analyzing) { S.analyzing = false; setFormWait(false); busy(null); } // анализ прошлого фото больше не нужен
+  S.pending = null; if (S.busyMode) busy(null);
   const prev = S.flat.slice();
   S.inp = JSON.parse(JSON.stringify(x.inp)); S.tier = TIERS.includes(x.tier) ? x.tier : "mid";
   S.saveId = x.id; S.roomId = null; S.flatEdit = null;
@@ -2187,6 +2225,8 @@ async function restoreSend(e) {
     else text = { not_found: L.restoreNo, format: L.restoreFormat, unpaid: L.restoreWait, limit: L.restoreLimit }[j.error] || L.restoreErr;
   } catch {}
   S.restoreBusy = false; btn.disabled = false; msg.textContent = text;
+  if (document.activeElement === document.body || !document.activeElement) (good ? btn : inp).focus({ preventScroll: true }); // кнопку выключали — фокус не теряем
+  msg.scrollIntoView({ block: "nearest", behavior: SM() });
   if (good) { inp.value = ""; await refreshCredits().catch(() => {}); renderPayCode(); }
 }
 
@@ -2299,6 +2339,7 @@ function demoSlider() {
   const set = (v) => { $("#demoAfter").style.clipPath = `inset(0 0 0 ${v}%)`; $("#demoHandle").style.left = v + "%"; $("#demoSlider").value = v; };
   $("#demoSlider").oninput = (e) => { touched = true; set(+e.target.value); };
   let touched = false;
+  dragBA($("#demo"), { get: () => +$("#demoSlider").value, set, start: () => { touched = true; } });
   set(50);
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   // показываем, что ползунок двигается: 50 → 75 → 25 → 50 за ~2,4 с, если человек сам не трогал
@@ -2364,7 +2405,7 @@ function renderDiff() {
 }
 
 // ---------- из чего сумма: материалы / черновые / чистовые / прочее ----------
-const ROUGH = new Set(["demolition", "debris", "screed", "plaster_walls", "electric_point"]);
+const ROUGH = new Set(["demolition", "debris", "screed", "plaster_walls", "electric_point", "cable_lay", "waterproof"]);
 function renderStages() {
   const L = t(), r = S.results[S.tier];
   const rough = r.labor.filter((l) => ROUGH.has(l.id)).reduce((a, l) => a + l.sum, 0);
@@ -2939,7 +2980,7 @@ function watchActions() {
 // ---------- события ----------
 function bind() {
   for (const b of document.querySelectorAll(".lang button")) b.onclick = () => {
-    S.lang = b.dataset.lang; try { localStorage.setItem("lang", S.lang); } catch {} if (prevPic) showPrevPic(); renderAsk(); if ($("#compare").classList.contains("spots-on")) { spotsOff(); setSlider(50); } applyLang(); if ($("#compare").classList.contains("stale")) $("#compare .tag-r").textContent = t().afterStale;
+    S.lang = b.dataset.lang; try { localStorage.setItem("lang", S.lang); } catch {} if (prevPic) showPrevPic(); renderAsk(); if ($("#compare").classList.contains("spots-on")) { spotsOff(); setSlider(50); } applyLang(); if ($("#compare").classList.contains("stale")) $("#compare .tag-r").textContent = staleInfo()?.design ? t().afterStaleDesign : t().afterStale;
   };
   $("#file").onchange = (e) => { loadPhoto(e.target.files[0]); e.target.value = ""; };
   $("#file").addEventListener("cancel", () => { S.haveIntent = 0; });
@@ -2980,29 +3021,20 @@ function bind() {
   };
   $("#slider").oninput = (e) => { stopReveal(); if ($("#compare").classList.contains("spots-on")) spotsOff(); setSlider(+e.target.value); }; // шторку двинули стрелками — точки к «стало» уже не относятся
   $("#compare").addEventListener("pointerdown", () => { if (revealRaf) { stopReveal(); setSlider(+$("#slider").value); } });
-  // «Было | Стало» — переключатель; держите палец на картинке — видно, как было, отпустили — снова «стало».
-  // Удержание включается через 220 мс и без сдвига пальца: прокрутка страницы картинку не дёргает.
+  // «Было | Стало» — кнопки: шторка плавно уезжает к краю. Сама шторка тянется пальцем/мышью вбок —
+  // на столько, на сколько протянули (тап её не переносит в точку касания), вертикальная прокрутка её не трогает.
   $("#compare").addEventListener("click", (e) => {
     const b = e.target.closest(".tag"); if (!b || $("#compare").classList.contains("single")) return;
     stopReveal(); if (b.classList.contains("tag-l") && $("#compare").classList.contains("spots-on")) spotsOff();
     setSlider(b.classList.contains("tag-l") ? 100 : 0); track("ba_tap");
   });
-  {
-    let hold = 0, sx = 0, sy = 0, held = false, prev = 0;
-    const end = () => { clearTimeout(hold); hold = 0; if (held) { held = false; setSlider(prev); } };
-    $("#compare").addEventListener("pointerdown", (e) => {
-      const c = $("#compare");
-      if (e.button > 0 || c.classList.contains("single") || c.classList.contains("spots-on") || e.target.closest("button, a, .spot-card, .busy") || !curRender()) return;
-      sx = e.clientX; sy = e.clientY;
-      hold = setTimeout(() => { hold = 0; held = true; prev = +$("#slider").value; stopReveal(); setSlider(100); }, 220);
-    });
-    $("#compare").addEventListener("pointermove", (e) => { if (hold && Math.hypot(e.clientX - sx, e.clientY - sy) > 10) { clearTimeout(hold); hold = 0; } });
-    for (const ev of ["pointerup", "pointercancel", "pointerleave"]) $("#compare").addEventListener(ev, end);
-    $("#compare").addEventListener("contextmenu", (e) => { if (held) e.preventDefault(); }); // долгое нажатие на телефоне — не меню «сохранить картинку»
-  }
+  dragBA($("#compare"), {
+    can: (e) => { const c = $("#compare"); return !c.classList.contains("single") && !c.classList.contains("spots-on") && !e.target.closest("button, a, .spot-card, .busy") && !!curRender(); },
+    get: () => +$("#slider").value, set: setSlider, start: stopReveal, end: () => track("ba_drag"),
+  });
   $("#zoomBtn").onclick = openZoom;
   if ($("#spotsBtn")) {
-    $("#spotsBtn").onclick = () => ($("#compare").classList.contains("spots-on") ? (spotsOff(), setSlider(0)) : spotsOn());
+    $("#spotsBtn").onclick = () => ($("#compare").classList.contains("spots-on") ? (spotsOff(), setSlider(50)) : spotsOn());
     $("#spotLayer").addEventListener("click", (e) => { const b = e.target.closest(".spot"); if (b) showSpot(b.dataset.spot); });
     $("#compare").addEventListener("click", (e) => { if (spotOpen && !e.target.closest(".spot, .spot-card, .spots-btn")) showSpot(spotOpen); }); // мимо точки — карточку закрываем
     $("#spotCard").addEventListener("click", (e) => { if (e.target.closest(".sc-x")) { const k = spotOpen; showSpot(k); $(`#spotLayer [data-spot="${k}"]`)?.focus(); } }); // фокус — на точку, а не в никуда

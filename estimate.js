@@ -233,9 +233,11 @@ export function estimate(inp, tier, P) {
   if (s.electric) {
     const pts = POINTS[inp.room] || 4;
     mat("socket", pts);
-    if (!inp.whitebox) mat("cable", pts * (+P.materials?.cable?.consumption?.per_point || 8)); // берём метражом, не бухтой
+    // кабель и штроба — когда стены всё равно делают (или старая проводка); в свежей комнате без стен в смете — только замена розеток и света (16.12)
+    const wire = !inp.whitebox && !(["good", "needs_cosmetic"].includes(inp.condition) && !s.walls);
+    if (wire) mat("cable", pts * (+P.materials?.cable?.consumption?.per_point || 8)); // берём метражом, не бухтой
     work("electric_point", pts);
-    if (!inp.whitebox) work("cable_lay", pts); // кабель покупаем — значит, его и прокладывают: штроба, гофра, заделка (аудит 15.12)
+    if (wire) work("cable_lay", pts); // кабель покупаем — значит, его и прокладывают: штроба, гофра, заделка (аудит 15.12)
   }
   if (s.ceiling || s.electric) {
     // в санузле люстры нет — даже в экономе ставим хотя бы 2 точечных

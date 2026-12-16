@@ -39,7 +39,7 @@ const UNIT = [
   ["m", re("(?:\\d\\s*м<E>(?![²2.])|<B>метр\\W*)")],
 ];
 const MONEY = re("^\\s*(?:тг|₸|тенге|теңге|kzt|tenge)");
-const VERB = re("(?:install|<B>lay(?:ing)?<E>|<B>mount(?:ing)?<E>|<B>remov|painting|hanging|plastering|level(?:l)?ing|application|<B>labou?r<E>|<B>works?<E>|<B>алу<E>|сөгу|укладк|уклад|монтаж|установк|устан|поклейк|поклей|покраск|окраск|покрас|шпаклевание|штукатурени|демонтаж|снятие|стяжк|выравнив|затирк|работ|жұмыс|төсеу|орнату|жапсыру|сылау|бояу|шығару|бұзу|подключ|разводк|штробл|сверлен|вывоз|вынос|сборк|замен|нанесени|прокладк|протяжк)");
+const VERB = re("(?:install|<B>lay(?:ing)?<E>|<B>mount(?:ing)?<E>|<B>remov|painting|hanging|plastering|level(?:l)?ing|application|<B>labou?r<E>|<B>works?<E>|<B>алу<E>|сөгу|<B>тарт|ойық|укладк|уклад|монтаж|установк|устан|поклейк|поклей|покраск|окраск|покрас|шпаклевание|штукатурени|демонтаж|снятие|стяжк|выравнив|затирк|работ|жұмыс|төсеу|орнату|жапсыру|сылау|бояу|шығару|бұзу|подключ|разводк|штробл|сверлен|вывоз|вынос|сборк|замен|нанесени|прокладк|протяжк)");
 const TOTAL = re("(?:<B>(?:grand )?total<E>|<B>subtotal<E>|^\\s*(?:в сумме|в итоге|labou?r|materials?)\\s*[:=—–-]|итого|всего|<B>итог<E>|общая сумма|общая стоимость|к оплате|^\\s*сумма<E>|^\\s*стоимость<E>|^\\s*(?:работ[аы]?|материал[ыа]?|жұмыс(?:тар)?|материалдар)\\s*[:=—–-]|барлы[ғг]ы|барлық сома|жалпы құн|жиыны|қорытынды|жалпы сома|^\\s*жалпы\\s*(?:баға\\W*|шығын\\W*)?\\s*[:=—–-]|төлеуге|<B>total<E>)");
 const PREPAY = re("(?:аванс|предоплат|алдын ала)");
 const BRAND = re("(?:kronospan|knauf|кнауф|legrand|schneider|ceresit|tarkett|egger|swiss krono|kerama|marazzi|керама|марацци|cersanit|церсанит|unitile|юнитайл|dollken|деке|arbiton|t-plast|класс|<B>бренд|производ|материал)");
@@ -58,7 +58,7 @@ const LABOR = [
   ["waterproof", re("(?:waterproof|гидроизол|гидрооқшау)")],
   ["tile_lay", re("(?:<B>til(?:e|es|ing)<E>|плитк|кафел|керамогранит)")],
   ["door_install", re("(?:<B>doors?<E>|двер|<B>есік)")],
-  ["cable_lay", re("(?:штроб|прокладк\\w*\\s+(?:\\w+\\s+)?кабел|кабел\\w*\\s+в\\s+гофр|cable\\s+(?:laying|routing)|wall\\s+chas|кабель\\s+тарт|ойық)")],
+  ["cable_lay", re("(?:штроб|прокладк\\W*\\s+(?:\\S+\\s+)?кабел|кабел\\W*\\s+в\\s+гофр|cable\\s+(?:laying|routing)|wall\\s+chas|кабель\\s+тарт|ойық)")],
   ["electric_point", re("(?:socket|outlet|switch|electrical point|wiring point|розет|выключат|электроточ|точк\\W* электр|подрозетник|электромонтаж|<B>электрик|нүкте)")],
   ["light_install", re("(?:<B>light(?:ing)?\\s*(?:fixtures?|install\\W*|points?)<E>|<B>lighting<E>|install\\W*\\s+(?:of\\s+)?(?:lights?|lamps?|spotlights?)<E>|chandelier|spotlight|светильник|люстр|<B>спот|точечн\\W* свет|<B>шам|освещени|<B>жарық)")],
 ];
@@ -71,7 +71,7 @@ const MATS = [
   ["door", re("(?:<B>doors?<E>|двер|<B>есік)"), "pcs"],
   ["socket", re("(?:socket|outlet|(?<!под)розет|выключат)"), "pcs"],
   ["spotlight", re("(?:точечн|<B>спот|нүктелік)"), "pcs"],
-  ["bath_light", re("(?:IP\\s*44|влагозащ|влагостойк\\w*\\s+светильн|bathroom\\s+light)"), "pcs"],
+  ["bath_light", re("(?:IP\\s*44|влагозащ|влагостойк\\W*\\s+светильн|bathroom\\s+light|светильник\\W*\\s+(?:для\\s+|в\\s+)?(?:ванн|санузл|сан\\.?\\s*узл|душ)|жуынатын\\S*\\s+бөлме\\S*\\s+шам)"), "pcs"],
   ["lamp", re("(?:chandelier|<B>lamps?<E>|люстр|светильник|<B>шам)"), "pcs"],
   ["cable", re("(?:<B>cable|<B>wire<E>|кабел|<B>провод<E>|<B>провода<E>)"), "m"],
 ];
@@ -346,6 +346,8 @@ export function checkLines(text, ctx) {
     let lab = LABOR.find(([, r]) => r.test(wline)), mat = MATS.find(([, r]) => r.test(wline));
     if (lab && /^[^а-яёәіңғүұқөһa-z]*(?:грунт|праймер|primer|астар|клей|желім|glue)/i.test(line)) lab = undefined; // и «Клей для обоев — 2 пачки» — материал, не поклейка // «Грунтовка стен 40 м2» — не покраска: своей вилки нет
     if (lab?.[0] === "paint_walls" && /обо[иея]|обоев|тұсқағаз|wallpaper/i.test(line) && /поклей|наклей|клеить|клейк|жапсыр|hang/i.test(line)) lab = LABOR.find(([k]) => k === "wallpaper_hang");
+    if (/подложк|астар|underlay/i.test(line) && !/(?:^|\s)(?:укладк|уклад|монтаж|настил)/i.test(line)) { if (lab?.[0] === "laminate_lay") lab = undefined; if (mat?.[0] === "laminate") mat = undefined; } // «Подложка для ламината 12 м² — 4 000» — не ламинат
+    if (/клей|грунт|затирк|желім|glue|grout|primer|adhesive/i.test(line) && (/^[^а-яёәіңғүұқөһa-z]*(?:клей|грунт|затирк|желім|glue|grout|primer|adhesive)/i.test(line) || /(?:для|под)\s+(?:плит|кафел|керамогр)|\bfor\s+til/i.test(line)) && !/укладк|уклад|облицов|монтаж|\blay(?:ing)?\b/i.test(line)) { if (lab?.[0] === "tile_lay") lab = undefined; if (mat && (mat[0] === "tile" || mat[0] === "floor_tile")) mat = undefined; } // «Клей для плитки 20 м²», «Затирка 2 уп» — расходник, не плитка
     if (/входн|металлич|сейф|кіре ?беріс/i.test(line)) { if (lab?.[0] === "door_install") lab = undefined; if (mat?.[0] === "door") mat = undefined; }
     const qtyOnly = ns.length === 1 && QTY1.test(line);
     // «Монтаж плинтуса — 800 тг/п.м., 18 п.м.»: первое число с «/ед.» — расценка, второе — объём (а не сумма 18 ₸)
@@ -390,7 +392,8 @@ export function checkLines(text, ctx) {
       // снятие обоев дешевле среднего «демонтажа покрытий» — у него своя вилка (15.12)
       const wpDemo = lab[0] === "demolition" && !tileDemo && /обо[иейяю]|тұсқағаз|wallpaper/i.test(line) && !/стяжк|перегород|штукатур|бетон|кирпич/i.test(line) && P.labor?.demolition?.wallpaper?.[city];
       const noFork = /наливн/i.test(line) || (lab[0] === "demolition" && !tileDemo && !wpDemo && /стяжк|перегород|штукатур|бетон|кирпич|screed|partition|plaster|concrete|brick/i.test(line)) || /^[^а-яёәіңғүұқөһa-z]*(?:затирк|grout|фуг)/i.test(line); // строка — сама затирка (а не «плитка с затиркой»)
-      const RW = noFork ? null : tileDemo || wpDemo || P.labor?.[lab[0]]?.[city], R = ceil && RW ? { econ: Math.round(RW.econ * 1.3), mid: Math.round(RW.mid * 1.3), premium: Math.round(RW.premium * 1.3) } : RW;
+      const misUnit = unit === "m" && (LABOR_UNIT[lab[0]] === "pcs" || LABOR_UNIT[lab[0]] === "lot"); // «Штробление 40 м 20 000»: вилка за точку, а тут метры
+      const RW = noFork || misUnit ? null : tileDemo || wpDemo || P.labor?.[lab[0]]?.[city], R = ceil && RW ? { econ: Math.round(RW.econ * 1.3), mid: Math.round(RW.mid * 1.3), premium: Math.round(RW.premium * 1.3) } : RW;
       const lu = LABOR_UNIT[lab[0]];
       const u = !unit ? lu : unit === "m" ? (lu === "pcs" || lu === "lot" ? "m" : lu) : unit;
       const n = pn();
