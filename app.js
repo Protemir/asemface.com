@@ -48,6 +48,7 @@ const S = {
   roomId: null,         // id текущего фото в квартире (чтобы не добавлять дважды)
   rendering: false,
   issues: [],
+  grade: null,
   results: null,
 };
 
@@ -249,6 +250,7 @@ function renderBudget() {
   }
   renderLeadCta();
   renderFlat();
+  renderGrade();
   renderHave();
   renderVideoBtn();
   updateDock();
@@ -264,6 +266,86 @@ const haveLabel = (k, sc) => {
   if (k === "floor") return bath || sc.floorType === "tile" ? L.floorTile : L.floor;
   return L[k] || t().scopes[k];
 };
+// ---------- оценка ремонта по фото ----------
+const GRADE_KEYS = ["walls", "floor", "ceiling", "doors", "electric", "apron", "plumbing"];
+// с воркера и из сохранения: только известные части, оценка 1..5 или null (не видно), заметка — простой текст
+function cleanGrade(g, room) {
+  if (!g || typeof g !== "object" || Array.isArray(g)) return null;
+  const o = {};
+  for (const k of GRADE_KEYS) {
+    if ((k === "apron" && room !== "kitchen") || (k === "plumbing" && room !== "bathroom" && room !== "kitchen")) continue;
+    const v = g[k]; if (!v || typeof v !== "object") continue;
+    const r = Number.isInteger(v.r) && v.r >= 1 && v.r <= 5 ? v.r : null;
+    o[k] = r ? { r, ...(typeof v.n === "string" && v.n.trim() ? { n: v.n.trim().slice(0, 60) } : {}) } : { r: null };
+  }
+  return Object.values(o).some((v) => v.r) ? o : null;
+}
+// слабые места (3 и ниже), которые есть в смете; сантехники в смете нет — её только показываем
+const gradeWeak = () => (S.grade ? GRADE_KEYS.filter((k) => SCOPES.includes(k) && S.grade[k]?.r && S.grade[k].r <= 3 && (k !== "apron" || S.inp.room === "kitchen")) : []);
+// состояние по оценкам: всё видимое на 4–5 — «почти новое»; в «почти новом» есть часть на 1–2 — «освежить»; в среднем ниже 2,6 — «старый ремонт»
+function gradeCond(g, c) {
+  const rs = g ? Object.values(g).map((v) => v.r).filter(Boolean) : [];
+  if (rs.length < 2 || c === "bare") return c;
+  const min = Math.min(...rs), avg = rs.reduce((a, b) => a + b, 0) / rs.length;
+  if (min >= 4) return "good";
+  if (avg < 2.6 && (c === "good" || c === "needs_cosmetic")) return "needs_full";
+  if (min <= 2 && c === "good") return "needs_cosmetic";
+  return c;
+}
+function weakScope(w) {
+  const sc = { ...defaultScope(S.inp), ...(S.inp.scope || {}) };
+  for (const k of SCOPES) sc[k] = w.includes(k);
+  if (S.inp.room === "hallway" && S.flatEdit && S.flat.length > 1 && S.flat.some((f) => f.id === S.flatEdit)) sc.doors = false;
+  return sc;
+}
+const sameKeys = (a, b) => a.length === b.length && a.every((k) => b.includes(k));
+function renderGrade() {
+  const box = $("#gradeBox"); if (!box) return;
+  const g = S.grade, L = t();
+  const on = !!g && !!S.photo && !S.notRoom && !S.manual && !S.manualMode && !(S.shared && S.example);
+  box.hidden = !on; if (!on) return;
+  // комнату сменили руками (кухня → спальня) — фартук и сантехника там не про эту комнату
+  const fits = (k) => (k !== "apron" || S.inp.room === "kitchen") && (k !== "plumbing" || ["bathroom", "kitchen"].includes(S.inp.room));
+  const seen = GRADE_KEYS.filter((k) => g[k]?.r && fits(k)), hid = GRADE_KEYS.filter((k) => g[k] && !g[k].r && fits(k));
+  if (!seen.length) { box.hidden = true; return; }
+  const rs = seen.map((k) => g[k].r), avg = rs.reduce((a, b) => a + b, 0) / rs.length, min = Math.min(...rs);
+  const name = (k) => L.gradeParts[k].toLowerCase();
+  const weak = gradeWeak(), weakAll = seen.filter((k) => g[k].r <= 3), bad = seen.filter((k) => g[k].r <= 2);
+  const list = (ks) => ks.map(name).join(", ");
+  const bare = S.inp.condition === "bare" || rs.every((r) => r === 1);
+  let v;
+  if (bare) v = L.gradeV.bare;
+  else if (min >= 4) v = avg >= 4.6 ? L.gradeV.top : L.gradeV.good;
+  else if (!bad.length) v = L.gradeV.fresh(list(weakAll));
+  else if (avg >= 2.6) v = L.gradeV.part(list(bad), list(weakAll.filter((k) => g[k].r === 3)), list(seen.filter((k) => g[k].r >= 4)));
+  else v = L.gradeV.full;
+  const sc0 = Math.round(avg * 10) / 10;
+  $("#gradeScore").textContent = L.gradeOf(String(sc0).replace(".", ","));
+  $("#gradeScore").dataset.lv = String(Math.max(1, Math.min(5, Math.round(avg))));
+  if ($("#gradeVerdict").textContent !== v) $("#gradeVerdict").textContent = v;
+  box.dataset.lv = min >= 4 ? "ok" : bad.length ? "bad" : "mid";
+  // заметки модель пишет по-русски (казахский у неё корявый) — в kk только оценка и подпись
+  const notes = S.lang === "ru";
+  const sc = { ...defaultScope(S.inp), ...(S.inp.scope || {}) }, none = Object.fromEntries(SCOPES.map((k) => [k, false]));
+  const price = (k) => {
+    if (!S.prices || !SCOPES.includes(k) || g[k].r > 3 || bare) return "";
+    const tot = estimate({ ...S.inp, scope: { ...sc, ...none, [k]: true } }, S.tier, S.prices).total;
+    return tot > 0 ? `<b class="gl-sum">≈ ${fmt(tot)}</b>` : "";
+  };
+  $("#gradeList").hidden = bare;
+  $("#gradeList").innerHTML = bare ? "" : seen.map((k) => {
+    const r = g[k].r;
+    return `<li data-lv="${r}"><span class="gl-name">${esc(L.gradeParts[k])}</span><span class="gl-dots" role="img" aria-label="${esc(L.gradeOf(r) + " — " + L.gradeLv[r])}">${[1, 2, 3, 4, 5].map((i) => `<i class="${i <= r ? "on" : ""}"></i>`).join("")}</span>${price(k)}<small class="gl-sub">${esc(L.gradeLv[r] + (notes && g[k].n ? " · " + g[k].n : ""))}</small></li>`;
+  }).join("");
+  $("#gradeHidden").hidden = !hid.length || bare;
+  $("#gradeHidden").textContent = hid.length ? L.gradeHidden(list(hid)) : "";
+  // «посчитать только слабые места» — если смета сейчас считает что-то другое
+  const cur = SCOPES.filter((k) => sc[k] && (k !== "apron" || S.inp.room === "kitchen"));
+  const go = $("#gradeGo");
+  go.hidden = bare || !weak.length || sameKeys(cur, weak);
+  go.textContent = weak.length ? L.gradeGo(list(weak)) : "";
+}
+
 // три варианта той же комнаты; материалы (обои/краска, натяжной/покраска, ламинат/плитка) — как выбрал человек
 // ремонт есть и «почти новое», а по умолчанию не выбрано ничего (санузел) — улучшение хотя бы потолок со светом
 function haveFill(sc, i = S.inp) {
@@ -284,6 +366,7 @@ function haveVariants() {
     const x = { ...i, condition: c }; x.scope = { ...defaultScope(x), ...mats };
     // санузел «почти новое» по умолчанию — ничего: улучшение там хотя бы потолок со светом
     haveFill(x.scope, { ...x, have: true });
+    if (c !== "needs_full") { const w = gradeWeak(); if (w.length) for (const k of SCOPES) x.scope[k] = w.includes(k); }
     if (x.room === "hallway" && S.flatEdit && S.flat.length > 1 && S.flat.some((f) => f.id === S.flatEdit)) x.scope.doors = false;
     return x;
   };
@@ -560,12 +643,12 @@ async function loadPhoto(file) {
   const keepHave = !!S.inp.have; // уже в режиме «ремонт есть» — новое фото, скорее всего, той же комнаты
   setPhoto({ blob, w, h });
   // новое фото: старые картинки и очередь рендера больше не относятся к нему
-  S.gen++; S.resumeKey = null; S.busyTry = 0; S.renders = {}; S.layout = ""; S.issues = []; S.photoQ = ""; S.ask = null; S.badKey = null; S.notRoomMsg = false; S.pending = null; S.noAI = false; S.manual = false; S.roomId = null; S.saveId = null;
+  S.gen++; S.resumeKey = null; S.busyTry = 0; S.renders = {}; S.layout = ""; S.issues = []; S.grade = null; S.photoQ = ""; S.ask = null; S.badKey = null; S.notRoomMsg = false; S.pending = null; S.noAI = false; S.manual = false; S.roomId = null; S.saveId = null;
   if (wasFlat && S.flat.some((f) => f.id === wasFlat)) S.roomId = wasFlat;
   S.haveNow = !!S.haveIntent && Date.now() - S.haveIntent < 3 * 60e3; S.haveIntent = 0;
   S.inp.have = S.haveNow || keepHave; S.inp.haveView = "improve"; S.inp.haveDesign = null; S.inp.havePick = null; S.inp.haveImp = null; S.inp.haveCos = null; S.inp.haveScreed = null; // дизайн и выбор прошлого фото к новому не относятся
   if (S.haveNow) S.haveTab = "improve";
-  renderView(); if (S.results) renderHave(); // пока идёт анализ, переключатель и варианты не показывают выбор прошлого фото
+  renderGrade(); renderView(); if (S.results) renderHave(); // пока идёт анализ, переключатель и варианты не показывают выбор прошлого фото
   resetRoomExtras();
   track("photo");
   await runAnalyze();
@@ -644,14 +727,16 @@ async function analyze() {
     const a = await r.json();
     if (gen !== S.gen) return;
     if (a.error) throw new Error(a.error);
-    Object.assign(S.inp, { room: a.room, condition: a.condition, width: a.width, length: a.length, height: a.height, windows: a.windows, doors: a.doors, wallsNow: a.walls_now || "" });
+    Object.assign(S.inp, { room: a.room, condition: gradeCond(cleanGrade(a.grade, a.room), a.condition), width: a.width, length: a.length, height: a.height, windows: a.windows, doors: a.doors, wallsNow: a.walls_now || "" });
     { const hk = S.handKeep; S.handKeep = null; const ai = { width: S.inp.width, length: S.inp.length, height: S.inp.height };
       if (hk && (hk.width !== ai.width || hk.length !== ai.length || hk.height !== ai.height)) { Object.assign(S.inp, hk); setTimeout(() => { if (gen === S.gen) toast(t().handKept(dn(ai.width), dn(ai.length)), { label: t().handTakeAi, ms: 12000, fn: () => { if (gen !== S.gen) return; Object.assign(S.inp, ai); syncForm(); recalc(); save(); } }); }, 400); } }
     // человек сам сказал «ремонт уже есть» — «голые стены / старый ремонт» от модели не перебивают его; модель увидела почти новое — режим включаем сами
     if (S.haveNow && !["good", "needs_cosmetic"].includes(S.inp.condition)) S.inp.condition = "good";
     if (!S.haveNow && S.inp.have && !["good", "needs_cosmetic"].includes(S.inp.condition)) S.inp.have = false;
     if (!S.haveNow && S.inp.condition === "good" && !S.inp.have) { S.inp.have = true; S.inp.haveView = "improve"; S.haveTab = "improve"; track("have_on"); }
+    S.grade = a.is_room && !/^(dark|blurry)$/.test(a.photo || "") ? cleanGrade(a.grade, S.inp.room) : null;
     S.inp.scope = haveFill(defaultScope(S.inp));
+    { const w = gradeWeak(); if (w.length && ["good", "needs_cosmetic"].includes(S.inp.condition)) S.inp.scope = weakScope(w); }
     S.issues = a.issues || [];
     S.photoQ = a.photo || "ok";
     S.layout = a.layout || "";
@@ -670,6 +755,8 @@ async function analyze() {
   buildScope(); syncForm(); setHint();
 }
 function showIssues() {
+  if (S.gradeFocus && S.grade && !S.manual) { S.gradeFocus = false; setTimeout(() => { const g = $("#gradeBox"); if (g && !g.hidden) { g.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); g.tabIndex = -1; g.focus({ preventScroll: true }); } }, 60); }
+  else if (S.manual) S.gradeFocus = false;
   const el = $("#issues");
   el.textContent = S.notRoomMsg ? t().notRoom : S.manual ? t().manual : S.issues.length ? `${t().issues}: ${S.issues.join(" · ")}` : "";
   el.hidden = !el.textContent;
@@ -1513,7 +1600,7 @@ function save() {
       // фото перекодируем один раз на снимок, а не на каждое изменение размеров
       const ph = S.photo; const photo = ph.data ||= await blobToData(ph.blob);
       if (S.analyzing || S.noSave || ph !== S.photo) return; // пока кодировали — сменили фото
-      const base = { v: 1, kv: 25, at: Date.now(), photo, w: ph.w, h: ph.h, inp: S.inp, tier: S.tier, style: S.style, layout: S.layout, issues: S.issues, manual: !!S.manual, roomId: S.roomId, flatEdit: S.flatEdit || null, saveId: S.saveId || null, drawing: !!S.rendering && !curRender(), drawAgain: !!S.rendering && !!curRender() && S.renderingKey === renderKey() };
+      const base = { v: 1, kv: 25, at: Date.now(), photo, w: ph.w, h: ph.h, inp: S.inp, tier: S.tier, style: S.style, layout: S.layout, issues: S.issues, grade: S.grade, manual: !!S.manual, roomId: S.roomId, flatEdit: S.flatEdit || null, saveId: S.saveId || null, drawing: !!S.rendering && !curRender(), drawAgain: !!S.rendering && !!curRender() && S.renderingKey === renderKey() };
       // картинки тяжёлые (~0,5 МБ): если в хранилище не влезают все — оставляем только текущую, потом без них
       const put = (renders) => { const spots = {}; for (const src of Object.values(renders)) { const g = spotSig(src); if (S.spots[g]) spots[g] = S.spots[g]; } try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...base, renders, spots })); return true; } catch { return false; } };
       if (put(S.renders)) return;
@@ -1530,7 +1617,10 @@ function save() {
 // вкладку закрывают/сворачивают — дописываем отложенное сразу (на телефоне вкладку могут выгрузить)
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && S.credit) refreshCredits(); });
 addEventListener("online", () => { if (S.credit) refreshCredits(); });
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") { if (saveTimer) { clearTimeout(saveTimer); save.run?.(); } flushSaves(); } });
+// F5 и закрытие вкладки: visibilitychange при перезагрузке приходит не всегда — pagehide надёжнее (картинка, нарисованная за секунду до F5, пропадала)
+const flushNow = () => { if (saveTimer) { clearTimeout(saveTimer); save.run?.(); } flushSaves(); };
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushNow(); });
+addEventListener("pagehide", flushNow);
 const blobToData = (b) => new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = no; fr.readAsDataURL(b); });
 
 // размеры — в тех же пределах, что у формы и ссылок; неизвестное — значение по умолчанию
@@ -1572,7 +1662,7 @@ async function restore() {
   try {
     const blob = await (await fetch(d.photo)).blob();
     S.gen++;
-    Object.assign(S, { inp: sanitizeInp({ ...S.inp, ...d.inp }), tier: TIERS.includes(d.tier) ? d.tier : "mid", style: STYLES.includes(d.style) ? d.style : "scandi", layout: typeof d.layout === "string" ? d.layout : "", issues: Array.isArray(d.issues) ? d.issues : [], manual: !!d.manual, renders: d.renders && typeof d.renders === "object" && !Array.isArray(d.renders) ? d.renders : {}, roomId: d.roomId || null });
+    Object.assign(S, { inp: sanitizeInp({ ...S.inp, ...d.inp }), tier: TIERS.includes(d.tier) ? d.tier : "mid", style: STYLES.includes(d.style) ? d.style : "scandi", layout: typeof d.layout === "string" ? d.layout : "", issues: Array.isArray(d.issues) ? d.issues : [], grade: cleanGrade(d.grade, "kitchen"), manual: !!d.manual, renders: d.renders && typeof d.renders === "object" && !Array.isArray(d.renders) ? d.renders : {}, roomId: d.roomId || null });
     S.spots = {}; if (d.spots && typeof d.spots === "object") for (const [g, v] of Object.entries(d.spots)) if (Array.isArray(v)) S.spots[g] = cleanSpots(v);
     setPhoto({ blob, w: d.w, h: d.h });
     buildScope(); syncForm(); showIssues(); setHint();
@@ -2983,8 +3073,8 @@ function bind() {
     S.lang = b.dataset.lang; try { localStorage.setItem("lang", S.lang); } catch {} if (prevPic) showPrevPic(); renderAsk(); if ($("#compare").classList.contains("spots-on")) { spotsOff(); setSlider(50); } applyLang(); if ($("#compare").classList.contains("stale")) $("#compare .tag-r").textContent = staleInfo()?.design ? t().afterStaleDesign : t().afterStale;
   };
   $("#file").onchange = (e) => { loadPhoto(e.target.files[0]); e.target.value = ""; };
-  $("#file").addEventListener("cancel", () => { S.haveIntent = 0; });
-  for (const l of [$('label[for="file"]'), $("#file").closest("label")]) l?.addEventListener("click", (e) => { if (e.target !== $("#file")) S.haveIntent = 0; });
+  $("#file").addEventListener("cancel", () => { S.haveIntent = 0; S.gradeFocus = false; });
+  for (const l of [$('label[for="file"]'), $("#file").closest("label")]) l?.addEventListener("click", (e) => { if (e.target !== $("#file")) { S.haveIntent = 0; S.gradeFocus = false; } });
   $("#file2").onchange = (e) => { loadPhoto(e.target.files[0]); e.target.value = ""; };
   $("#file3").onchange = (e) => { loadPhoto(e.target.files[0]); e.target.value = ""; };
   $("#addRoom").onclick = addRoom;
@@ -3300,6 +3390,16 @@ function bind() {
   if ($("#vsBtn")) $("#vsBtn").onclick = () => { track("vs_open"); const h = $("#vsTitle"); h.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }); h.tabIndex = -1; h.focus({ preventScroll: true }); };
   // старая страница из кэша сервис-воркера с новым app.js: этих блоков нет — привязки пропускаем, а не валим всё приложение
   if ($("#have") && $("#viewSeg") && $("#haveImpBtn") && $("#haveDesign")) {
+  if ($("#gradeBtn")) $("#gradeBtn").onclick = () => { S.gradeFocus = true; track("grade_btn"); $("#file").click(); };
+  if ($("#gradeGo")) $("#gradeGo").onclick = () => {
+    const w = gradeWeak(); if (!w.length) return;
+    // хорошая комната со слабыми местами — режим «ремонт есть», иначе смета «с нуля» по слабым местам
+    S.inp.scope = weakScope(w);
+    buildScope(); syncForm(); recalc(); track("grade_go");
+    if (S.photo && S.inp.have && S.inp.haveView !== "improve") setView("improve");
+    toast(t().gradeDone);
+    const gv = $("#gradeVerdict"); gv.tabIndex = -1; gv.focus({ preventScroll: true });
+  };
   $("#haveImpBtn").onclick = () => { S.haveIntent = Date.now(); S.haveTab = "improve"; $("#file").click(); };
   $("#haveCmpBtn").onclick = () => {
     if (!keepLast()) return;

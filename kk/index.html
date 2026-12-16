@@ -76,7 +76,7 @@
         <p class="zhk-note" data-t="zhkNote">Аудандар мен төбе биіктігі — krisha.kz және kn.kz сайттарындағы ТҮК карточкаларынан. Кешеніңіз жоқ болса, жоғарыдан 1–3 бөлмелі пәтерді таңдаңыз.</p>
       </div>
       <div class="flat-quick have-quick" id="haveQuick"><span data-t="haveQuick">Жөндеу бар:</span>
-        <button type="button" id="haveImpBtn" data-t="haveImpBtn">Жақсарту</button><button type="button" id="haveCmpBtn" data-t="haveCmpBtn">Салыстыру</button>
+        <button type="button" id="gradeBtn" data-t="gradeBtn">Бағалау</button><button type="button" id="haveImpBtn" data-t="haveImpBtn">Жақсарту</button><button type="button" id="haveCmpBtn" data-t="haveCmpBtn">Салыстыру</button>
       </div>
       <button type="button" class="link last-back" id="lastBack" hidden data-t="lastBack">← Есепке оралу</button>
       <div class="saves-hero" id="savesHero" hidden><b data-t="savesTitle">Менің сметаларым</b><ul class="saves" id="savesHeroList"></ul></div>
@@ -204,6 +204,14 @@
     </div>
 
     <div class="panel">
+      <section class="card grade" id="gradeBox" hidden aria-labelledby="gradeTitle">
+        <div class="grade-head"><h2 id="gradeTitle" data-t="gradeTitle">Жөндеу сапасы</h2><p class="grade-score" id="gradeScore"></p></div>
+        <p class="grade-verdict" id="gradeVerdict"></p>
+        <ul class="grade-list" id="gradeList"></ul>
+        <p class="muted small" id="gradeHidden" hidden></p>
+        <button type="button" class="chip-btn grade-go" id="gradeGo" hidden></button>
+        <p class="muted small grade-note" data-t="gradeNote">Сапаны нейросеть фото бойынша көзбен бағалады. Жасырын ақаулар (қабырғадағы сымдар, құбырлар, стяжка) фотода көрінбейді.</p>
+      </section>
       <section class="card have" id="have" hidden aria-labelledby="haveTitle">
         <div class="have-head"><h2 id="haveTitle" data-t="haveTitle">Сізде жөндеу бар</h2><button type="button" class="link" id="haveOff" data-t="haveOff">Нөлден жөндеу керек</button></div>
         <p class="muted small" data-t="haveLead">Бөлмені үлкен құрылыссыз қалай жаңартуға болатынын көрсетеміз және нөлден жөндеумен салыстырамыз.</p>

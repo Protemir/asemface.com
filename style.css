@@ -1194,3 +1194,29 @@ html.adm body { padding-top: 18px; } html.adm .top { top: 18px; }
   .own-btn { min-height: 40px; }
   .foot a { display: inline-block; padding: 10px 0; }
 }
+
+/* оценка ремонта по фото (16.12) */
+.grade { border: 1.5px solid color-mix(in srgb, var(--accent) 30%, transparent); }
+.grade[data-lv="mid"] { border-color: color-mix(in srgb, #c98a1b 45%, transparent); }
+.grade[data-lv="bad"] { border-color: color-mix(in srgb, var(--warm) 45%, transparent); }
+.grade:focus { outline: none; }
+.grade-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.grade-head h2 { margin: 0; }
+.grade-score { margin: 0; font-size: 22px; font-weight: 800; white-space: nowrap; color: var(--accent-text, var(--accent)); }
+.grade-score[data-lv="3"] { color: #a8700f; }
+.grade-score[data-lv="1"], .grade-score[data-lv="2"] { color: var(--warm-ink, var(--warm)); }
+.grade-verdict { margin: 8px 0 4px; font-size: 15px; font-weight: 600; line-height: 1.4; }
+.grade-list { list-style: none; margin: 6px 0 0; padding: 0; }
+.grade-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "n d s" "l l l"; align-items: center; column-gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 15px; }
+.grade-list .gl-name { grid-area: n; font-weight: 700; overflow-wrap: break-word; min-width: 0; }
+.grade-list .gl-dots { grid-area: d; display: inline-flex; gap: 3px; }
+.grade-list .gl-dots i { width: 9px; height: 9px; border-radius: 50%; background: color-mix(in srgb, var(--muted) 35%, transparent); }
+.grade-list li[data-lv="5"] .gl-dots i.on, .grade-list li[data-lv="4"] .gl-dots i.on { background: var(--accent); }
+.grade-list li[data-lv="3"] .gl-dots i.on { background: #d39420; }
+.grade-list li[data-lv="2"] .gl-dots i.on, .grade-list li[data-lv="1"] .gl-dots i.on { background: var(--warm); }
+.grade-list .gl-sum { grid-area: s; white-space: nowrap; font-size: 14px; }
+.grade-list .gl-sub { grid-area: l; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.grade-list li:not(:has(.gl-sum)) { grid-template-areas: "n d d" "l l l"; }
+.grade-go { margin-top: 10px; width: 100%; min-height: 44px; white-space: normal; text-align: center; }
+.grade-note { margin: 10px 0 0; }
+@media print { .grade-go { display: none; } }

@@ -81,7 +81,7 @@
         <p class="zhk-note" data-t="zhkNote">Площади и потолки — из карточек ЖК на krisha.kz и kn.kz. Нет вашего ЖК — выберите 1–3-комн выше.</p>
       </div>
       <div class="flat-quick have-quick" id="haveQuick"><span data-t="haveQuick">Ремонт уже есть:</span>
-        <button type="button" id="haveImpBtn" data-t="haveImpBtn">Улучшить</button><button type="button" id="haveCmpBtn" data-t="haveCmpBtn">Сравнить</button>
+        <button type="button" id="gradeBtn" data-t="gradeBtn">Оценить</button><button type="button" id="haveImpBtn" data-t="haveImpBtn">Улучшить</button><button type="button" id="haveCmpBtn" data-t="haveCmpBtn">Сравнить</button>
       </div>
       <button type="button" class="link last-back" id="lastBack" hidden data-t="lastBack">← Вернуться к расчёту</button>
       <div class="saves-hero" id="savesHero" hidden><b data-t="savesTitle">Мои сметы</b><ul class="saves" id="savesHeroList"></ul></div>
@@ -209,6 +209,14 @@
     </div>
 
     <div class="panel">
+      <section class="card grade" id="gradeBox" hidden aria-labelledby="gradeTitle">
+        <div class="grade-head"><h2 id="gradeTitle" data-t="gradeTitle">Оценка вашего ремонта</h2><p class="grade-score" id="gradeScore"></p></div>
+        <p class="grade-verdict" id="gradeVerdict"></p>
+        <ul class="grade-list" id="gradeList"></ul>
+        <p class="muted small" id="gradeHidden" hidden></p>
+        <button type="button" class="chip-btn grade-go" id="gradeGo" hidden></button>
+        <p class="muted small grade-note" data-t="gradeNote">Оценка — по фото, на глаз нейросети. Скрытые дефекты (проводка в стенах, трубы, стяжка) по фото не видно.</p>
+      </section>
       <section class="card have" id="have" hidden aria-labelledby="haveTitle">
         <div class="have-head"><h2 id="haveTitle" data-t="haveTitle">У вас уже есть ремонт</h2><button type="button" class="link" id="haveOff" data-t="haveOff">Нужен ремонт с нуля</button></div>
         <p class="muted small" data-t="haveLead">Покажем, как обновить комнату без большой стройки, и сравним с ремонтом с нуля.</p>
