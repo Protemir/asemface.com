@@ -891,6 +891,53 @@
           "source": "оценка 15.12.2026 — брендовые IP44 (Maytoni, Eglo) 18–35 тыс. ₸"
         }
       }
+    },
+    "molding": {
+      "name": "Молдинг настенный (рамки на стенах)",
+      "unit": "шт",
+      "pack": {
+        "m": 2
+      },
+      "consumption": {
+        "per_m": 1.1,
+        "unit": "п.м. рамок (≈0,9 п.м. на м² окрашиваемой стены), запас 10% на подрезку углов"
+      },
+      "note": "Цены из каталога Satu.kz 17.12.2026, страница товара не открывалась — оценка",
+      "tiers": {
+        "econ": {
+          "product": "Eco Polimer M20.12, полиуретан, 20×12 мм, 2 м",
+          "price": 1000,
+          "price_unit": "шт (2 м)",
+          "pack": {
+            "m": 2
+          },
+          "price_per_m": 500,
+          "url": "https://satu.kz/Polimer.html",
+          "verified": false
+        },
+        "mid": {
+          "product": "NMC WL2, дюрополимер, 2 м, под покраску",
+          "price": 1450,
+          "price_unit": "шт (2 м)",
+          "pack": {
+            "m": 2
+          },
+          "price_per_m": 725,
+          "url": "https://satu.kz/Nmc.html",
+          "verified": false
+        },
+        "premium": {
+          "product": "NMC WL6, дюрополимер, 75×20 мм, 2 м, под покраску",
+          "price": 3800,
+          "price_unit": "шт (2 м)",
+          "pack": {
+            "m": 2
+          },
+          "price_per_m": 1900,
+          "url": "https://satu.kz/Nmc.html",
+          "verified": false
+        }
+      }
     }
   },
   "labor": {
@@ -1253,6 +1300,25 @@
         "ilt.kz, pro-electric — от 3 500 ₸"
       ],
       "note": "Аудит 15.12.2026: точка «под ключ» 3 500–5 000+ ₸ = установка (electric_point) + прокладка; ставится только когда в смете покупается кабель (не предчистовая)."
+    },
+    "molding_mount": {
+      "name": "Монтаж молдингов на стены (клей, подрезка углов, заделка стыков)",
+      "unit": "п.м.",
+      "astana": {
+        "econ": 700,
+        "mid": 1000,
+        "premium": 2000
+      },
+      "almaty": {
+        "econ": 700,
+        "mid": 1000,
+        "premium": 2000
+      },
+      "sources": [
+        "https://profi.kz/geo-alm/remont/ustanovka-moldingov/ (заявки Алматы: 30 м полиуретана — 20 000 ₸ ≈ 670 ₸/п.м.; 300 м гипса — 294 000 ₸ ≈ 980 ₸/п.м.)",
+        "https://obyavleniya.kaspi.kz/astana/uslugi/stroitelstvo-remont/otdelka-remont/k--молдинг/ (Астана: 700–1 000 ₸ и 1 500–2 500 ₸)"
+      ],
+      "note": "premium — широкие профили, точная подрезка под 45°, шпаклёвка и покраска стыков"
     }
   },
   "ai_pricing": {

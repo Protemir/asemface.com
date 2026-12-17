@@ -544,7 +544,9 @@ function showCur() {
 const drawingNow = () => S.rendering && S.renderGen === S.gen && S.renderingKey === renderKey();
 function setView(v) {
   if (!S.inp.have) return;
+  const was = S.inp.haveView;
   S.inp.haveView = v === "full" ? "full" : "improve";
+  if (was !== S.inp.haveView && S.inp.style === "neoclassic" && S.prices) recalc(); // молдинги неоклассики рисуются только «с нуля» — и в смете только там
   renderView(); renderDesign(); save();
   if (!S.photo) return;
   if (curRender()) { dropToast(); S.ask = null; showAfter(curRender()); renderAsk(); return; }
@@ -770,7 +772,8 @@ async function analyze() {
     { const q = photoQOf(a.photo); S.grade = a.is_room && !/^(dark|bright|blurry|partial|small)$/.test(q) ? cleanGrade(a.grade, S.inp.room) : null; }
     S.inp.scope = haveFill(defaultScope(S.inp));
     { const w = gradeWeak(); if (w.length && ["good", "needs_cosmetic"].includes(S.inp.condition)) S.inp.scope = weakScope(w); }
-    S.issues = /^(dark|bright)$/.test(photoQOf(a.photo)) ? [] : a.issues || []; // по тёмному или засвеченному кадру «что видно» — догадка, не показываем
+    S.issues = /^(dark|bright)$/.test(photoQOf(a.photo)) ? [] : a.issues || [];
+    S.inp.style = S.style; // неоклассика: молдинги на стенах в смете — как на будущей картинке // по тёмному или засвеченному кадру «что видно» — догадка, не показываем
     S.photoQ = photoQOf(a.photo);
     S.layout = a.layout || "";
     S.notRoom = !a.is_room; S.notRoomMsg = S.notRoom;
@@ -844,12 +847,20 @@ const drawnList = () => { try { const a = JSON.parse(localStorage.getItem(DRAWN_
 const drawnHas = (key) => !!S.photoSig && drawnList().includes(S.photoSig + "|" + key);
 function drawnAdd(key) { if (!S.photoSig) return; const id = S.photoSig + "|" + key, a = drawnList().filter((x) => x !== id); a.push(id); try { localStorage.setItem(DRAWN_KEY, JSON.stringify(a.slice(-200))); } catch {} }
 const noMoney = (cr) => !!cr && !(cr.credits > 0) && cr.freeLeft === 0 && cr.freeWhy !== "";
+// стиль идёт в смету: неоклассика с нуля — молдинги на стенах, как на картинке
+function setStyle(st) {
+  S.style = st;
+  const was = S.inp.style;
+  if (S.photo) S.inp.style = st; else delete S.inp.style;
+  syncForm();
+  if (was !== S.inp.style && (was === "neoclassic" || S.inp.style === "neoclassic")) recalc();
+}
 async function render(style, again = false, from, ok = false) {
   if (!S.photo) return;
   const prev = from ?? S.style;
-  S.style = style; syncForm();
+  setStyle(style);
   // не вышло нарисовать другой стиль — показываем стиль, который уже нарисован
-  const back = () => { if (prev !== S.style && !S.renders[renderKey(S.style)] && S.renders[renderKey(prev)]) { S.style = prev; syncForm(); showAfter(S.renders[renderKey(prev)]); } };
+  const back = () => { if (prev !== S.style && !S.renders[renderKey(S.style)] && S.renders[renderKey(prev)]) { setStyle(prev); showAfter(S.renders[renderKey(prev)]); } };
   if (S.analyzing) return; // нарисуем выбранный стиль сразу после анализа
   const key = renderKey(style);
   // готовая картинка: показываем, отменяем стиль из очереди (человек уже передумал) и снимаем «Рисую…»
@@ -889,6 +900,8 @@ async function render(style, again = false, from, ok = false) {
   if (key.includes(":i")) { // ремонт уже есть: пол, потолок, двери остаются — меняем цвет стен, мебель, свет, декор
     const d = design(); fd.append("mode", "improve"); fd.append("wall", d.wall); fd.append("add", d.add.join(",")); fd.append("light", d.light);
     const h = haveWorks(); fd.append("work", h.w.join(",")); fd.append("wf", h.wf); fd.append("ct", h.ct); fd.append("ft", h.ft);
+    // какие стены сейчас: обои/вагонку картинка иначе закрашивает, хотя стен в смете нет (17.12, детская и балкон)
+    const wn = String(S.inp.wallsNow || ""); fd.append("wn", /обо[иея]|обой|тұсқағаз/i.test(wn) ? "wallpaper" : /вагонк|панел|дерев|ағаш/i.test(wn) ? "wood" : "");
   }
   fd.append("w", S.photo.w); fd.append("h", S.photo.h);
   { const ref = refCode(); if (ref) fd.append("ref", ref); } // пришёл по приглашению — бонус обоим после первой картинки
@@ -1168,7 +1181,7 @@ const cleanSpots = (a) => a.filter((p) => SPOT_K.includes(p?.k) && p.x >= 0 && p
 const curSpots = () => S.spots[spotSig(curRender())] || [];
 // строки сметы, из которых складывается эта часть комнаты
 const SPOT_IDS = {
-  walls: ["plaster_walls", "putty_walls", "paint_walls", "wallpaper_hang", "plaster", "putty", "primer", "paint", "wallpaper"],
+  walls: ["plaster_walls", "putty_walls", "paint_walls", "wallpaper_hang", "molding_mount", "plaster", "putty", "primer", "paint", "wallpaper", "molding"],
   floor: ["screed", "waterproof", "laminate_lay", "skirting_mount", "laminate", "underlay", "skirting", "floor_tile"],
   lights: ["light_install", "stretch_ceiling", "spotlight", "lamp", "bath_light", "putty_ceiling", "paint_ceiling"],
   doors: ["door_install", "door"],
@@ -1382,7 +1395,7 @@ function videoType() {
 // слова поиска по стилю (как их ищут на Kaspi); комната задаёт набор мебели
 const LOOK_STYLE = {
   scandi: { wood: "белый дуб", sofa: "светло-серый", rug: "светлый геометрия", chairs: "скандинавские", floor: "светлый дуб", paint: "белая матовая", curtains: "лен светлые", light: "светильник скандинавский", decor: "постер скандинавский", bedding: "лен", lamp: "скандинавский", extra: ["plants"] },
-  neoclassic: { wood: "неоклассика белый", sofa: "велюровый", rug: "классический бежевый", chairs: "велюровые", floor: "елочка дуб", paint: "бежевая матовая", curtains: "бархатные", light: "люстра неоклассика латунь", decor: "зеркало в раме золото", bedding: "сатин", lamp: "латунь", extra: ["molding"] },
+  neoclassic: { wood: "неоклассика белый", sofa: "велюровый", rug: "классический бежевый", chairs: "велюровые", floor: "светлый дуб", paint: "бежевая матовая", curtains: "бархатные", light: "люстра неоклассика латунь", decor: "зеркало в раме золото", bedding: "сатин", lamp: "латунь", extra: ["molding"] },
   minimal: { wood: "натуральное дерево", sofa: "бежевый", rug: "бежевый ворсовый", chairs: "дерево", floor: "дуб натуральный", paint: "теплый бежевый матовая", curtains: "бежевые блэкаут", light: "светодиодная лента", decor: "ваза керамика", bedding: "бежевый лен", lamp: "дерево", extra: ["plants"] },
   kazakh: { wood: "светлое дерево", sofa: "песочный", rug: "текемет", chairs: "дерево", floor: "светлый дуб", paint: "белая теплая матовая", curtains: "песочные", light: "светильник дерево", decor: "ваза керамика", bedding: "хлопок", lamp: "дерево", extra: ["ornament", "textile"] },
 };
@@ -1409,7 +1422,7 @@ function renderShopLook(show) {
   const floorIt = room === "bathroom" || !on.has("floor") ? [] : fw.ft === "tile" ? [["tileFloor", "керамогранит для пола матовый"]] : [["floor", LOOK_COMMON.floor(s)]];
   const wallIt = room === "bathroom" || (!improve && !on.has("walls")) ? [] : on.has("walls") && fw.wf === "wallpaper" ? [["wallpaper", "обои флизелиновые " + (wall || "светлые")]] : [["paint", LOOK_COMMON.paint(s)]];
   const items = [...LOOK_ROOM[room].map(([k, q]) => [k, q(s)]), ...floorIt, ...wallIt,
-    ["light", LOOK_COMMON.light(s)], ...s.extra.map((k) => [k, LOOK_COMMON[k](s)]), ["decor", LOOK_COMMON.decor(s)]];
+    ["light", LOOK_COMMON.light(s)], ...s.extra.filter((k) => !(k === "molding" && improve)).map((k) => [k, LOOK_COMMON[k](s)]), ["decor", LOOK_COMMON.decor(s)]];
   const seen = new Set();
   const html = items.filter(([k]) => !seen.has(k) && seen.add(k)).map(([k, q]) => `<li><a href="https://kaspi.kz/shop/search/?text=${encodeURIComponent(q)}" target="_blank" rel="noopener nofollow" data-look="${k}">${esc(L.look[k] || k)}</a></li>`).join("");
   setHTML($("#lookList"), html);
@@ -1674,6 +1687,7 @@ function sanitizeInp(i) {
   if (o.reserve != null && ![0, 0.05, 0.1].includes(o.reserve)) delete o.reserve;
   if (o.laborOnly != null) o.laborOnly = o.laborOnly === true;
   if (o.whitebox != null) { if (o.whitebox === true) o.whitebox = true; else delete o.whitebox; }
+  if (o.style != null && !["scandi", "neoclassic", "kazakh", "minimal"].includes(o.style)) delete o.style;
   return o;
 }
 // комнаты квартиры из хранилища: только с данными, id — число или строка
@@ -1710,7 +1724,7 @@ async function restore() {
     else if (d.drawing) {
       const want = S.style, alt = STYLES.find((s) => S.renders[renderKey(s)]);
       S.resumeKey = renderKey(want); // перезагрузили, пока рисовалось, — заберём готовую
-      if (alt) { S.style = alt; syncForm(); showAfter(S.renders[renderKey(alt)]); }
+      if (alt) { setStyle(alt); showAfter(S.renders[renderKey(alt)]); }
       setTimeout(() => toast(t().drawCut, { label: t().roomRedrawBtn, ms: 15000, fn: () => render(want, false, alt, true) }), 600);
     }
     if (S.prices) recalc(); // цены могли загрузиться раньше фото
@@ -2001,7 +2015,7 @@ const cleanTail = (s) => s.replace(/[\uD800-\uDFFF]/g, (c, i, str) => (/[\uD800-
 function shareLink() {
   const i = S.inp, sc = { ...defaultScope(i), ...(i.scope || {}) };
   const bits = SCOPE_KEYS.map((k) => (sc[k] ? 1 : 0)).join("");
-  const q = [i.city === "almaty" ? "a" : "s", i.room, i.width, i.length, i.height, i.windows, i.doors, i.condition, bits, sc.wallFinish === "wallpaper" ? "w" : "p", S.tier, sc.ceilingType === "paint" ? "c" : "s", sc.floorType === "tile" ? "t" : "l", i.whitebox ? (i.laborOnly ? "x" : "w") : i.laborOnly ? "o" : "m",
+  const q = [i.city === "almaty" ? "a" : "s", i.room, i.width, i.length, i.height, i.windows, i.doors, i.condition, bits, sc.wallFinish === "wallpaper" ? "w" : "p", S.tier, sc.ceilingType === "paint" ? "c" : "s", (sc.floorType === "tile" ? "t" : "l")[S.results?.[S.tier]?.materials?.some((m) => m.id === "molding") ? "toUpperCase" : "toString"](), i.whitebox ? (i.laborOnly ? "x" : "w") : i.laborOnly ? "o" : "m",
     "", "", ""];
   const pr = Object.entries(i.prices || {}).filter(([k, v]) => /^[a-z_]+@(econ|mid|premium)$/.test(k) && +v > 0).map(([k, v]) => `${k}.${Math.round(v)}`).join(",");
   const br = activeBrand() ? `${activeBrand().name}|${(activeBrand().phone || "").replace(/[^\d+]/g, "")}` : "";
@@ -2031,7 +2045,8 @@ function openShared() {
   inp.scope = { ...defaultScope(inp), wallFinish: p[9] === "w" ? "wallpaper" : "paint" };
   if (/^[01]{6,7}$/.test(p[8])) SCOPE_KEYS.forEach((k, j) => { if (j < p[8].length) inp.scope[k] = p[8][j] === "1"; });
   if (p[11] === "c") inp.scope.ceilingType = "paint";
-  if (p[12] === "t") inp.scope.floorType = "tile";
+  if (p[12] === "t" || p[12] === "T") inp.scope.floorType = "tile";
+  if (p[12] === "T" || p[12] === "L") inp.style = "neoclassic"; // в смете отправителя были молдинги неоклассики
   if (p[13] === "o" || p[13] === "x") inp.laborOnly = true;
   if ((p[13] === "w" || p[13] === "x") && cond === "bare") inp.whitebox = true;
   const [resv, sum] = String(p[14] || "").split(".");
@@ -2097,6 +2112,7 @@ function openShared() {
 
 // ---------- смета без фото: квота картинок кончилась или фото нет под рукой ----------
 function startManual(restored = false, quiet = false) {
+  delete S.inp.style; // без фото стиль в смету не идёт
   S.manualMode = true;
   S.inp.scope = S.inp.scope || defaultScope(S.inp);
   $("#hero").hidden = true; $("#work").hidden = false;
@@ -3496,7 +3512,12 @@ function bind() {
   };
   $("#viewSeg").onclick = (e) => {
     const b = e.target.closest("button"); if (!b || b.getAttribute("aria-checked") === "true") return;
-    const v = b.dataset.v; setView(v); track("have_view");
+    const v = b.dataset.v, pk = havePick();
+    // смета идёт за картинкой: на «С нуля» нарисован полный ремонт — и считаем полный (17.12: картинка новой кухни шла со сметой «покрасить стены»)
+    const sw = v === "full" ? pk !== "full" && pk !== null : pk === "full";
+    if (sw) { if (v === "full") S.viewPrev = pk; applyVariant(v === "full" ? "full" : S.viewPrev === "cosmetic" ? "cosmetic" : "improve"); buildScope(); syncForm(); recalc(); }
+    setView(v); track("have_view");
+    if (sw) toast(t().viewEst[v === "full" ? "full" : "improve"]);
     $(`#viewSeg [data-v="${v}"]`)?.focus(); // кнопки перерисованы — фокус не теряем
   };
   } // конец блока «ремонт есть»

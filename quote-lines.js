@@ -51,6 +51,7 @@ const LABOR = [
   ["screed", re("(?:screed|self-level|стяжк|наливн\\W* пол|выравнивани\\W* пол|еден\\S*\\s+тегісте)")],
   ["laminate_lay", re("(?:laminate|vinyl plank|parquet|linoleum|ламинат|кварцвинил|<B>spc<E>|линолеум|паркет)")],
   ["skirting_mount", re("(?:skirting|baseboard|плинтус)")],
+  ["molding_mount", re("(?:mou?ldings?|молдинг|лепнин)")],
   ["plaster_walls", re("(?:plaster(?!\\s*board)|штукатур|<B>сыла)")],
   ["putty_walls", re("(?:putty|skim|spackl|filler|шпакл|шпатл|қабырға\\S*\\s+тегісте)")],
   ["paint_walls", re("(?:<B>painting<E>|<B>paint\\s+(?:the\\s+)?(?:walls?|ceiling)<E>|покраск|окраск|покрас|<B>бояу)")],
@@ -75,7 +76,7 @@ const MATS = [
   ["lamp", re("(?:chandelier|<B>lamps?<E>|люстр|светильник|<B>шам)"), "pcs"],
   ["cable", re("(?:<B>cable|<B>wire<E>|кабел|<B>провод<E>|<B>провода<E>)"), "m"],
 ];
-export const LABOR_UNIT = { cable_lay: "pcs", waterproof: "m2", demolition: "m2", debris: "lot", screed: "m2", laminate_lay: "m2", skirting_mount: "lm", plaster_walls: "m2", putty_walls: "m2", paint_walls: "m2", wallpaper_hang: "m2", tile_lay: "m2", door_install: "pcs", electric_point: "pcs", light_install: "pcs" };
+export const LABOR_UNIT = { molding_mount: "lm", cable_lay: "pcs", waterproof: "m2", demolition: "m2", debris: "lot", screed: "m2", laminate_lay: "m2", skirting_mount: "lm", plaster_walls: "m2", putty_walls: "m2", paint_walls: "m2", wallpaper_hang: "m2", tile_lay: "m2", door_install: "pcs", electric_point: "pcs", light_install: "pcs" };
 const OUR_UNIT = { "м²": "m2", "п.м.": "lm", "шт": "pcs", "комната": "lot", "м": "m" };
 
 // «2.000» и «36,000» (английский Excel, Google Таблицы) — тысячи; «1,5» — дробь

@@ -20,7 +20,7 @@ const DEF = {
 const POINTS = { kitchen: 8, living: 6, bedroom: 5, kids: 5, office: 6, hallway: 3, bathroom: 3, other: 4 };
 
 // выработка бригады в день (на одного мастера) и сушка
-export const RATE = { waterproof: 15, putty_ceiling: 17, paint_ceiling: 30, demolition: 30, screed: 20, plaster_walls: 18, putty_walls: 25, paint_walls: 45, wallpaper_hang: 25, laminate_lay: 25, skirting_mount: 40, tile_lay: 5, door_install: 2, electric_point: 8, cable_lay: 6, light_install: 10 };
+export const RATE = { molding_mount: 40, waterproof: 15, putty_ceiling: 17, paint_ceiling: 30, demolition: 30, screed: 20, plaster_walls: 18, putty_walls: 25, paint_walls: 45, wallpaper_hang: 25, laminate_lay: 25, skirting_mount: 40, tile_lay: 5, door_install: 2, electric_point: 8, cable_lay: 6, light_install: 10 };
 const CREW = { econ: 1, mid: 2, premium: 2 };
 const CARE = { econ: 1, mid: 1, premium: 0.85 }; // премиум делают медленнее и аккуратнее
 
@@ -185,6 +185,12 @@ export function estimate(inp, tier, P) {
         paintArea += finishWalls;
         work("paint_walls", finishWalls);
       }
+      // неоклассика «с нуля»: картинка рисует рамки-молдинги на стенах — считаем их (в «улучшении» их не рисуем)
+      if (inp.style === "neoclassic" && !bath && !(inp.have && inp.haveView !== "full")) {
+        const mold = finishWalls * 0.9;
+        mat("molding", mold * 1.1, { per: "m" });
+        work("molding_mount", mold);
+      }
     }
   }
   if (ceilPaint > 0) {
@@ -331,7 +337,7 @@ const STAGES = [
   { key: "waterproof", work: ["waterproof"], buy: ["waterproof"], dry: () => 1 }, // санузел: 2 слоя и сутки сушки до плитки
   { key: "tile", work: ["tile_lay"], buy: ["tile", "floor_tile", "tile_glue", "grout"] },
   { key: "putty", work: ["putty_walls", "putty_ceiling"], buy: ["putty"], dry: () => 1 },
-  { key: "finish", work: ["paint_walls", "paint_ceiling", "wallpaper_hang"], buy: ["paint", "wallpaper", "wallpaper_glue"] },
+  { key: "finish", work: ["molding_mount", "paint_walls", "paint_ceiling", "wallpaper_hang"], buy: ["molding", "paint", "wallpaper", "wallpaper_glue"] },
   { key: "ceiling", work: ["stretch_ceiling"], buy: ["stretch_ceiling"], fixed: 1 },
   { key: "floor", work: ["laminate_lay", "skirting_mount"], buy: ["laminate", "underlay", "skirting"] },
   { key: "final", work: ["door_install", "light_install"], buy: ["door", "socket", "spotlight", "lamp", "bath_light"] },
