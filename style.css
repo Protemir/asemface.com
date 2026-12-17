@@ -130,8 +130,7 @@ label.ghost:has(input:focus-visible) { outline: 3px solid var(--warm); outline-o
 /* 16.12: шторку тянут пальцем вбок (pointer-события на #compare, сдвиг от текущего места — без скачка); range — для клавиатуры; «Было | Стало» — кнопки */
 .compare input[type=range] { inset: auto 0 0 0; height: 1px; pointer-events: none; cursor: default; }
 .compare { touch-action: pan-y pinch-zoom; cursor: ew-resize; } .compare.single, .compare.spots-on { cursor: auto; }
-#compare .after-wrap { transition: clip-path .3s ease; }
-#compare .handle { transition: left .3s ease; }
+/* 17.12: без CSS-переходов — clip-path и left анимировались раздельно, на телефоне линия и край картинки расходились («двойная линия»); плавность — glideSlider() в JS */
 .compare.revealing .after-wrap, .compare.revealing .handle, .compare.dragging .after-wrap, .compare.dragging .handle { transition: none; }
 .compare.dragging { cursor: ew-resize; }
 .compare.dragging .handle span { transform: scale(1.12); }
@@ -1220,3 +1219,50 @@ html.adm body { padding-top: 18px; } html.adm .top { top: 18px; }
 .grade-go { margin-top: 10px; width: 100%; min-height: 44px; white-space: normal; text-align: center; }
 .grade-note { margin: 10px 0 0; }
 @media print { .grade-go { display: none; } }
+
+/* 17.12 круг 41: удобство по аудиту */
+/* переносы без «висячих» слов */
+h1, h2, h3, summary, .primary, .ghost, .chip-btn, .dock-cta, .upload-btn, .free-hero, .ask-draw h3, .tier p { text-wrap: balance; }
+p, li, dd { text-wrap: pretty; }
+.dock-cta { white-space: nowrap; overflow-wrap: normal; }
+@media (max-width: 380px) { .dock-cta { font-size: 14px; padding-left: 12px; padding-right: 12px; } }
+/* телефон: сначала пример «до/после», потом второстепенные входы */
+@media (max-width: 999px) {
+  .hero-main { display: contents; }
+  .hero-top > .hero-demo { order: 1; }
+  .hero-main > .flat-quick, .hero-main > .zhk-pick, .hero-main > .alt-links, .hero-main > .trust, .hero-main > .vs-hero { order: 2; }
+  .hero-top > .hero-demo .demo { margin-top: 12px; }
+}
+/* смета: PDF — справа в строке «Подробная смета», а не отдельной широкой кнопкой */
+.est-tools #toggleDetails { grid-column: 1; grid-row: 1; }
+.est-tools #printEstimate { grid-column: 2; grid-row: 1; justify-self: end; align-self: center; padding-left: 18px; padding-right: 18px; }
+/* «Было/Стало» читаются на светлой картинке */
+#compare button.tag[aria-pressed="false"] { background: rgba(0, 0, 0, .55); opacity: 1; }
+/* нажимается пальцем: не меньше 44 px */
+.zoom-btn, .spots-btn { min-height: 44px; } .zoom-btn { width: 44px; height: 44px; }
+.dock-sum { min-height: 44px; justify-content: center; }
+.lang button { min-width: 44px; }
+.shoot-tips > summary { min-height: 44px; display: flex; align-items: center; justify-content: center; }
+.foot a, .foot .link { display: inline-flex; align-items: center; min-height: 44px; padding: 0 6px; }
+/* «Крупно» на телефоне — на весь экран */
+@media (max-width: 699px) {
+  dialog.zoom { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; inset: 0; border-radius: 0; }
+  dialog.zoom .zoom-img { display: flex; align-items: center; }
+  dialog.zoom .zoom-img img { max-height: calc(100dvh - var(--zc, 110px)); }
+  dialog.zoom .zoom-bar { padding-top: calc(8px + env(safe-area-inset-top)); }
+}
+/* «Что тут сделано»: текст не обрывается на полуслове — карточка выше, внизу затухание, если есть ещё */
+@media (max-width: 699px) { .spot-card { max-height: 68%; } }
+.spot-card { scrollbar-width: thin; }
+/* своя цена: пунктир под числом, рядом карандаш */
+.own-btn { border-bottom: 0; text-decoration: underline dashed; text-decoration-thickness: 1px; text-underline-offset: 3px; line-height: inherit; display: inline; }
+.own-btn::after { content: " ✎"; font-size: .85em; color: var(--muted); text-decoration: none; display: inline-block; margin-left: 2px; }
+@media print { .own-btn { text-decoration: none; } .own-btn::after { content: none; } }
+/* стиль в карточке-вопросе — ссылка к выбору */
+.ask-draw dd .ask-style { padding: 0; margin: 0; min-height: 0; font: inherit; font-weight: inherit; color: inherit; text-decoration: underline dashed; text-underline-offset: 3px; cursor: pointer; }
+.ask-draw dd .ask-style::after { content: " ✎"; font-size: .85em; color: var(--muted); }
+/* план по дням на узком экране: без вложенных рамок */
+@media (max-width: 420px) { .pl-st .pl-done { float: none; display: flex; width: max-content; margin: 2px 0 0; min-height: 40px; } .pl-st { display: flex; flex-direction: column; } .pl-st .pl-done { order: 2; } .pl-st > :not(.pl-done) { order: 1; } .pl-st > .pl-done ~ :not(.pl-h) { order: 3; } }
+/* под подвалом не держим место, если нижней панели нет */
+body:not(.has-dock) .foot { padding-bottom: 40px; }
+.demo-price span { text-wrap: balance; }

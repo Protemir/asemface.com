@@ -82,8 +82,9 @@ function applyLang() {
     const home = S.lang === "kk" ? "/kk/" : "/";
     if (location.pathname !== home) try { history.replaceState(history.state, "", home + location.search + location.hash); } catch {}
   }
+  const desk = matchMedia("(hover: hover) and (pointer: fine)").matches; // на компьютере «сфотографировать» звучит странно
   for (const el of document.querySelectorAll("[data-t]")) {
-    const v = L[el.dataset.t];
+    const v = (desk && L[el.dataset.t + "Desk"]) || L[el.dataset.t];
     if (typeof v === "string") el.textContent = v;
   }
   for (const b of document.querySelectorAll(".lang button")) b.setAttribute("aria-pressed", String(b.dataset.lang === S.lang));
@@ -269,6 +270,7 @@ const haveLabel = (k, sc) => {
 // ---------- оценка ремонта по фото ----------
 const GRADE_KEYS = ["walls", "floor", "ceiling", "doors", "electric", "apron", "plumbing"];
 // с воркера и из сохранения: только известные части, оценка 1..5 или null (не видно), заметка — простой текст
+const EMPTY_TXT = /^\s*[-—–.]*\s*$|^\s*(null|none|nil|undefined|n\/?a|nan|unknown|нет|не видно|не видна|не видны|не указано|не определено|отсутствует|жоқ|көрінбейді)\s*[.!]?\s*$/i;
 function cleanGrade(g, room) {
   if (!g || typeof g !== "object" || Array.isArray(g)) return null;
   const o = {};
@@ -276,7 +278,7 @@ function cleanGrade(g, room) {
     if ((k === "apron" && room !== "kitchen") || (k === "plumbing" && room !== "bathroom" && room !== "kitchen")) continue;
     const v = g[k]; if (!v || typeof v !== "object") continue;
     const r = Number.isInteger(v.r) && v.r >= 1 && v.r <= 5 ? v.r : null;
-    o[k] = r ? { r, ...(typeof v.n === "string" && v.n.trim() ? { n: v.n.trim().slice(0, 60) } : {}) } : { r: null };
+    o[k] = r ? { r, ...(typeof v.n === "string" && v.n.trim() && !EMPTY_TXT.test(v.n) ? { n: v.n.trim().slice(0, 60) } : {}) } : { r: null };
   }
   return Object.values(o).some((v) => v.r) ? o : null;
 }
@@ -533,7 +535,7 @@ function showNone() {
   if (!old) return singleView();
   showAfter(old);
   $("#compare").classList.add("stale"); $("#compare .tag-r").textContent = staleInfo()?.design ? t().afterStaleDesign : t().afterStale;
-  $("#zoomBtn").hidden = true; renderSpotsBtn(); renderVideoBtn();
+  $("#zoomBtn").hidden = true; if ($("#retry")) $("#retry").hidden = true; renderSpotsBtn(); renderVideoBtn();
   if ($("#hdGo")) $("#hdGo").hidden = !!S.rendering || S.analyzing || !designSig();
 }
 function showCur() {
@@ -645,6 +647,18 @@ function photoWarn(c, sw, sh, pick) {
   } catch { return ""; }
 }
 
+// тёмное фото: растягиваем яркость (светлые 1 % → почти белое) и чуть поднимаем тени; цвета не меняем
+function brighten(c) {
+  try {
+    const x = c.getContext("2d"), im = x.getImageData(0, 0, c.width, c.height), d = im.data, hist = new Uint32Array(256);
+    for (let i = 0; i < d.length; i += 16) hist[Math.round(0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2])]++;
+    let n = 0, tot = d.length / 16, p99 = 255; for (let v = 255; v >= 0; v--) { n += hist[v]; if (n >= tot * 0.01) { p99 = v; break; } }
+    const gain = Math.min(5, 235 / Math.max(20, p99)); if (gain < 1.2) return;
+    const lut = new Uint8ClampedArray(256); for (let v = 0; v < 256; v++) lut[v] = 255 * Math.pow(Math.min(1, (v * gain) / 255), 0.85);
+    for (let i = 0; i < d.length; i += 4) { d[i] = lut[d[i]]; d[i + 1] = lut[d[i + 1]]; d[i + 2] = lut[d[i + 2]]; }
+    x.putImageData(im, 0, 0);
+  } catch {}
+}
 async function loadPhoto(file) {
   if (!file) return;
   const pick = (S.pick = (S.pick || 0) + 1);
@@ -667,6 +681,7 @@ async function loadPhoto(file) {
   cx.drawImage(bmp, sx, sy, sw, sh, 0, 0, w, h);
   bmp.close?.();
   const localQ = photoWarn(c, sw, sh, pick);
+  if (localQ === "dark") brighten(c);
   const blob = await new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.88));
   if (pick !== S.pick) return; // пока раскодировали, выбрали другое фото
   if (!blob) return toast(t().tooBig);
@@ -772,7 +787,7 @@ async function analyze() {
     { const q = photoQOf(a.photo); S.grade = a.is_room && !/^(dark|bright|blurry|partial|small)$/.test(q) ? cleanGrade(a.grade, S.inp.room) : null; }
     S.inp.scope = haveFill(defaultScope(S.inp));
     { const w = gradeWeak(); if (w.length && ["good", "needs_cosmetic"].includes(S.inp.condition)) S.inp.scope = weakScope(w); }
-    S.issues = /^(dark|bright)$/.test(photoQOf(a.photo)) ? [] : a.issues || [];
+    S.issues = /^(dark|bright)$/.test(photoQOf(a.photo)) ? [] : (Array.isArray(a.issues) ? a.issues : []).filter((x) => typeof x === "string" && x.trim() && !EMPTY_TXT.test(x));
     S.inp.style = S.style; // неоклассика: молдинги на стенах в смете — как на будущей картинке // по тёмному или засвеченному кадру «что видно» — догадка, не показываем
     S.photoQ = photoQOf(a.photo);
     S.layout = a.layout || "";
@@ -839,7 +854,7 @@ const keyFor = (style, view) => `${style}:${S.inp.room}${view === "improve" ? ":
 const renderKey = (style = S.style) => keyFor(style, improveView() ? "improve" : "full");
 const curRender = () => S.renders[renderKey()];
 // показываем только фото «до» (картинки для этого варианта нет) — и ролик собирать не из чего
-function singleView() { stopReveal(); $("#compare").classList.remove("stale"); $("#compare .tag-r").textContent = t().after; $("#compare").classList.add("single"); $("#zoomBtn").hidden = true; spotsOff(); renderSpotsBtn(); renderVideoBtn(); }
+function singleView() { if ($("#retry")) $("#retry").hidden = !curRender(); stopReveal(); $("#compare").classList.remove("stale"); $("#compare .tag-r").textContent = t().after; $("#compare").classList.add("single"); $("#zoomBtn").hidden = true; spotsOff(); renderSpotsBtn(); renderVideoBtn(); }
 
 // Один рендер за раз. Пока идёт — последний запрос ждёт в S.pending и запустится следом.
 const DRAWN_KEY = "remont:drawn";
@@ -985,6 +1000,7 @@ function askItems() {
 const escA = (x) => String(x ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 function renderAsk(scroll = false) {
   const el = $("#askDraw"); if (!el) return;
+  if ($("#retry")) $("#retry").hidden = !curRender();
   const pendHere = S.pending && renderKey(S.pending.style) === renderKey();
   const show = !!S.photo && !S.analyzing && !S.notRoom && !drawingNow() && !pendHere && (S.ask?.again ? S.ask.key === renderKey() : !curRender());
   el.hidden = !show; renderBad();
@@ -993,7 +1009,7 @@ function renderAsk(scroll = false) {
   const cost = ADM ? L.askTest : (S.resumeKey === renderKey() || (!S.ask?.again && drawnHas(renderKey()))) ? L.askDrawn : cr.freeLeft > 0 ? L.askFree : n > 0 ? L.askBal(n) : noMoney(cr) ? L.askPay : "";
   const warn = (["partial", "dark", "bright", "small", "blurry", "people"].includes(S.photoQ) && L.photoWarn[S.photoQ] ? `<p class="ask-warn" role="alert">${escA(L.photoWarn[S.photoQ])} <button type="button" class="link" data-a="photo">${escA(L.askNewPhoto)}</button></p>` : "");
   const items = askItems(), keepNote = items.some(([, b]) => b === L.askKeep) ? `<p class="ask-note">${escA(L.askKeepNote)}</p>` : ""; // ИИ держит то, что хорошо видно; закрытое мебелью может додумать
-  el.innerHTML = `<h3 id="askDrawH">${escA(S.ask?.again ? L.drawTitleAgain : L.drawTitle)}</h3>${warn}<dl>${items.map(([a, b]) => `<div><dt>${escA(a)}</dt><dd>${escA(b)}</dd></div>`).join("")}</dl>${keepNote}
+  el.innerHTML = `<h3 id="askDrawH">${escA(S.ask?.again ? L.drawTitleAgain : L.drawTitle)}</h3>${warn}<dl>${items.map(([a, b], j) => { const v = String(b || ""), V = v.charAt(0).toUpperCase() + v.slice(1); return `<div><dt>${escA(a)}</dt><dd>${j === 0 && !S.ask?.again ? `<button type="button" class="link ask-style" data-a="style">${escA(V)}</button>` : escA(V)}</dd></div>`; }).join("")}</dl>${keepNote}
     <div class="ask-btns"><button type="button" class="primary" data-a="go">${escA(L.askGo)}${cost ? `<small>${escA(cost)}</small>` : ""}</button><button type="button" class="ghost" data-a="edit">${escA(L.askEdit)}</button></div>`;
   if (scroll && innerWidth < 1000) requestAnimationFrame(() => { const r = el.getBoundingClientRect(); if (r.bottom > innerHeight - 90 || r.top < 60) el.scrollIntoView({ behavior: SM(), block: "center" }); });
 }
@@ -1007,6 +1023,7 @@ function askAct(e) {
   }
   else if (a === "edit") { track("ask_edit"); const tgt = improveView() ? $("#have") : $("#scope")?.closest(".field") || $("#check"); tgt?.scrollIntoView({ behavior: SM(), block: "start" }); }
   else if (a === "photo") { track("ask_photo"); $("#file2").click(); }
+  else if (a === "style") { track("ask_style"); const st = $("#styles"); st?.scrollIntoView({ behavior: SM(), block: "center" }); (st?.querySelector("[aria-checked=true], [aria-pressed=true]") || st?.querySelector("button"))?.focus({ preventScroll: true }); }
 }
 // ---------- «Плохо получилось? Вернём картинку» — только последняя купленная, 2 часа ----------
 function renderBad() {
@@ -1089,16 +1106,27 @@ function showAfter(src, fx = false) {
   if ($("#hdGo")) $("#hdGo").hidden = true;
   $("#imgAfter").alt = t().afterAlt(t().styles[S.style]);
   $("#compare").classList.remove("single");
-  $("#zoomBtn").hidden = false;
+  $("#zoomBtn").hidden = false; if ($("#retry")) $("#retry").hidden = false;
   spotsOff(); renderSpotsBtn();
   renderVideoBtn();
   stopReveal();
-  if (fx) reveal(); else setSlider(50);
+  // открытие — когда картинка уже декодирована: иначе шторка едет по пустому месту
+  if (fx) { const im = $("#imgAfter"), tok = revealTok; setSlider(100); Promise.resolve(im.decode ? im.decode() : 0).catch(() => {}).then(() => { if (tok === revealTok && im.dataset.src === src) reveal(); }); }
+  else setSlider(50);
   scheduleCard();
 }
 // только что нарисовано: шторка уходит почти до конца — видно весь новый ремонт, — потом встаёт посередине
-let revealRaf = 0;
-function stopReveal() { cancelAnimationFrame(revealRaf); revealRaf = 0; $("#compare").classList.remove("revealing"); }
+let revealRaf = 0, glideRaf = 0, revealTok = 0;
+function stopReveal() { cancelAnimationFrame(revealRaf); cancelAnimationFrame(glideRaf); revealRaf = glideRaf = 0; revealTok++; $("#compare").classList.remove("revealing"); }
+// «Было»/«Стало»: шторка плавно уезжает — линия и край картинки в одном кадре
+function glideSlider(to) {
+  stopReveal();
+  const from = +$("#compare").dataset.v || +$("#slider").value;
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches || Math.abs(to - from) < 0.5) return setSlider(to);
+  const t0 = performance.now(), ease = (x) => 1 - Math.pow(1 - x, 3);
+  const step = (now) => { const k = Math.min(1, (now - t0) / 320); setSlider(from + (to - from) * ease(k)); glideRaf = k < 1 ? requestAnimationFrame(step) : 0; };
+  glideRaf = requestAnimationFrame(step);
+}
 function reveal() {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return setSlider(50);
   const seq = [[100, 0], [8, 1100], [8, 1700], [50, 2500]], t0 = performance.now(), ease = (x) => 1 - Math.pow(1 - x, 3);
@@ -1313,7 +1341,7 @@ function dragBA(c, o) {
   for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) c.addEventListener(ev, (e) => { if (e.pointerId === id && (ev !== "lostpointercapture" || e.target === c)) stop(); });
 }
 function setSlider(v) {
-  $("#slider").value = v;
+  $("#slider").value = v; $("#compare").dataset.v = v;
   const c = $("#compare"); c.classList.toggle("show-before", v >= 95);
   c.querySelector(".tag-l")?.setAttribute("aria-pressed", String(v >= 95)); c.querySelector(".tag-r")?.setAttribute("aria-pressed", String(v <= 5));
   $("#afterWrap").style.clipPath = `inset(0 0 0 ${v}%)`;
@@ -1709,7 +1737,7 @@ async function restore() {
   try {
     const blob = await (await fetch(d.photo)).blob();
     S.gen++;
-    Object.assign(S, { inp: sanitizeInp({ ...S.inp, ...d.inp }), tier: TIERS.includes(d.tier) ? d.tier : "mid", style: STYLES.includes(d.style) ? d.style : "scandi", layout: typeof d.layout === "string" ? d.layout : "", issues: Array.isArray(d.issues) ? d.issues : [], grade: cleanGrade(d.grade, "kitchen"), manual: !!d.manual, renders: d.renders && typeof d.renders === "object" && !Array.isArray(d.renders) ? d.renders : {}, roomId: d.roomId || null });
+    Object.assign(S, { inp: sanitizeInp({ ...S.inp, ...d.inp }), tier: TIERS.includes(d.tier) ? d.tier : "mid", style: STYLES.includes(d.style) ? d.style : "scandi", layout: typeof d.layout === "string" ? d.layout : "", issues: Array.isArray(d.issues) ? d.issues.filter((x) => typeof x === "string" && x.trim() && !EMPTY_TXT.test(x)) : [], grade: cleanGrade(d.grade, "kitchen"), manual: !!d.manual, renders: d.renders && typeof d.renders === "object" && !Array.isArray(d.renders) ? d.renders : {}, roomId: d.roomId || null });
     S.spots = {}; if (d.spots && typeof d.spots === "object") for (const [g, v] of Object.entries(d.spots)) if (Array.isArray(v)) S.spots[g] = cleanSpots(v);
     setPhoto({ blob, w: d.w, h: d.h });
     buildScope(); syncForm(); showIssues(); setHint();
@@ -2153,7 +2181,7 @@ function renderLeadCta() {
 }
 // режим мастера: имя и телефон на смете (только в этом браузере)
 const BRAND_KEY = "remont:brand";
-const cleanName = (v) => [...String(v || "").replace(/(?!\u200D)[\p{C}\u200B-\u200F\u202A-\u202E\u2066-\u2069]/gu, "").replace(/[<>~|]/g, "").trim()].slice(0, 40).join("");
+const cleanName = (v) => /^\s*(null|undefined|nan|none)\s*$/i.test(String(v ?? "")) ? "" : [...String(v || "").replace(/(?!\u200D)[\p{C}\u200B-\u200F\u202A-\u202E\u2066-\u2069]/gu, "").replace(/[<>~|]/g, "").trim()].slice(0, 40).join("");
 try { const b = JSON.parse(localStorage.getItem(BRAND_KEY) || "null"); const nm = cleanName(b?.name); if (nm) S.brand = { name: nm, phone: normPhone(b.phone) || "" }; } catch {}
 const VIA_KEY = "remont:via", VIA_DAYS = 30;
 // ?m=Имя~77011234567 — имя без служебных знаков, телефон только казахстанский +7 и 10 цифр
@@ -2468,7 +2496,7 @@ function renderDemo() {
   const r = estimate(demo, "mid", S.prices);
   $(".demo-price").hidden = !(r.total > 0);
   $("#demoTotal").textContent = "≈ " + fmt(r.total);
-  $(".demo-price span").textContent = `${t().rooms.bedroom} ${fmtNum(r.geo.floor)} м² · ${t()[demo.city]} · ${t().tiers.mid}`;
+  $(".demo-price span").textContent = `${t().rooms.bedroom} ${fmtNum(r.geo.floor)} м² · ${t()[demo.city]} · ${t().tiers.mid}`;
   $("#priceTable").innerHTML = priceTableHTML(S.prices, t(), S.lang === "kk" ? "kk-KZ" : "ru-RU", S.ptCity || "astana");
   if ($("#sample")) $("#sample").innerHTML = sampleHTML(S.prices, t());
 }
@@ -2643,7 +2671,7 @@ function renderPlan() {
       return `<li><label class="pl-buy${ok ? " done" : ""}"><input type="checkbox" data-k="${esc(k)}"${ok ? " checked" : ""}><span><b>${esc(L.mat[m.id] || m.name)}</b> · ${fmtNum(m.qty)} ${esc(matUnit(m))}<br>${/^https:\/\//.test(m.url || "") ? `<a href="${esc(m.url)}" target="_blank" rel="noopener nofollow">${esc(m.product)}</a>` : `<span class="q">${esc(m.product || "")}</span>`}</span><span class="s">${fmt(m.sum)}</span></label></li>`;
     }).join("");
     const dk = doneKey(s), dn = !!done[dk];
-    return `<li class="pl-st${dn ? " done" : ""}"><label class="pl-done"><input type="checkbox" data-done="${esc(dk)}"${dn ? " checked" : ""} aria-label="${esc(L.planDone + ": " + (L.planSt[s.key] || s.key))}"><span>${esc(L.planDone)}</span></label><div class="pl-h"><b>${esc(L.planSt[s.key] || s.key)}</b><span class="pl-d">${esc(L.planDays(s.from, s.to))} · ${esc(when)}</span></div>
+    return `<li class="pl-st${dn ? " done" : ""}"><label class="pl-done"><input type="checkbox" data-done="${esc(dk)}"${dn ? " checked" : ""} aria-label="${esc(L.planDone + ": " + (L.planSt[s.key] || s.key))}"><span>${esc(L.planDone)}</span></label><div class="pl-h"><b>${esc(L.planSt[s.key] || s.key)}</b><span class="pl-d">${esc(L.planDays(s.from, s.to))} · ${esc(String(when).replace(/(\d) /g, "$1\u00a0"))}</span></div>
       ${works ? `<p class="q">${esc(works)}${s.dry ? ` · ${esc(L.planDry(s.dry))}` : ""}</p>` : ""}
       ${(() => { const pay = stagePay(r, s), ch = L.planChecks?.[s.key]; return (pay.sum > 0 ? `<p class="pl-pay">${esc(L.planPay(fmt(pay.sum)))} <span>· ${esc(L.planPayPct(pay.pct))}</span></p>` : "")
         + (ch && (s.works.length || s.key === "ceiling") ? `<details class="pl-chk" data-st="${esc(s.key)}"${openChk.has(s.key) ? " open" : ""}><summary>${esc(L.planChk)}</summary><ul>${ch.map((c) => `<li>${esc(c)}</li>`).join("")}</ul></details>` : ""); })()}
@@ -3165,7 +3193,7 @@ function bind() {
   $("#compare").addEventListener("click", (e) => {
     const b = e.target.closest(".tag"); if (!b || $("#compare").classList.contains("single")) return;
     stopReveal(); if (b.classList.contains("tag-l") && $("#compare").classList.contains("spots-on")) spotsOff();
-    setSlider(b.classList.contains("tag-l") ? 100 : 0); track("ba_tap");
+    glideSlider(b.classList.contains("tag-l") ? 100 : 0); track("ba_tap");
   });
   dragBA($("#compare"), {
     can: (e) => { const c = $("#compare"); return !c.classList.contains("single") && !c.classList.contains("spots-on") && !e.target.closest("button, a, .spot-card, .busy") && !!curRender(); },
@@ -3173,7 +3201,7 @@ function bind() {
   });
   $("#zoomBtn").onclick = openZoom;
   if ($("#spotsBtn")) {
-    $("#spotsBtn").onclick = () => ($("#compare").classList.contains("spots-on") ? (spotsOff(), setSlider(50)) : spotsOn());
+    $("#spotsBtn").onclick = () => ($("#compare").classList.contains("spots-on") ? (spotsOff(), glideSlider(50)) : spotsOn());
     $("#spotLayer").addEventListener("click", (e) => { const b = e.target.closest(".spot"); if (b) showSpot(b.dataset.spot); });
     $("#compare").addEventListener("click", (e) => { if (spotOpen && !e.target.closest(".spot, .spot-card, .spots-btn")) showSpot(spotOpen); }); // мимо точки — карточку закрываем
     $("#spotCard").addEventListener("click", (e) => { if (e.target.closest(".sc-x")) { const k = spotOpen; showSpot(k); $(`#spotLayer [data-spot="${k}"]`)?.focus(); } }); // фокус — на точку, а не в никуда
@@ -3501,6 +3529,8 @@ function bind() {
   $("#haveDesign").onclick = (e) => {
     const b = e.target.closest("button"); if (!b) return;
     if (b.id === "hdGo") {
+      // карточка «Нарисую так — всё верно?» видна — рисуем через неё (одно подтверждение, как везде)
+      const ask = $("#askDraw"); if (ask && !ask.hidden) { track("have_design_ask"); renderAsk(); ask.scrollIntoView({ behavior: SM(), block: "center" }); ask.querySelector("[data-a=go]")?.focus({ preventScroll: true }); return; }
       track("have_design"); render(S.style); renderDesign(); $("#compare").scrollIntoView({ behavior: SM(), block: "center" });
       if (b.hidden) $('#hdLight [aria-checked="true"]')?.focus({ preventScroll: true });
       return;

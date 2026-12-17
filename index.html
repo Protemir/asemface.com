@@ -218,7 +218,7 @@
         <p class="muted small grade-note" data-t="gradeNote">Оценка — по фото, на глаз нейросети. Скрытые дефекты (проводка в стенах, трубы, стяжка) по фото не видно.</p>
       </section>
       <section class="card have" id="have" hidden aria-labelledby="haveTitle">
-        <div class="have-head"><h2 id="haveTitle" data-t="haveTitle">У вас уже есть ремонт</h2><button type="button" class="link" id="haveOff" data-t="haveOff">Нужен ремонт с нуля</button></div>
+        <div class="have-head"><h2 id="haveTitle" data-t="haveTitle">У вас уже есть ремонт</h2><button type="button" class="link" id="haveOff" data-t="haveOff">Нет, нужен ремонт с нуля</button></div>
         <p class="muted small" data-t="haveLead">Покажем, как обновить комнату без большой стройки, и сравним с ремонтом с нуля.</p>
         <ul class="have-plus" id="havePlus" aria-label="Чем выгодно улучшение" hidden></ul>
         <div class="seg have-tabs" role="tablist" aria-label="Улучшить или сравнить" data-ta="haveTabs">
@@ -251,7 +251,7 @@
         </div>
       </section>
       <form id="check" class="card" autocomplete="off">
-        <h2 data-t="checkTitle">Проверьте, всё ли верно</h2>
+        <h2 data-t="checkTitle">Размеры и детали</h2>
         <p class="muted" id="checkHint"></p>
         <div class="seg" id="citySeg" role="radiogroup" aria-label="Город" data-ta="city">
           <button type="button" role="radio" data-v="astana" data-t="astana">Астана</button>
@@ -301,8 +301,8 @@
 
         <div class="est-tools">
           <button type="button" class="link" id="toggleDetails" data-t="showDetails">Подробная смета</button>
-          <button type="button" class="chip-btn" id="askBtn" data-t="askBtn">Спросить совета</button>
-          <button type="button" class="chip-btn" id="sendEstimate" data-t="sendShort">Отправить смету</button>
+          <button type="button" class="chip-btn" id="askBtn" data-t="askBtn">Спросить близких</button>
+          <button type="button" class="chip-btn" id="sendEstimate" data-t="sendShort">Смета текстом</button>
           <button type="button" class="chip-btn" id="printEstimate" data-t="printShort">PDF</button>
         </div>
         <div id="details" hidden></div>
@@ -405,7 +405,7 @@
     </div>
     <div class="dock" id="dock" hidden>
       <button type="button" class="dock-sum" id="dockSum"><span id="dockTier"></span><b id="dockTotal"></b></button>
-      <button type="button" class="dock-cta" id="dockLead" data-t="dockLead">Мастеру в WhatsApp</button>
+      <button type="button" class="dock-cta" id="dockLead" data-t="dockLead">WhatsApp мастеру</button>
     </div>
   </section>
 </main>
