@@ -65,6 +65,8 @@
     <details class="shoot-tips" id="shootTips"><summary data-t="tipsTitle">Бөлмені қалай суретке түсіру керек</summary><ul><li data-t="tip1">Бұрышта немесе есік алдында тұрыңыз, телефон — кеуде тұсында, көлденең ұстаған дұрыс</li><li data-t="tip2">Кадрда — еден, екі-үш қабырға, терезе және төбе: неғұрлым кең болса, өлшем мен сурет соғұрлым дәл</li><li data-t="tip3">Күндіз, жарықты қосып, жарқылсыз түсіріңіз</li><li data-t="tip4">Кадрда адам болмасын; едендегі заттарды жинамасаңыз да болады — нейросеть оларды алып тастайды</li></ul></details>
     <p class="free-hero" id="freeHero" role="status" hidden></p>
     <p class="via-master" id="viaMaster" hidden></p>
+      <button type="button" class="link last-back" id="lastBack" hidden data-t="lastBack">← Есепке оралу</button>
+      <details class="more-ways" id="moreWays"><summary data-t="moreWays">Тағы: бүкіл пәтер, өз жөндеуім, фотосыз</summary>
       <div class="flat-quick" id="flatQuick"><span data-t="flatQuick">Бүкіл пәтер бірден:</span>
         <button type="button" data-k="1" data-t="flatK1">1 бөлмелі</button><button type="button" data-k="2" data-t="flatK2">2 бөлмелі</button><button type="button" data-k="3" data-t="flatK3">3 бөлмелі</button><button type="button" id="zhkBtn" aria-expanded="false" aria-controls="zhkPick" data-t="zhkBtn">Менің ТҮК-ім</button>
       </div>
@@ -78,17 +80,16 @@
       <div class="flat-quick have-quick" id="haveQuick"><span data-t="haveQuick">Жөндеу бар:</span>
         <button type="button" id="gradeBtn" data-t="gradeBtn">Бағалау</button><button type="button" id="haveImpBtn" data-t="haveImpBtn">Жақсарту</button><button type="button" id="haveCmpBtn" data-t="haveCmpBtn">Салыстыру</button>
       </div>
-      <button type="button" class="link last-back" id="lastBack" hidden data-t="lastBack">← Есепке оралу</button>
-      <div class="saves-hero" id="savesHero" hidden><b data-t="savesTitle">Менің сметаларым</b><ul class="saves" id="savesHeroList"></ul></div>
       <div class="alt-links">
   <button type="button" class="link" id="noPhotoBtn" data-t="noPhoto">Фотосыз есептеу</button>
         <span aria-hidden="true">·</span>
   <a class="link" id="exampleLink" href="#e=s~bedroom~3.3~4.3~2.7~1~1~bare~1111110~p~mid~s~l~m~10~&amp;ex" data-t="example">Смета мысалын көру</a>
       </div>
+      </details>
+      <div class="saves-hero" id="savesHero" hidden><b data-t="savesTitle">Менің сметаларым</b><ul class="saves" id="savesHeroList"></ul></div>
     <ul class="trust" aria-label="Қысқаша" data-ta="short">
       <li data-t="trust1">Тегін</li><li data-t="trust2">Тіркелусіз</li><li data-t="trust3">Kaspi мен бригада бағасы</li>
     </ul>
-    <p class="vs-hero"><button type="button" class="link" id="vsBtn" data-t="vsLink">ChatGPT-ден несі артық?</button></p>
       </div>
       <div class="hero-demo">
     <div class="demo compare" id="demo">
@@ -115,6 +116,7 @@
     <section class="vs" id="vs" aria-labelledby="vsTitle">
       <h2 id="vsTitle" data-t="vsTitle">ChatGPT-ден сұрағаннан несі артық</h2>
       <p class="muted" data-t="vsSub">Чат-бот идея үшін жақсы. Бірақ шеберге көрсетуге болатын сметаны ол есептемейді.</p>
+      <details class="vs-more"><summary data-t="vsMore">Тармақтап салыстыру</summary>
       <div class="vs-head" aria-hidden="true"><span></span><span data-t="vsBot">Чат-бот</span><span data-t="vsUs">Мұнда</span></div>
       <ul class="vs-list">
         <li><b data-t="vs1t">Бағалар</b><p class="vs-bot"><span class="vs-lbl" data-t="vsBot">Чат-бот</span><span data-t="vs1a">Сандар «ойдан» — дереккөзі мен күні жоқ, тексеруге болмайды</span></p><p class="vs-us"><span class="vs-lbl" data-t="vsUs">Мұнда</span><span data-t="vs1b">Тексерілген күнгі бағасымен Kaspi тауарлары және қалаңыздағы бригадалар прайсы бойынша жұмыс</span></p></li>
@@ -123,6 +125,7 @@
         <li><b data-t="vs4t">Шебермен</b><p class="vs-bot"><span class="vs-lbl" data-t="vsBot">Чат-бот</span><span data-t="vs4a">Жауап ботпен хат алмасуда қалып қояды</span></p><p class="vs-us"><span class="vs-lbl" data-t="vsUs">Мұнда</span><span data-t="vs4b">WhatsApp-қа смета сілтемесі, кезеңмен төлеу және бригада сметасын жол-жолымен салыстыру</span></p></li>
       </ul>
       <p class="vs-note" data-t="vsNote">Сұрау жазудың қажеті жоқ: бір фото — және мерзімі бар үш бюджет.</p>
+      </details>
       <div class="vs-cta"><p data-t="vsCheckLead">ChatGPT-ден сұрап қойдыңыз ба? Жауабын қойыңыз — баға мен сома нарыққа қай жерде сәйкес келмейтінін көрсетеміз.</p><button type="button" class="chip-btn" id="vsCheck" data-t="vsCheck">ChatGPT жауабын тексеру</button></div>
     </section>
 
@@ -192,7 +195,6 @@
         <p class="muted small" data-t="lookLead">Осы суреттің стиліндегі және осы бөлмеге арналған заттар. Сілтеме Kaspi іздеуіне апарады — бағасы мен қалаңызда бар-жоғы сонда.</p>
         <ul class="look-list" id="lookList"></ul>
       </details>
-      <button type="button" class="chip-btn video-btn" id="videoBtn" hidden><span id="videoBtnT">Ролик «до/после» для TikTok и Reels</span></button>
       <button type="button" class="link buy" id="buyBtn" hidden></button>
       <p class="free-note" id="freeNote" hidden></p>
       <button type="button" class="link invite-link" id="inviteLink" data-t="inviteBtn" hidden>Досыңызды шақырыңыз — +1 сурет</button>
@@ -245,47 +247,6 @@
           <button type="button" class="link" id="haveQuote" data-t="haveQuote">Шебер баға айтты ма? Нарықпен салыстыру</button>
         </div>
       </section>
-      <form id="check" class="card" autocomplete="off">
-        <h2 data-t="checkTitle">Өлшемдер мен мәліметтер</h2>
-        <p class="muted" id="checkHint"></p>
-        <div class="seg" id="citySeg" role="radiogroup" aria-label="Қала" data-ta="city">
-          <button type="button" role="radio" data-v="astana" data-t="astana">Астана</button>
-          <button type="button" role="radio" data-v="almaty" data-t="almaty">Алматы</button>
-        </div>
-        <label class="field"><span data-t="room">Бөлме</span><select id="room"></select></label>
-        <div class="grid3">
-          <label class="field"><span data-t="width">Ені, м</span><input id="width" type="text" inputmode="decimal" autocomplete="off" spellcheck="false"></label>
-          <label class="field"><span data-t="length">Ұзындығы, м</span><input id="length" type="text" inputmode="decimal" autocomplete="off" spellcheck="false"></label>
-          <label class="field"><span data-t="height">Төбесі, м</span><input id="height" type="text" inputmode="decimal" autocomplete="off" spellcheck="false"></label>
-        </div>
-
-        <details class="more mini"><summary data-t="areaOnly">Тек ауданын білемін</summary>
-  <label class="field area-in"><span data-t="areaIn">…немесе еден ауданы, м²</span><input id="areaIn" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="12"></label>
-        </details>
-        <div class="grid2">
-          <div class="field"><span data-t="windows">Терезе</span><div class="stepper" data-id="windows"><button type="button" data-d="-1" aria-label="−">−</button><output>1</output><button type="button" data-d="1" aria-label="+">+</button></div></div>
-          <div class="field"><span data-t="doors">Есік</span><div class="stepper" data-id="doors"><button type="button" data-d="-1" aria-label="−">−</button><output>1</output><button type="button" data-d="1" aria-label="+">+</button></div></div>
-        </div>
-        <p class="area" id="area"></p>
-        <div class="field"><span data-t="condition">Жағдайы</span><div class="seg seg4" id="condSeg" role="radiogroup" aria-label="Жағдайы" data-ta="cond"></div></div>
-        <button type="button" class="link have-on" id="haveOnLink" data-t="haveOnLink" hidden>Жөндеу бар ма? Жақсарту не салыстыру</button>
-        <div class="field"><span data-t="scope">Не істейміз</span><div class="checks" id="scope"></div></div>
-
-        <details class="more" id="matBox"><summary data-t="matTitle">Материалдар</summary>
-        <div class="field" id="floorField"><span data-t="floorType">Еден</span><div class="seg" id="floorSeg" role="radiogroup" aria-label="Еден" data-ta="floor">
-          <button type="button" role="radio" data-v="laminate" data-t="floorLam">Ламинат</button>
-          <button type="button" role="radio" data-v="tile" data-t="floorTile">Плитка</button>
-        </div></div>
-        <div class="field" id="wallFinishField"><span data-t="wallFinish">Қабырға</span><div class="seg" id="wallSeg" role="radiogroup" aria-label="Қабырға" data-ta="walls">
-          <button type="button" role="radio" data-v="paint" data-t="paint">Бояу</button>
-          <button type="button" role="radio" data-v="wallpaper" data-t="wallpaper">Тұсқағаз</button>
-        </div></div>
-        <div class="field" id="ceilField"><span data-t="ceilingType">Төбе</span><div class="seg" id="ceilSeg" role="radiogroup" aria-label="Төбе" data-ta="ceil">
-          <button type="button" role="radio" data-v="stretch" data-t="ceilStretch">Керме</button>
-          <button type="button" role="radio" data-v="paint" data-t="ceilPaint">Шпаклёвка және бояу</button>
-        </div></div>
-        </details>
-      </form>
 
       <section class="card" id="budget">
         <p class="print-head" id="printHead"></p>
@@ -296,8 +257,6 @@
 
         <div class="est-tools">
           <button type="button" class="link" id="toggleDetails" data-t="showDetails">Толық смета</button>
-          <button type="button" class="chip-btn" id="askBtn" data-t="askBtn">Жақындардан сұрау</button>
-          <button type="button" class="chip-btn" id="sendEstimate" data-t="sendShort">Смета мәтінмен</button>
           <button type="button" class="chip-btn" id="printEstimate" data-t="printShort">PDF</button>
         </div>
         <div id="details" hidden></div>
@@ -396,6 +355,47 @@
         <button type="button" class="primary" id="leadBtn"><span data-t="leadBtn">Сметаны шеберге жіберу</span><small data-t="leadSub">WhatsApp-қа — бүкіл смета көрінетін сілтемемен</small></button>
         <button type="button" class="secondary" id="shareBtn" data-t="share">«Дейін / кейін» суретімен бөлісу</button>
       </div>
+      <p class="actions-more"><button type="button" class="link" id="askBtn" data-t="askBtn">Жақындардан сұрау</button><button type="button" class="link" id="sendEstimate" data-t="sendShort">Смета мәтінмен</button><button type="button" class="link video-btn" id="videoBtn" hidden><span id="videoBtnT">Ролик для TikTok и Reels</span></button></p>
+      <form id="check" class="card" autocomplete="off">
+        <h2 data-t="checkTitle">Бөлме өлшемдері</h2>
+        <p class="muted" id="checkHint"></p>
+        <div class="seg" id="citySeg" role="radiogroup" aria-label="Қала" data-ta="city">
+          <button type="button" role="radio" data-v="astana" data-t="astana">Астана</button>
+          <button type="button" role="radio" data-v="almaty" data-t="almaty">Алматы</button>
+        </div>
+        <label class="field"><span data-t="room">Бөлме</span><select id="room"></select></label>
+        <div class="grid3">
+          <label class="field"><span data-t="width">Ені, м</span><input id="width" type="text" inputmode="decimal" autocomplete="off" spellcheck="false"></label>
+          <label class="field"><span data-t="length">Ұзындығы, м</span><input id="length" type="text" inputmode="decimal" autocomplete="off" spellcheck="false"></label>
+          <label class="field"><span data-t="height">Төбесі, м</span><input id="height" type="text" inputmode="decimal" autocomplete="off" spellcheck="false"></label>
+        </div>
+        <details class="more mini"><summary data-t="areaOnly">Тек ауданын білемін</summary>
+  <label class="field area-in"><span data-t="areaIn">…немесе еден ауданы, м²</span><input id="areaIn" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="12"></label>
+        </details>
+        <p class="area" id="area"></p>
+        <div class="field"><span data-t="condition">Жағдайы</span><div class="seg seg4" id="condSeg" role="radiogroup" aria-label="Жағдайы" data-ta="cond"></div></div>
+        <button type="button" class="link have-on" id="haveOnLink" data-t="haveOnLink" hidden>Жөндеу бар ма? Жақсарту не салыстыру</button>
+        <div class="field"><span data-t="scope">Не істейміз</span><div class="checks" id="scope"></div></div>
+
+        <details class="more" id="matBox"><summary data-t="matTitle">Терезе, есік, материалдар</summary>
+        <div class="grid2">
+          <div class="field"><span data-t="windows">Терезе</span><div class="stepper" data-id="windows"><button type="button" data-d="-1" aria-label="−">−</button><output>1</output><button type="button" data-d="1" aria-label="+">+</button></div></div>
+          <div class="field"><span data-t="doors">Есік</span><div class="stepper" data-id="doors"><button type="button" data-d="-1" aria-label="−">−</button><output>1</output><button type="button" data-d="1" aria-label="+">+</button></div></div>
+        </div>
+        <div class="field" id="floorField"><span data-t="floorType">Еден</span><div class="seg" id="floorSeg" role="radiogroup" aria-label="Еден" data-ta="floor">
+          <button type="button" role="radio" data-v="laminate" data-t="floorLam">Ламинат</button>
+          <button type="button" role="radio" data-v="tile" data-t="floorTile">Плитка</button>
+        </div></div>
+        <div class="field" id="wallFinishField"><span data-t="wallFinish">Қабырға</span><div class="seg" id="wallSeg" role="radiogroup" aria-label="Қабырға" data-ta="walls">
+          <button type="button" role="radio" data-v="paint" data-t="paint">Бояу</button>
+          <button type="button" role="radio" data-v="wallpaper" data-t="wallpaper">Тұсқағаз</button>
+        </div></div>
+        <div class="field" id="ceilField"><span data-t="ceilingType">Төбе</span><div class="seg" id="ceilSeg" role="radiogroup" aria-label="Төбе" data-ta="ceil">
+          <button type="button" role="radio" data-v="stretch" data-t="ceilStretch">Керме</button>
+          <button type="button" role="radio" data-v="paint" data-t="ceilPaint">Шпаклёвка және бояу</button>
+        </div></div>
+        </details>
+      </form>
       <button type="button" class="link restart" id="restart" data-t="restart">Басынан бастау</button>
     </div>
     <div class="dock" id="dock" hidden>

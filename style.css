@@ -1230,7 +1230,7 @@ p, li, dd { text-wrap: pretty; }
 @media (max-width: 999px) {
   .hero-main { display: contents; }
   .hero-top > .hero-demo { order: 1; }
-  .hero-main > .flat-quick, .hero-main > .zhk-pick, .hero-main > .alt-links, .hero-main > .trust, .hero-main > .vs-hero { order: 2; }
+  .hero-main > .more-ways, .hero-main > .trust { order: 2; }
   .hero-top > .hero-demo .demo { margin-top: 12px; }
 }
 /* смета: PDF — справа в строке «Подробная смета», а не отдельной широкой кнопкой */
@@ -1266,3 +1266,28 @@ p, li, dd { text-wrap: pretty; }
 /* под подвалом не держим место, если нижней панели нет */
 body:not(.has-dock) .foot { padding-bottom: 40px; }
 .demo-price span { text-wrap: balance; }
+
+/* круг 42: проще. «Другие варианты» на главной — тихая строка, раскрывается по нажатию */
+.more-ways { margin: 14px auto 0; max-width: 460px; text-align: center; }
+.more-ways > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 4px; color: var(--accent-text, var(--accent)); font-weight: 600; font-size: 15px; text-wrap: balance; }
+.more-ways > summary::-webkit-details-marker { display: none; }
+.more-ways > summary::after { content: ""; flex: none; width: 8px; height: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: translateY(-2px) rotate(45deg); transition: transform .2s; }
+.more-ways[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
+.more-ways[open] { padding: 4px 0 6px; }
+.more-ways .flat-quick { margin-top: 6px; }
+@media (min-width: 1000px) { .hero-main .more-ways { margin-left: 0; text-align: left; } }
+/* сравнение с ChatGPT: пункты по нажатию */
+.vs-more { margin-top: 4px; }
+.vs-more > summary { cursor: pointer; min-height: 44px; display: inline-flex; align-items: center; font-weight: 600; color: var(--accent-text, var(--accent)); }
+.vs-more[open] > summary { margin-bottom: 8px; }
+/* смета: над ценой только «Подробная смета» и PDF */
+.est-tools { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.est-tools #toggleDetails { grid-column: 1; grid-row: 1; }
+.est-tools #printEstimate { grid-column: 2; grid-row: 1; }
+/* «Спросить близких · Смета текстом» — тихая строка под кнопками отправки */
+.actions-more { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0 18px; margin: -4px 0 0; font-size: 15px; }
+.actions-more .video-btn { display: inline-flex; width: auto; margin: 0; }
+.actions-more .link { min-height: 44px; padding: 0 4px; }
+@media print { .actions-more { display: none !important; } }
+.actions-more > * { display: inline-flex; align-items: center; min-height: 44px; margin: 0; padding: 0 4px; vertical-align: middle; }
+@media (min-width: 1000px) { .hero-main .shoot-tips { margin-left: 0; } .hero-main .shoot-tips > summary { justify-content: flex-start; } .hero-main .more-ways > summary { padding-left: 0; } }

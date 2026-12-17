@@ -194,7 +194,14 @@ function readForm() {
   S.inp.height = n("#height", 2.2, 4.5, S.inp.height);
 }
 
+// порядок справа: с фото — смета и «Отправить» сразу под картинкой, размеры ниже; без фото размеры вводят сами — они первыми
+function orderPanel() {
+  const ck = $("#check"), bd = $("#budget"), am = $(".actions-more"); if (!ck || !bd || !am) return;
+  if (S.manualMode && !S.photo) { if (ck.nextElementSibling !== bd) bd.before(ck); }
+  else if (am.nextElementSibling !== ck) am.after(ck);
+}
 function recalc() {
+  orderPanel();
   if (!S.prices) return;
   if (S.flatEdit && !S.photo) {
     const i = S.flat.findIndex((f) => f.id === S.flatEdit);
