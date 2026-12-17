@@ -598,16 +598,49 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&
 
 // ---------- фото ----------
 // средняя яркость по уменьшенной копии; маленькое — короткая сторона меньше 480 px
+// скриншот фото из галереи: сплошные тёмные (или чисто-белые) полосы по краям со строкой статуса — срезаем, иначе нейросеть видит «экран», а картинка выходит с полосами
+function trimBars(bmp) {
+  const W = bmp.width, H = bmp.height, all = { x: 0, y: 0, w: W, h: H };
+  try {
+    const k = Math.min(1, 240 / Math.max(W, H)), w = Math.max(8, Math.round(W * k)), h = Math.max(8, Math.round(H * k));
+    const c = document.createElement("canvas"); c.width = w; c.height = h;
+    const x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(bmp, 0, 0, w, h);
+    const d = x.getImageData(0, 0, w, h).data, lum = (i) => 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+    // линия — полоса, если почти вся тёмная (< 24) или почти вся чисто-белая (> 248)
+    const bar = (n, len, at) => { let dk = 0, wh = 0; for (let j = 0; j < len; j++) { const v = lum(at(j)); if (v < 14) dk++; else if (v > 250) wh++; } return dk >= len * 0.97 ? 1 : wh >= len * 0.99 ? 2 : 0; };
+    const edge = (n, len, at) => { // с края: последняя линия полосы; строки текста (часы, «Галерея») внутри полосы пропускаем
+      let last = -1, run = 0, kind = 0;
+      for (let i = 0; i < n * 0.45; i++) { const b = bar(i, len, (j) => at(i, j)); if (b && (!kind || b === kind)) { kind = b; last = i; run = 0; } else if (++run > Math.max(2, n * 0.04)) break; }
+      return last >= n * 0.03 ? last + 1 : 0;
+    };
+    const top = edge(h, w, (i, j) => (i * w + j) * 4), bot = edge(h, w, (i, j) => ((h - 1 - i) * w + j) * 4);
+    const lft = edge(w, h, (i, j) => (j * w + i) * 4), rgt = edge(w, h, (i, j) => (j * w + (w - 1 - i)) * 4);
+    // полосы бывают парой (фото по центру экрана): одна полоса с края — это потолок или тёмный угол, не трогаем
+    const ty = top && bot, tx = lft && rgt;
+    const y0 = ty ? Math.round(top / k) : 0, y1 = ty ? H - Math.round(bot / k) : H, x0 = tx ? Math.round(lft / k) : 0, x1 = tx ? W - Math.round(rgt / k) : W;
+    if (y1 - y0 < H * 0.2 || x1 - x0 < W * 0.2) return all; // осталось слишком мало — это не полосы, а само фото
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  } catch { return all; }
+}
+// качество фото: тёмное и засвеченное по яркости вернее модели (она на тёмном говорит «часть комнаты»), мелкое — только если модель ничего не нашла
+function photoQOf(m) {
+  const L = S.photoLocal || "";
+  if (L === "dark" || L === "bright") return L;
+  return m && m !== "ok" ? m : L || "ok";
+}
 function photoWarn(c, sw, sh, pick) {
   try {
     const m = document.createElement("canvas"); m.width = m.height = 24;
     const x = m.getContext("2d"); x.drawImage(c, 0, 0, 24, 24);
-    const d = x.getImageData(0, 0, 24, 24).data;
-    let sum = 0; for (let i = 0; i < d.length; i += 4) sum += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
-    const avg = sum / (d.length / 4);
-    if (avg < 45) setTimeout(() => { if (pick === S.pick) toast(t().photoDark); }, 1200);
-    else if (Math.min(sw, sh) < 480) setTimeout(() => { if (pick === S.pick) toast(t().photoSmall); }, 1200);
-  } catch {}
+    const d = x.getImageData(0, 0, 24, 24).data, L = [];
+    for (let i = 0; i < d.length; i += 4) L.push(0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]);
+    const avg = L.reduce((a, b) => a + b, 0) / L.length, sd = Math.sqrt(L.reduce((a, b) => a + (b - avg) ** 2, 0) / L.length);
+    // пороги — по 50 фото (17.12): самое тёмное нормальное — 65, самое светлое — 190 при контрасте 33; засвеченное — 198 при 14
+    const q = avg < 40 ? "dark" : avg > 185 && sd < 22 ? "bright" : Math.max(sw, sh) < 480 ? "small" : "";
+    if (q === "dark") setTimeout(() => { if (pick === S.pick) toast(t().photoDark); }, 1200);
+    else if (q === "small") setTimeout(() => { if (pick === S.pick) toast(t().photoSmall); }, 1200);
+    return q;
+  } catch { return ""; }
 }
 
 async function loadPhoto(file) {
@@ -622,8 +655,8 @@ async function loadPhoto(file) {
     catch { return toast(/hei[cf]/i.test(file.type + " " + file.name) ? t().heic : t().tooBig); }
   }
   // длинная сторона 1024, кратно 16 — под модель
-  const MAXR = 3, bw = bmp.width, bh = bmp.height;
-  const sw = Math.min(bw, Math.round(bh * MAXR)), sh = Math.min(bh, Math.round(bw * MAXR)), sx = (bw - sw) / 2, sy = (bh - sh) / 2;
+  const tb = trimBars(bmp), MAXR = 3, bw = tb.w, bh = tb.h;
+  const sw = Math.min(bw, Math.round(bh * MAXR)), sh = Math.min(bh, Math.round(bw * MAXR)), sx = tb.x + (bw - sw) / 2, sy = tb.y + (bh - sh) / 2;
   const k = 1024 / Math.max(sw, sh);
   const w = Math.max(16, Math.round((sw * k) / 16) * 16), h = Math.max(16, Math.round((sh * k) / 16) * 16);
   const c = document.createElement("canvas"); c.width = w; c.height = h;
@@ -631,7 +664,7 @@ async function loadPhoto(file) {
   cx.fillStyle = "#fff"; cx.fillRect(0, 0, w, h); // PNG с прозрачностью: иначе JPEG даст чёрный фон и «фото тёмное»
   cx.drawImage(bmp, sx, sy, sw, sh, 0, 0, w, h);
   bmp.close?.();
-  photoWarn(c, sw, sh, pick);
+  const localQ = photoWarn(c, sw, sh, pick);
   const blob = await new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.88));
   if (pick !== S.pick) return; // пока раскодировали, выбрали другое фото
   if (!blob) return toast(t().tooBig);
@@ -643,7 +676,7 @@ async function loadPhoto(file) {
   const keepHave = !!S.inp.have; // уже в режиме «ремонт есть» — новое фото, скорее всего, той же комнаты
   setPhoto({ blob, w, h });
   // новое фото: старые картинки и очередь рендера больше не относятся к нему
-  S.gen++; S.resumeKey = null; S.busyTry = 0; S.renders = {}; S.layout = ""; S.issues = []; S.grade = null; S.photoQ = ""; S.ask = null; S.badKey = null; S.notRoomMsg = false; S.pending = null; S.noAI = false; S.manual = false; S.roomId = null; S.saveId = null;
+  S.gen++; S.resumeKey = null; S.busyTry = 0; S.renders = {}; S.layout = ""; S.issues = []; S.grade = null; S.photoQ = ""; S.photoLocal = localQ || ""; S.ask = null; S.badKey = null; S.notRoomMsg = false; S.pending = null; S.noAI = false; S.manual = false; S.roomId = null; S.saveId = null;
   if (wasFlat && S.flat.some((f) => f.id === wasFlat)) S.roomId = wasFlat;
   S.haveNow = !!S.haveIntent && Date.now() - S.haveIntent < 3 * 60e3; S.haveIntent = 0;
   S.inp.have = S.haveNow || keepHave; S.inp.haveView = "improve"; S.inp.haveDesign = null; S.inp.havePick = null; S.inp.haveImp = null; S.inp.haveCos = null; S.inp.haveScreed = null; // дизайн и выбор прошлого фото к новому не относятся
@@ -734,11 +767,11 @@ async function analyze() {
     if (S.haveNow && !["good", "needs_cosmetic"].includes(S.inp.condition)) S.inp.condition = "good";
     if (!S.haveNow && S.inp.have && !["good", "needs_cosmetic"].includes(S.inp.condition)) S.inp.have = false;
     if (!S.haveNow && S.inp.condition === "good" && !S.inp.have) { S.inp.have = true; S.inp.haveView = "improve"; S.haveTab = "improve"; track("have_on"); }
-    S.grade = a.is_room && !/^(dark|blurry)$/.test(a.photo || "") ? cleanGrade(a.grade, S.inp.room) : null;
+    { const q = photoQOf(a.photo); S.grade = a.is_room && !/^(dark|bright|blurry|partial|small)$/.test(q) ? cleanGrade(a.grade, S.inp.room) : null; }
     S.inp.scope = haveFill(defaultScope(S.inp));
     { const w = gradeWeak(); if (w.length && ["good", "needs_cosmetic"].includes(S.inp.condition)) S.inp.scope = weakScope(w); }
-    S.issues = a.issues || [];
-    S.photoQ = a.photo || "ok";
+    S.issues = /^(dark|bright)$/.test(photoQOf(a.photo)) ? [] : a.issues || []; // по тёмному или засвеченному кадру «что видно» — догадка, не показываем
+    S.photoQ = photoQOf(a.photo);
     S.layout = a.layout || "";
     S.notRoom = !a.is_room; S.notRoomMsg = S.notRoom;
     if (S.notRoom) toast(t().notRoom, { ms: 8000 });
@@ -945,7 +978,7 @@ function renderAsk(scroll = false) {
   if (!show) { if (S.ask && !S.ask.again) S.ask = null; return; }
   const L = t(), cr = S.credit || {}, n = cr.credits || 0;
   const cost = ADM ? L.askTest : (S.resumeKey === renderKey() || (!S.ask?.again && drawnHas(renderKey()))) ? L.askDrawn : cr.freeLeft > 0 ? L.askFree : n > 0 ? L.askBal(n) : noMoney(cr) ? L.askPay : "";
-  const warn = ["partial", "dark", "blurry", "people"].includes(S.photoQ) ? `<p class="ask-warn" role="alert">${escA(L.photoWarn[S.photoQ])} <button type="button" class="link" data-a="photo">${escA(L.askNewPhoto)}</button></p>` : "";
+  const warn = (["partial", "dark", "bright", "small", "blurry", "people"].includes(S.photoQ) && L.photoWarn[S.photoQ] ? `<p class="ask-warn" role="alert">${escA(L.photoWarn[S.photoQ])} <button type="button" class="link" data-a="photo">${escA(L.askNewPhoto)}</button></p>` : "");
   const items = askItems(), keepNote = items.some(([, b]) => b === L.askKeep) ? `<p class="ask-note">${escA(L.askKeepNote)}</p>` : ""; // ИИ держит то, что хорошо видно; закрытое мебелью может додумать
   el.innerHTML = `<h3 id="askDrawH">${escA(S.ask?.again ? L.drawTitleAgain : L.drawTitle)}</h3>${warn}<dl>${items.map(([a, b]) => `<div><dt>${escA(a)}</dt><dd>${escA(b)}</dd></div>`).join("")}</dl>${keepNote}
     <div class="ask-btns"><button type="button" class="primary" data-a="go">${escA(L.askGo)}${cost ? `<small>${escA(cost)}</small>` : ""}</button><button type="button" class="ghost" data-a="edit">${escA(L.askEdit)}</button></div>`;
