@@ -2024,7 +2024,7 @@ function renderFlat() {
   $("#flatList").innerHTML = S.flat.map((f) => {
     const g = geometry(f.inp);
     const cur = f.id === S.flatEdit && !S.photo;
-    return `<li${cur ? ' class="cur"' : ""}><span><button type="button" class="fl-edit" data-edit="${f.id}"${cur ? ' aria-current="true"' : ""}>${esc(L.rooms[f.inp.room] || "")} · ${fmtNum(g.floor)} м²</button>${cur ? ` <span class="q">· ${esc(L.flatEditing)}</span>` : ""}<br><span class="q">${esc(condLabel(f.inp.condition, f.inp))} · ${esc(L[f.inp.city] || "")}${f.inp.laborOnly ? ` · ${esc(L.laborShort)}` : ""}</span></span>
+    return `<li${cur ? ' class="cur"' : ""}><span><button type="button" class="fl-edit" data-edit="${f.id}"${cur ? ' aria-current="true"' : ""}>${esc(L.rooms[f.inp.room] || "")} · ${fmtNum(g.floor)} м²</button>${cur ? ` <span class="fl-now">${esc(L.flatEditing)}</span>` : ""}<br><span class="q">${esc(condLabel(f.inp.condition, f.inp))} · ${esc(L[f.inp.city] || "")}${f.inp.laborOnly ? ` · ${esc(L.laborShort)}` : ""}</span></span>
       <span class="s">${fmt(estimate(f.inp, S.tier, S.prices).total)}</span><button type="button" class="rm" data-id="${f.id}" aria-label="${esc(L.remove)}: ${esc(L.rooms[f.inp.room] || "")} ${fmtNum(g.floor)} м²" title="${esc(L.remove)}">×</button></li>`;
   }).join("");
   const tot = flatTotals();

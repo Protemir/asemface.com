@@ -1291,3 +1291,22 @@ body:not(.has-dock) .foot { padding-bottom: 40px; }
 @media print { .actions-more { display: none !important; } }
 .actions-more > * { display: inline-flex; align-items: center; min-height: 44px; margin: 0; padding: 0 4px; vertical-align: middle; }
 @media (min-width: 1000px) { .hero-main .shoot-tips { margin-left: 0; } .hero-main .shoot-tips > summary { justify-content: flex-start; } .hero-main .more-ways > summary { padding-left: 0; } }
+/* ---------- круг 43: баги дизайна ---------- */
+/* квартира: «· правите сейчас» переносится целиком, без висячей точки; читается на зелёном фоне */
+#flatList .fl-now { display: inline-block; white-space: nowrap; margin: 2px 0; padding: 1px 8px; border-radius: 999px; background: #1f6b57; color: #fff; font-size: 12px; font-weight: 600; line-height: 1.5; vertical-align: 1px; }
+@media print { #flatList .fl-now { display: none; } }
+/* «Скандинавский ✎» в карточке «Нарисую так» — палец попадает (зона 44 px, текст на месте) */
+.ask-draw dd .ask-style { position: relative; }
+.ask-draw dd .ask-style::before { content: ""; position: absolute; inset: -12px -8px; }
+/* кнопки плана на узком телефоне — каждая в свою строку, а не текст в три строки */
+#planBtns .row-btns { flex-wrap: wrap; }
+#planBtns .row-btns > button { flex: 1 1 auto; }
+/* «Из чего складывается сумма» в узкой правой колонке — по строке на пункт */
+@media (min-width: 1000px) { .st-legend { grid-template-columns: 1fr; } }
+/* «Ещё — своими руками…» — подпись на одной линии с «Ещё» */
+@media (min-width: 481px) { details.more-all > summary { align-items: baseline; } details.more-all > summary::after { align-self: center; } }
+/* подпись под «С нуля» — не мельче 12 px */
+.view-seg button small { font-size: 12px; }
+@media (prefers-color-scheme: dark) { .pack-best { background: #1f6b57; } }
+/* выделенная комната квартиры: серый текст на зелёном фоне — темнее, чтобы читался */
+#flatList li.cur .q { color: color-mix(in srgb, var(--muted) 70%, var(--ink)); }
