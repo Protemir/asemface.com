@@ -1266,7 +1266,7 @@ const curSpots = () => S.spots[spotSig(curRender())] || [];
 // строки сметы, из которых складывается эта часть комнаты
 const SPOT_IDS = {
   walls: ["plaster_walls", "putty_walls", "paint_walls", "wallpaper_hang", "molding_mount", "plaster", "putty", "primer", "paint", "wallpaper", "molding"],
-  floor: ["screed", "waterproof", "laminate_lay", "skirting_mount", "laminate", "underlay", "skirting", "floor_tile"],
+  floor: ["screed", "screed_mix", "waterproof", "laminate_lay", "skirting_mount", "laminate", "underlay", "skirting", "floor_tile"],
   lights: ["light_install", "stretch_ceiling", "spotlight", "lamp", "bath_light", "putty_ceiling", "paint_ceiling"],
   doors: ["door_install", "door"],
 };

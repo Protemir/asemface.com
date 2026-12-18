@@ -6,6 +6,7 @@ export const TIERS = ["econ", "mid", "premium"];
 // расходы по умолчанию, если в базе нет своих (типовые из инструкций производителей)
 const DEF = {
   plaster_kg_m2: 9,       // гипсовая штукатурка ~1 см
+  screed_kg_m2: 90,       // ЦПС/пескобетон ~20 кг на 1 м² при слое 1 см, стяжка в среднем 4,5 см
   putty_kg_m2: 1.2,       // финишная шпаклёвка в 2 слоя
   primer_l_m2: 0.15,      // за слой
   paint_l_m2: 0.12,       // за слой, 2 слоя
@@ -136,7 +137,7 @@ export function estimate(inp, tier, P) {
   if (demo > 0) { work("demolition", demo); work("debris", 1); }
 
   // --- пол ---
-  if (s.screed) work("screed", g.floor); // стяжка — своя галочка, даже если покрытие пола не меняем
+  if (s.screed) { work("screed", g.floor); mat("screed_mix", g.floor * cons("screed_mix", "screed_kg_m2"), { per: "kg" }); } // стяжка — своя галочка; смесь — если она есть в базе цен (круг 46)
   const floorTile = s.floor && (bath || s.floorType === "tile");
   if (s.floor) {
     if (floorTile) {
@@ -333,7 +334,7 @@ const STAGES = [
   { key: "demo", work: ["demolition", "debris"], buy: [] },
   { key: "electric", work: ["electric_point", "cable_lay"], buy: ["cable"] },
   { key: "plaster", work: ["plaster_walls"], buy: ["plaster", "primer"], dry: (t) => 2 },
-  { key: "screed", work: ["screed"], buy: [], dry: (t) => (t === "econ" ? 5 : 7) },
+  { key: "screed", work: ["screed"], buy: ["screed_mix"], dry: (t) => (t === "econ" ? 5 : 7) },
   { key: "waterproof", work: ["waterproof"], buy: ["waterproof"], dry: () => 1 }, // санузел: 2 слоя и сутки сушки до плитки
   { key: "tile", work: ["tile_lay"], buy: ["tile", "floor_tile", "tile_glue", "grout"] },
   { key: "putty", work: ["putty_walls", "putty_ceiling"], buy: ["putty"], dry: () => 1 },
