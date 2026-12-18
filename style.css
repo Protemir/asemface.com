@@ -621,7 +621,7 @@ dialog.zoom[open] { display: flex; }
   .quote-row .chip-btn { flex: 1; }
 }
 /* 6: на компьютере тост — над правой колонкой, не поверх кнопок под картинкой */
-@media (min-width: 1000px) { .toast { left: auto; right: 24px; transform: none; max-width: min(440px, calc(50vw - 40px)); } }
+@media (min-width: 1000px) { .toast { left: 24px; right: auto; transform: none; max-width: min(440px, calc(50vw - 40px)); } }
 /* 15: тост с кнопкой — в одну линию, без раздутой строки */
 .toast { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 4px; }
 .toast[hidden] { display: none; }
@@ -1150,7 +1150,7 @@ html.adm body { padding-top: 18px; } html.adm .top { top: 18px; }
 .ask-draw dl { margin: 0 0 12px; display: grid; gap: 4px; }
 .ask-draw dl > div { display: flex; gap: 8px; font-size: 15px; line-height: 1.35; }
 .ask-draw dt { flex: 0 0 auto; min-width: 7.5em; color: var(--muted); }
-.ask-draw dd { margin: 0; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.ask-draw dd { margin: 0; font-weight: 600; min-width: 0; overflow-wrap: break-word; }
 .ask-btns { display: flex; gap: 8px; align-items: stretch; }
 .ask-btns .primary { flex: 2; min-height: 52px; font-size: 16px; }
 .ask-btns .ghost { flex: 1; }
@@ -1310,3 +1310,55 @@ body:not(.has-dock) .foot { padding-bottom: 40px; }
 @media (prefers-color-scheme: dark) { .pack-best { background: #1f6b57; } }
 /* выделенная комната квартиры: серый текст на зелёном фоне — темнее, чтобы читался */
 #flatList li.cur .q { color: color-mix(in srgb, var(--muted) 70%, var(--ink)); }
+
+/* ---------- круг 44 ---------- */
+/* после сметы одна главная кнопка — «Отправить смету мастеру»; «Поделиться» — спокойная, второго плана */
+.actions #shareBtn { background: var(--surface); color: var(--ink); border: 1px solid var(--line); min-height: 48px; font-size: 16px; font-weight: 600; border-radius: 14px; align-self: center; }
+.actions #shareBtn:hover { border-color: var(--muted); }
+/* карточки цен в узкой колонке компьютера: только цена, срок и ₸ за м²; описание выбранного — строкой ниже */
+.tier-sel-hint { display: none; }
+@media (min-width: 1200px) {
+  .tier .h { display: none; }
+  .tier-sel-hint { display: block; margin: 8px 0 0; font-size: 13px; color: var(--muted); }
+}
+@media print { .tier-sel-hint { display: none !important; } .tier .h { display: block !important; } }
+.hd-go.by-ask { display: none !important; }
+
+/* круг 44: итоги квартиры — кнопки уровня; строка комнаты нажимается целиком */
+.flat-total button { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer; width: 100%; min-height: 44px; }
+.flat-total button:hover { border-color: var(--muted); }
+.flat-total button.sel { border-color: var(--accent); background: var(--accent-soft); }
+@media (min-width: 720px) and (max-width: 999px) { .flat-total button { display: block; } }
+@media print { .flat-total button { border: 1px solid #ccc; background: none; } }
+#flatList li:not(.cur) { cursor: pointer; }
+
+/* круг 44: в карточке точки — переход к другим точкам (карточка может их закрывать) */
+.spot-card .sc-nav { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; color: var(--muted); font-size: 14px; }
+.spot-card .sc-nav button { width: 36px; height: 36px; border-radius: 50%; border: 2px solid var(--accent); background: var(--surface); color: var(--accent-text, var(--accent)); font-family: inherit; font-weight: 700; font-size: 14px; line-height: 1; padding: 0; cursor: pointer; }
+@media (pointer: coarse) { .spot-card .sc-nav button { width: 44px; height: 44px; } }
+/* круг 44: плашка «Картинка для прежнего фото» на узком экране — кнопка второй строкой, текст не в столбик */
+@media (max-width: 479px) {
+  .prev-pic { flex-wrap: wrap; row-gap: 6px; }
+  .prev-pic span { flex: 1 1 calc(100% - 112px); }
+  .prev-pic .pp-x { order: 2; }
+  .prev-pic .btn { order: 3; margin-left: 66px; }
+}
+/* круг 44: крупный шрифт/масштаб — слова в карточке «Нарисую так» не рвутся посередине, кнопка в панели переносится, а не режется */
+@media (max-width: 300px) { .dock-cta { white-space: normal; text-wrap: balance; max-width: 58%; } }
+/* очень низкий экран (телефон боком при крупном масштабе): шапка не липнет — шапка + панель не съедают половину высоты */
+@media (max-height: 300px) { .top { position: relative; } }
+/* круг 44: пока ИИ смотрит фото, смета ещё пустая — кнопки отправки и смета приглушены (они и так не нажимаются) */
+#budget.wait, .actions.wait, .actions-more.wait { opacity: .45; transition: opacity .2s; }
+/* круг 44: страницы только на русском (оферта, политика, контакты) — вместо одинокой кнопки «RU» пометка */
+.lang-only { font-size: 13px; color: var(--muted); text-align: right; }
+
+/* круг 44: итог в левой карточке без фото — только на компьютере, где смета уходит ниже экрана */
+.box-total { display: none; }
+@media (min-width: 1000px) {
+  .box-total:not([hidden]) { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 2px 12px; width: 100%; margin: 0 0 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--accent-soft); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+  .box-total span { color: var(--muted); font-size: 13px; font-weight: 600; }
+  .box-total b { grid-row: span 2; font-size: 22px; white-space: nowrap; }
+  .box-total small { color: var(--accent-text, var(--accent)); font-weight: 600; font-size: 13px; }
+  .box-total:hover { border-color: var(--accent); }
+}
+@media print { .box-total { display: none !important; } }

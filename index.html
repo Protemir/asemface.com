@@ -24,9 +24,8 @@
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icon-180.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="preload" href="/fonts/inter-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/fonts/inter.css">
 <script>
   // казахский язык (выбран раньше или язык браузера) — сразу на /kk/, до отрисовки: иначе тексты подменяются на глазах и вёрстка прыгает
   (function () { try { if (!/^\/(index\.html)?$/.test(location.pathname) || /[?&]group=/.test(location.search)) return; var s = localStorage.getItem("lang"); if (s === "kk" || (!s && /^kk/i.test(navigator.language || ""))) location.replace("/kk/" + location.search + location.hash); } catch (e) {} })();
@@ -169,6 +168,7 @@
         <p class="muted" id="boxText"></p>
         <div class="ask-vote" id="askVote" hidden></div>
         <div class="presets" id="presets" hidden></div>
+        <button type="button" class="box-total" id="boxTotal" hidden></button>
         <label class="upload">
           <input id="file3" type="file" accept="image/*">
           <span class="upload-btn"><span data-t="upload">Сфотографировать комнату</span></span>
@@ -234,7 +234,7 @@
           <p class="have-sum" id="haveSum" role="status"></p>
           <p class="muted small" id="haveNoFurn" data-t="haveNoFurn">Мебель и декор с картинки в смету не входят — только отделка, свет, двери и пол.</p>
           <div class="have-design" id="haveDesign" hidden>
-            <h3 data-t="designTitle">Дизайн картинки</h3>
+            <details class="more more-all hd-more" id="hdMore"><summary><span data-t="designTitle">Дизайн картинки</span> <small class="muted" data-t="designSub">цвет стен, мебель, свет</small></summary>
             <p class="hd-t" id="hdWallT" data-t="wallTitle">Цвет стен</p>
             <div class="chips hd-chips" id="hdWall" role="radiogroup" aria-labelledby="hdWallT"></div>
             <p class="hd-t" id="hdAddT" data-t="addTitle">Добавить в комнату — до 3 вещей, нейросеть впишет их в стиль</p>
@@ -242,6 +242,7 @@
             <p class="hd-t" id="hdLightT" data-t="lightTitle">Свет</p>
             <div class="seg hd-light" id="hdLight" role="radiogroup" aria-labelledby="hdLightT"></div>
             <p class="hd-shop small" id="hdShop" hidden></p>
+            </details>
             <button type="button" class="primary hd-go" id="hdGo" hidden><span data-t="designGo">Нарисовать этот вариант</span><small data-t="designGoNote">это ещё одна картинка</small></button>
           </div>
         </div>
@@ -257,6 +258,7 @@
         <p class="print-head" id="printHead"></p>
         <h2 data-t="budgetTitle">Смета</h2>
         <div class="tiers" id="tiers"></div>
+        <p class="tier-sel-hint" id="tierSelHint"></p>
         <p class="tier-diff monthly" id="monthly"></p>
         <p class="sr-only" id="liveTotal" aria-live="polite"></p>
 

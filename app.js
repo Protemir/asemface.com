@@ -53,7 +53,7 @@ const S = {
 };
 
 function pickLang() {
-  if (/^\/kk(\/|$)/.test(location.pathname)) { try { if (!localStorage.getItem("lang")) localStorage.setItem("lang", "kk"); } catch {} return "kk"; }
+  if (/^\/kk(\/|$)/.test(location.pathname)) { try { if (!localStorage.getItem("lang")) localStorage.setItem("lang", "kk"); } catch {} try { const u = new URL(location.href); if (u.searchParams.has("lang")) { u.searchParams.delete("lang"); history.replaceState(null, "", u.pathname + u.search + u.hash); } } catch {} return "kk"; }
   // ?lang=kk — со страниц цен на казахском
   const q = new URLSearchParams(location.search).get("lang");
   if (q === "ru" || q === "kk") {
@@ -173,6 +173,7 @@ function syncForm() {
   { const st = $("#styles"), on = st.querySelector("[aria-checked=true]"); if (on && st.scrollWidth > st.clientWidth) { const l = on.offsetLeft - st.offsetLeft, r = l + on.offsetWidth; if (l < st.scrollLeft || r > st.scrollLeft + st.clientWidth) st.scrollLeft = Math.max(0, l - 16); } } // лента стилей: выбранный — на виду
   $("#wallFinishField").hidden = i.room === "bathroom";
   const g = geometry(i);
+  if ($("#areaIn")) $("#areaIn").placeholder = fmtNum(g.floor);
   $("#area").innerHTML = `${t().area}: <b>${fmtNum(g.floor)} м²</b> · ${t().wallsArea} ${fmtNum(g.walls)} м²`;
 }
 function setSeg(sel, v) {
@@ -187,7 +188,7 @@ function focusHead(sel = "#work h2") { const h = [...document.querySelectorAll(s
 
 function readForm() {
   // «340» — это сантиметры (было: молча 15 м и смета в 8 раз больше): 100…1500 делим на 100 и показываем в поле метры
-  const n = (id, lo, hi, d) => { let v = parseFloat(String($(id).value).replace(",", ".")); if (Number.isFinite(v) && v >= 100 && v <= hi * 100) { v = Math.round(v) / 100; $(id).value = dn(v); } return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; };
+  const n = (id, lo, hi, d) => { let v = parseFloat(String($(id).value).replace(",", ".")); if (!(v > 0)) v = NaN; if (Number.isFinite(v) && v >= 100 && v <= hi * 100) { v = Math.round(v) / 100; $(id).value = dn(v); } else if (v > hi && v < 100 && v / 10 >= lo) v = v / 10; /* «27» в потолке — забыли запятую: 2,7 м (круг 44) */ return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; };
   S.inp.room = $("#room").value;
   S.inp.width = n("#width", 1, 15, S.inp.width);
   S.inp.length = n("#length", 1, 15, S.inp.length);
@@ -229,6 +230,7 @@ function renderBudget() {
       <span class="n">${L.tiers[tr]}</span><span class="p">${fmt(r.total)}</span>
       <span class="h">${L.tierHint[tr]}</span><span class="d">${r.days ? `${L.days(r.days)} · ${untilText(r.days)}` : ""}</span><span class="pm">${fmt(r.perM2)} ${L.perM2}</span></button>`;
   }).join("");
+  if ($("#tierSelHint")) $("#tierSelHint").textContent = `${L.tiers[S.tier]}: ${L.tierHint[S.tier]}`;
   if (!$("#details").hidden) renderDetails();
   renderDiff();
   renderStages();
@@ -245,6 +247,7 @@ function renderBudget() {
     const p = cur.total ? Math.round((o.total / cur.total - 1) * 100) : 0;
     $("#cityCmp").textContent = L.cityCmp(L.cityIn[other], fmt(o.total), p);
     $("#liveTotal").textContent = L.liveTotal(L.tiers[S.tier], fmt(cur.total));
+    const bt = $("#boxTotal"); if (bt) { const on = !S.photo && cur.total > 0, fl = inFlat(); bt.hidden = !on; if (on) setHTML(bt, `<span>${esc(fl ? `${L.dockFlat} · ${L.tiers[S.tier]} · ${fmtNum(flatArea())} м²` : `${L.tiers[S.tier]} · ${L.days(cur.days)}`)}</span><b>≈ ${fmt(fl ? flatTotals()[S.tier] : cur.total)}</b><small>${esc(L.boxToEst)}</small>`); }
     // большая сумма пугает, платёж в месяц — нет: та же сумма на 12 месяцев, без процентов (честно так и пишем)
     // ?. — старая страница из кэша сервис-воркера с новым app.js не должна валить приложение
     // 0 ₸ (например, санузел «почти новое» — по умолчанию ничего не меняем) — подсказать, что делать
@@ -485,7 +488,9 @@ function renderDesign() {
   setHTML($("#hdAdd"), ok.map((k) => `<button type="button" data-add="${k}" aria-pressed="${d.add.includes(k)}">${esc(L.items[k])}</button>`).join(""));
   setHTML($("#hdLight"), ["day", "evening"].map((v) => `<button type="button" role="radio" data-light="${v}" aria-checked="${d.light === v}">${L.lights[v]}</button>`).join(""));
   $("#hdShop").hidden = !d.add.length;
-  $("#hdShop").innerHTML = d.add.length ? `${esc(L.addShop)} ` + d.add.map((k) => `<a href="https://kaspi.kz/shop/search/?text=${encodeURIComponent(SHOP_Q[k])}" target="_blank" rel="noopener nofollow">${esc(L.items[k])}</a>`).join(" · ") : "";
+  // уже выбран цвет, вещи или вечерний свет — настройки открыты, видно выбранное
+  if (d.wall !== "auto" || d.add.length || d.light === "evening") $("#hdMore").open = true;
+  $("#hdShop").innerHTML = d.add.length ? `${esc(L.addShop)} ` + d.add.map((k) => `<a href="${kaspiSearch(SHOP_Q[k])}" target="_blank" rel="noopener nofollow">${esc(L.items[k])}</a>`).join(" · ") : "";
   // этот вариант уже нарисован — кнопка не нужна; рисуется — тоже
   $("#hdGo").hidden = !improveView() || !!curRender() || !!S.rendering || S.analyzing || !designSig(); // ничего не выбрано (0 ₸) — рисовать нечего
 }
@@ -669,7 +674,6 @@ function brighten(c) {
 async function loadPhoto(file) {
   if (!file) return;
   const pick = (S.pick = (S.pick || 0) + 1);
-  if (!navigator.onLine) return toast(t().offline);
   if (file.type && !/^image\//.test(file.type)) return toast(t().tooBig);
   let bmp;
   try { bmp = await createImageBitmap(file, { imageOrientation: "from-image" }); }
@@ -735,10 +739,12 @@ async function runAnalyze() {
 }
 
 function setFormWait(on) {
-  for (const sel of ["#check", "#budget", ".actions", "#have", "#viewSeg"]) { const el = $(sel); if (el) { el.inert = on; el.classList.toggle("wait", on); } }
+  for (const sel of ["#check", "#budget", ".actions", ".actions-more", "#have", "#viewSeg"]) { const el = $(sel); if (el) { el.inert = on; el.classList.toggle("wait", on); } }
 }
 
 // на главной есть «Вернуться к расчёту», а в нём фото и картинки: новая смета его затрёт — спрашиваем
+// нарисованные картинки при новом фото пропадают (могли быть купленные) — спрашиваем, как у «Начать заново»
+function newPhotoOk() { return !S.photo || !Object.values(S.renders || {}).some(Boolean) || confirm(t().newPhotoConfirm); }
 function keepLast() {
   const lb = $("#lastBack"); let ph = false;
   try { ph = !!JSON.parse(localStorage.getItem(SAVE_KEY) || "null")?.photo; } catch {}
@@ -1010,7 +1016,8 @@ function renderAsk(scroll = false) {
   if ($("#retry")) $("#retry").hidden = !curRender();
   const pendHere = S.pending && renderKey(S.pending.style) === renderKey();
   const show = !!S.photo && !S.analyzing && !S.notRoom && !drawingNow() && !pendHere && (S.ask?.again ? S.ask.key === renderKey() : !curRender());
-  el.hidden = !show; renderBad();
+  el.hidden = !show; renderBad(); updateDock();
+  $("#hdGo")?.classList.toggle("by-ask", show); // карточка «Нарисую так» уже даёт «Да, нарисовать» — вторая кнопка не нужна
   if (!show) { if (S.ask && !S.ask.again) S.ask = null; return; }
   const L = t(), cr = S.credit || {}, n = cr.credits || 0;
   const cost = ADM ? L.askTest : (S.resumeKey === renderKey() || (!S.ask?.again && drawnHas(renderKey()))) ? L.askDrawn : cr.freeLeft > 0 ? L.askFree : n > 0 ? L.askBal(n) : noMoney(cr) ? L.askPay : "";
@@ -1020,16 +1027,21 @@ function renderAsk(scroll = false) {
     <div class="ask-btns"><button type="button" class="primary" data-a="go">${escA(L.askGo)}${cost ? `<small>${escA(cost)}</small>` : ""}</button><button type="button" class="ghost" data-a="edit">${escA(L.askEdit)}</button></div>`;
   if (scroll && innerWidth < 1000) requestAnimationFrame(() => { const r = el.getBoundingClientRect(); if (r.bottom > innerHeight - 90 || r.top < 60) el.scrollIntoView({ behavior: SM(), block: "center" }); });
 }
+// двойной тап: после «Да, нарисовать» / «Ещё вариант» под пальцем оказывается другая кнопка («Другое фото», «WhatsApp мастеру», «спишется 1 из 4») —
+// второй тап в ближайшие 350 мс гасим (двойной тап — до 300 мс) (круг 44: картинка списывалась без согласия, открывался WhatsApp посреди рисования)
+let tapGuardUntil = 0;
+const guardTaps = (ms = 350) => { tapGuardUntil = performance.now() + ms; };
+document.addEventListener("click", (e) => { if (e.isTrusted && performance.now() < tapGuardUntil) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
 function askAct(e) {
   const a = e.target.closest("[data-a]")?.dataset.a; if (!a) return;
   if (a === "go") {
     if (!navigator.onLine) { toast(t().askOffline, { ms: 8000 }); return; } // запрос не уйдёт — не пугаем «ответ не дошёл»
-    const again = !!S.ask?.again; S.ask = null; track("ask_go");
+    const again = !!S.ask?.again; S.ask = null; track("ask_go"); guardTaps();
     const c = $("#compare"); c.setAttribute("tabindex", "-1"); c.focus({ preventScroll: true }); c.scrollIntoView({ behavior: SM(), block: "nearest" }); // кнопка сейчас спрячется — фокус не уходит в никуда
     render(S.style, again, undefined, true);
   }
-  else if (a === "edit") { track("ask_edit"); const tgt = improveView() ? $("#have") : $("#scope")?.closest(".field") || $("#check"); tgt?.scrollIntoView({ behavior: SM(), block: "start" }); }
-  else if (a === "photo") { track("ask_photo"); $("#file2").click(); }
+  else if (a === "edit") { track("ask_edit"); const iv = improveView(); if (!iv && $("#matBox")) $("#matBox").open = true; /* пол, стены и потолок из карточки — сразу под галочками (круг 44) */ const tgt = iv ? $("#have") : $("#scope")?.closest(".field") || $("#check"); tgt?.scrollIntoView({ behavior: SM(), block: "start" }); tgt?.querySelector("input:not([disabled]), button:not([disabled])")?.focus({ preventScroll: true }); }
+  else if (a === "photo") { track("ask_photo"); if (newPhotoOk()) $("#file2").click(); }
   else if (a === "style") { track("ask_style"); const st = $("#styles"); st?.scrollIntoView({ behavior: SM(), block: "center" }); (st?.querySelector("[aria-checked=true], [aria-pressed=true]") || st?.querySelector("button"))?.focus({ preventScroll: true }); }
 }
 // ---------- «Плохо получилось? Вернём картинку» — только последняя купленная, 2 часа ----------
@@ -1266,7 +1278,7 @@ function spotInfo(k) {
     price = sum > 0 ? sp.inSmeta(fmt(Math.round(sum / 100) * 100), !!r.laborOnly) : sp.noSmeta; // ≈ — до сотен, как приблизительная сумма
   } else {
     price = ["toilet", "bath", "sink"].includes(k) ? sp.plumbing : sp.furniture; const q = spotShop(k);
-    if (q) shop = `<a href="https://kaspi.kz/shop/search/?text=${encodeURIComponent(q)}" target="_blank" rel="noopener nofollow">${esc(sp.kaspi)}</a>`;
+    if (q) shop = `<a href="${kaspiSearch(q)}" target="_blank" rel="noopener nofollow">${esc(sp.kaspi)}</a>`;
   }
   return { name, why: SPOT_IDS[k] && !spotInScope(k) ? "" : why, price, shop }; // работы нет в смете — и объяснять нечего
 }
@@ -1309,13 +1321,17 @@ function placeSpots() {
     b.style.left = L + "px"; b.style.top = T + "px";
   }
 }
+// поиск на Kaspi — с городом (Астана 710000000, Алматы 750000000): цены и наличие как обещаем — «в вашем городе» (круг 44)
+function kaspiSearch(q) { return `https://kaspi.kz/shop/search/?text=${encodeURIComponent(q)}&c=${S.inp.city === "almaty" ? "750000000" : "710000000"}`; }
 function showSpot(k) {
   const card = $("#spotCard");
   for (const b of document.querySelectorAll("#spotLayer .spot")) b.setAttribute("aria-expanded", String(b.dataset.spot === k && spotOpen !== k));
   if (spotOpen === k) { card.hidden = true; spotOpen = ""; return; }
   spotOpen = k;
   const i = spotInfo(k);
-  setHTML(card, `<button type="button" class="sc-x" aria-label="${esc(t().spot.close)}">×</button><h3>${esc(i.name)}</h3><p class="sc-sum">${esc(i.price)}</p>${i.why ? `<p>${esc(i.why)}</p>` : ""}${i.shop ? `<p>${i.shop}</p>` : ""}`);
+  const others = [...document.querySelectorAll("#spotLayer .spot")].map((b, j) => [b.dataset.spot, j + 1]).filter(([x]) => x !== k);
+  const nav = others.length ? `<p class="sc-nav">${esc(t().spot.others)} ${others.map(([x, n]) => `<button type="button" data-goto="${esc(x)}" aria-label="${esc(spotInfo(x).name)}">${n}</button>`).join("")}</p>` : "";
+  setHTML(card, `<button type="button" class="sc-x" aria-label="${esc(t().spot.close)}">×</button><h3>${esc(i.name)}</h3><p class="sc-sum">${esc(i.price)}</p>${i.why ? `<p>${esc(i.why)}</p>` : ""}${i.shop ? `<p>${i.shop}</p>` : ""}${nav}`);
   // карточка — на другой половине картинки от точки: не закрывает ни её, ни соседние
   const dot = $(`#spotLayer [data-spot="${k}"]`), box = $("#compare").getBoundingClientRect();
   card.classList.toggle("at-top", !!dot && dot.getBoundingClientRect().top - box.top > box.height / 2);
@@ -1459,7 +1475,7 @@ function renderShopLook(show) {
   const items = [...LOOK_ROOM[room].map(([k, q]) => [k, q(s)]), ...floorIt, ...wallIt,
     ["light", LOOK_COMMON.light(s)], ...s.extra.filter((k) => !(k === "molding" && improve)).map((k) => [k, LOOK_COMMON[k](s)]), ["decor", LOOK_COMMON.decor(s)]];
   const seen = new Set();
-  const html = items.filter(([k]) => !seen.has(k) && seen.add(k)).map(([k, q]) => `<li><a href="https://kaspi.kz/shop/search/?text=${encodeURIComponent(q)}" target="_blank" rel="noopener nofollow" data-look="${k}">${esc(L.look[k] || k)}</a></li>`).join("");
+  const html = items.filter(([k]) => !seen.has(k) && seen.add(k)).map(([k, q]) => `<li><a href="${kaspiSearch(q)}" target="_blank" rel="noopener nofollow" data-look="${k}">${esc(L.look[k] || k)}</a></li>`).join("");
   setHTML($("#lookList"), html);
 }
 function renderVideoBtn() {
@@ -1594,8 +1610,10 @@ async function shareCard() {
 function estimateText() {
   const L = t(), r = S.results[S.tier], g = r.geo;
   const line = (name, q, u, p, sum, url) => `• ${name} — ${fmtNum(q)} ${u} × ${fmt(p)} = ${fmt(sum)}${url ? `\n  ${url}` : ""}`;
+  const fl = inFlat() ? [`${L.estimateHead}: ${L.flatLead(L.flatRooms(S.flat.length), fmt(flatTotals()[S.tier]))} · ${fmtNum(flatArea())} м² · ${L[S.inp.city]} · ${L.tiers[S.tier]}`, ...S.flat.map((f) => `• ${L.rooms[f.inp.room]} ${fmtNum(geometry(f.inp).floor)} м² — ${fmt(estimate(f.inp, S.tier, S.prices).total)}`), ...(flatTotals().save[S.tier] > 0 ? [L.flatJoin(fmt(flatTotals().save[S.tier]))] : []), "", L.flatRoomDetail + ":"] : [];
   return [
-    `${L.estimateHead}: ${L.rooms[S.inp.room]} ${fmtNum(g.floor)} м² · ${L[S.inp.city]}`,
+    ...fl,
+    `${fl.length ? "" : L.estimateHead + ": "}${L.rooms[S.inp.room]} ${fmtNum(g.floor)} м² · ${L[S.inp.city]}`,
     ...(activeBrand() ? [brandLine(activeBrand())] : []),
     `${L.tiers[S.tier]} · ≈ ${fmt(r.total)} · ${L.days(r.days)}`,
     "",
@@ -1613,7 +1631,6 @@ function estimateText() {
     ...r.extras.map((e) => `• ${(e.id === "reserve" ? L.reserveName(e.pct ?? 10) : L.extrasNames[e.id])} — ${fmt(e.sum)}`),
     "",
     `${L.total}: ${fmt(r.total)}`,
-    ...(inFlat() ? ["", `${L.flatTitle} (${L.flatRooms(S.flat.length)}, ${fmtNum(flatArea())} м²):`, ...S.flat.map((f) => `• ${L.rooms[f.inp.room]} ${fmtNum(geometry(f.inp).floor)} м² — ${fmt(estimate(f.inp, S.tier, S.prices).total)}`), ...(flatTotals().save[S.tier] > 0 ? [L.flatJoin(fmt(flatTotals().save[S.tier]))] : []), `${L.total} · ${L.tiers[S.tier]}: ${fmt(flatTotals()[S.tier])}`] : []),
     "",
     `${L.openLink} ${shareLink()}`,
   ].join("\n");
@@ -1639,7 +1656,7 @@ function askAdvice() {
   const what = fl ? `${L.flatTitle} (${L.flatRooms(S.flat.length)}, ${fmtNum(Math.round(flatArea() * 10) / 10)} м²) · ${L[S.inp.city]}` : `${L.rooms[S.inp.room]} ${fmtNum(g.floor)} м² · ${L[S.inp.city]}`;
   track("ask_advice");
   // квартиру ссылкой не передать — тогда ссылка на сайт, без кнопок ответа
-  shareText(L.askText(what, ...TIERS.map((tr) => fmt(fl ? ft[tr] : S.results[tr].total) + lo), fl ? siteOrigin() + (S.lang === "kk" ? "/kk/" : "/") : shareLink() + "&ask"));
+  shareText((fl ? L.askTextFlat : L.askText)(what, ...TIERS.map((tr) => fmt(fl ? ft[tr] : S.results[tr].total) + lo), fl ? siteOrigin() + (S.lang === "kk" ? "/kk/" : "/") : shareLink() + "&ask"));
 }
 function renderAskVote(on) {
   const box = $("#askVote"); box.hidden = !on || !S.results;
@@ -1858,6 +1875,10 @@ function renderSaves() {
 }
 function openSave(id) {
   const x = loadSaves().find((s) => String(s.id) === String(id)); if (!x) return;
+  // та же смета, что сейчас открыта (или ждёт за «Вернуться к расчёту») — не спрашиваем «удалится?», а просто возвращаемся к ней с фото и картинками (круг 44)
+  if (S.photo && x.id === S.saveId && !$("#work").hidden) { $("#work").scrollIntoView({ behavior: SM(), block: "start" }); return; }
+  { const lb = $("#lastBack"); let d = null; try { d = JSON.parse(localStorage.getItem(SAVE_KEY) || "null"); } catch {}
+    if (lb && !lb.hidden && d?.photo && d.saveId && String(d.saveId) === String(x.id)) { lb.click(); return; } }
   if (S.photo ? !confirm(t().openConfirm) : !keepLast()) return; // фото и нарисованные картинки не храним в «Моих сметах»
   flushSaves();
   if (S.shared) { S.shared = false; history.replaceState(null, "", location.pathname); }
@@ -1996,7 +2017,7 @@ function addRoom() {
     S.lastAdd = Date.now();
     S.roomId = S.flatEdit = Date.now();
     S.flat.push({ id: S.roomId, inp });
-    saveFlat(); renderBudget(); toast(t().roomAddedEdit); track("flat_add");
+    saveFlat(); save(); renderBudget(); toast(t().roomAddedEdit); track("flat_add"); // save: иначе F5 сразу после «добавить» правил прежнюю комнату (круг 44)
     $("#flat").scrollIntoView({ behavior: SM(), block: "nearest" });
     return;
   }
@@ -2028,7 +2049,7 @@ function renderFlat() {
       <span class="s">${fmt(estimate(f.inp, S.tier, S.prices).total)}</span><button type="button" class="rm" data-id="${f.id}" aria-label="${esc(L.remove)}: ${esc(L.rooms[f.inp.room] || "")} ${fmtNum(g.floor)} м²" title="${esc(L.remove)}">×</button></li>`;
   }).join("");
   const tot = flatTotals();
-  $("#flatTotal").innerHTML = TIERS.map((tr) => `<div class="${tr === S.tier ? "sel" : ""}"><span>${L.tiers[tr]} · ${fmtNum(flatArea())} м²</span><b>${fmt(tot[tr])}</b></div>`).join("");
+  $("#flatTotal").innerHTML = TIERS.map((tr) => `<button type="button" class="${tr === S.tier ? "sel" : ""}" data-ftier="${tr}" aria-pressed="${tr === S.tier}"><span>${L.tiers[tr]} · ${fmtNum(flatArea())} м²</span><b>${fmt(tot[tr])}</b></button>`).join("");
   if ($("#flatJoin")) $("#flatJoin").textContent = tot.save[S.tier] > 0 ? L.flatJoin(fmt(tot.save[S.tier])) : "";
   // для сравнения — типовая квартира с тем же числом жилых комнат, по тем же ценам (из таблицы на /remont/)
   const living = S.flat.filter((f) => ["living", "bedroom", "kids", "office"].includes(f.inp.room)).length;
@@ -2182,8 +2203,11 @@ function brandContact() {
 function renderLeadCta() {
   const L = t(), sb = brandContact();
   const big = $("#leadBtn span"), small = $("#leadBtn small");
-  if (sb && sb.href) { big.textContent = L.brandContactBtn(sb.name); small.textContent = L.brandContactSub; $("#dockLead").textContent = L.brandContactShort; }
-  else { big.textContent = L.leadBtn; small.textContent = L.leadSub; $("#dockLead").textContent = L.dockLead; }
+  if (sb && sb.href) { big.textContent = L.brandContactBtn(sb.name); small.textContent = L.brandContactSub; setDockLead(L.brandContactShort); }
+  else { big.textContent = L.leadBtn; small.textContent = inFlat() ? L.leadSubFlat : L.leadSub; setDockLead(L.dockLead); }
+  // смета 0 ₸ («только мебель и свет», ничего не отмечено) — мастеру отправлять нечего: кнопки прячем, подсказка «отметьте работы» уже стоит (круг 44)
+  const zero = !!S.results && !(S.results.premium?.total > 0) && !inFlat();
+  $("#leadBtn").hidden = zero; if ($("#sendEstimate")) $("#sendEstimate").hidden = zero; if ($("#askBtn")) $("#askBtn").hidden = zero;
 
 }
 // режим мастера: имя и телефон на смете (только в этом браузере)
@@ -2389,7 +2413,10 @@ function renderPayCode() { const n = S.credit?.credits || 0, el = $("#payCode");
 async function restoreSend(e) {
   e.preventDefault();
   const f = $("#restoreForm"), inp = f.elements.num, msg = $("#restoreMsg"), btn = f.querySelector("button");
-  const num = inp.value.trim(); if (!num) { inp.focus(); return; }
+  let num = inp.value.trim(); if (!num) { msg.textContent = t().restoreNeed; inp.focus(); return; } // пустое поле раньше молчало (круг 44)
+  // «#123456789 от 18.12», «Номер платежа: 123 456 789» — берём сам номер (заказ или самая длинная группа цифр)
+  { const inv = num.replace(/\s+/g, "").match(/[a-z0-9]{2,4}-[a-z0-9]{10}-[a-z0-9]{4,12}/i);
+    if (inv) num = inv[0]; else if (!/^[\d\s-]{6,30}$/.test(num)) { const d = (num.match(/\d[\d\s-]*\d/g) || []).sort((x, y) => y.replace(/\D/g, "").length - x.replace(/\D/g, "").length)[0]; if (d && d.replace(/\D/g, "").length >= 6 && d.length <= 30) num = d; } }
   if (S.restoreBusy) return; S.restoreBusy = true; btn.disabled = true; msg.textContent = "…";
   const L = t(); let text = L.restoreErr, good = false;
   try {
@@ -2640,7 +2667,7 @@ function stagePays(r) {
   const pcts = raw.map((sum) => (all > 0 && sum > 0 ? Math.max(1, Math.floor((sum / all) * 100)) : 0));
   if (all > 0 && Math.abs(raw.reduce((a, x) => a + x, 0) - all) < 1) { // каждая работа ровно в одном этапе
     const big = sums.indexOf(Math.max(...sums));
-    if (big >= 0) sums[big] += all - sums.reduce((a, x) => a + x, 0);
+    if (big >= 0) sums[big] += Math.round(all / st) * st - sums.reduce((a, x) => a + x, 0); // итог тоже круглый — иначе остаток округления делал один этап некруглым (≈ 65 635 ₸, круг 44)
     let left = 100 - pcts.reduce((a, x) => a + x, 0);
     const ord = raw.map((sum, i) => [i, sum > 0 ? (sum / all) * 100 - Math.floor((sum / all) * 100) : -1]).sort((a, b) => b[1] - a[1]);
     for (let k = 0; left > 0 && k < ord.length; k++) if (ord[k][1] >= 0) { pcts[ord[k][0]]++; left--; }
@@ -2667,7 +2694,7 @@ function renderPlan() {
   $("#planBtns").hidden = !p.stages.length; // на пустой смете отправлять и копировать нечего
   const payAll = r.labor.reduce((a, l) => a + l.sum, 0);
   if ($("#planPay")) $("#planPay").hidden = !(p.stages.length && payAll > 0);
-  if (payAll > 0 && $("#planPay")) setHTML($("#planPay"), `${esc(L.planPayHead(fmt(payAll), fmt(Math.max(payRound(payAll), Math.round(payAll * 0.3 / payRound(payAll)) * payRound(payAll)))))} <a href="${S.lang === "kk" ? "/kk" : ""}/remont/priemka-remonta/" target="_blank" rel="noopener">${esc(L.planChkAll)}</a>`);
+  if (payAll > 0 && $("#planPay")) setHTML($("#planPay"), `${esc(L.planPayHead("≈ " + fmt(Math.round(payAll / payRound(payAll)) * payRound(payAll)), fmt(Math.max(payRound(payAll), Math.round(payAll * 0.3 / payRound(payAll)) * payRound(payAll)))))} <a href="${S.lang === "kk" ? "/kk" : ""}/remont/priemka-remonta/" target="_blank" rel="noopener">${esc(L.planChkAll)}</a>`);
   if (!p.stages.length) { $("#planList").innerHTML = `<li class="muted">${esc(L.planEmpty)}</li>`; $("#planLeft").textContent = ""; $("#planProg").hidden = true; return; }
   const openChk = new Set([...$("#planList").querySelectorAll(".pl-chk[open]")].map((d) => d.dataset.st)); // раскрытые проверки не схлопываем при перерисовке
   $("#planList").innerHTML = p.stages.map((s) => {
@@ -3124,15 +3151,24 @@ function waEstimate(to = "") { // to — номер мастера по ссыл
 }
 
 // ---------- нижняя панель (телефон): видна, пока настоящие кнопки заявки за экраном ----------
-let actionsVisible = false;
+let actionsVisible = false, askVisible = false;
+// картинки ещё нет и ждёт карточка «Нарисую так» — главный шаг «Нарисовать», а не «отправить мастеру»
+const dockAsking = () => !!$("#askDraw") && !$("#askDraw").hidden && !!$('#askDraw [data-a="go"]');
+function setDockLead(txt) { const b = $("#dockLead"); b.dataset.lead = txt; if (!b.classList.contains("draw")) b.textContent = txt; }
 function updateDock() {
   const r = S.results?.[S.tier];
-  const on = !!r && r.total > 0 && !$("#work").hidden && !actionsVisible;
+  const asking = dockAsking();
+  const go = asking && $('#askDraw [data-a="go"]').getBoundingClientRect();
+  askVisible = !!go && go.bottom > 0 && go.top < innerHeight - 76;
+  const on = !!r && r.total > 0 && !$("#work").hidden && !actionsVisible && !(asking && askVisible) && !(S.shared && S.askLink && !S.ownLink && !S.example); // родственнику по «Спросить близких» мастер не нужен — он выбирает вариант (круг 44)
+  const lead = $("#dockLead");
+  if (asking !== lead.classList.contains("draw")) { lead.classList.toggle("draw", asking); lead.textContent = asking ? t().dockDraw : (lead.dataset.lead || t().dockLead); }
   $("#dock").hidden = !r;
   $("#dock").classList.toggle("on", on);
   $("#dock").inert = !on;
   document.body.classList.toggle("has-dock", !!r && !$("#work").hidden);
-  if (r) { $("#dockTier").textContent = `${S.flatEdit && S.flat.length > 1 && !S.photo && S.flat.some((f) => f.id === S.flatEdit) ? (t().rooms?.[S.inp.room] || "") + " · " : ""}${t().tiers[S.tier]} · ${r.days} ${t().daysShort}${r.laborOnly ? ` · ${t().laborShort}` : ""}`; $("#dockTotal").textContent = "≈ " + fmt(r.total); }
+  if (r && inFlat()) { const L = t(); $("#dockTier").textContent = `${L.dockFlat} · ${L.tiers[S.tier]} · ${fmtNum(flatArea())} м²`; $("#dockTotal").textContent = "≈ " + fmt(flatTotals()[S.tier]); }
+  else if (r) { $("#dockTier").textContent = `${S.flatEdit && S.flat.length > 1 && !S.photo && S.flat.some((f) => f.id === S.flatEdit) ? (t().rooms?.[S.inp.room] || "") + " · " : ""}${t().tiers[S.tier]} · ${r.days} ${t().daysShort}${r.laborOnly ? ` · ${t().laborShort}` : ""}`; $("#dockTotal").textContent = "≈ " + fmt(r.total); }
 }
 // колонка с картинкой (компьютер): помещается в окно — липнет под шапкой; выше окна — липнет низом, всё под картинкой достижимо
 function stickVisual() {
@@ -3149,20 +3185,25 @@ function watchActions() {
   stickVisual();
   if (!("IntersectionObserver" in window)) return;
   new IntersectionObserver((es) => { actionsVisible = es.some((e) => e.isIntersecting); updateDock(); }).observe($(".actions"));
+  // кнопка «Да, нарисовать» видна на экране (не под панелью) — вторая такая же внизу не нужна
+  let rq = 0; addEventListener("scroll", () => { if (rq || !dockAsking()) return; rq = requestAnimationFrame(() => { rq = 0; updateDock(); }); }, { passive: true });
 }
 
 // ---------- события ----------
 function bind() {
   for (const b of document.querySelectorAll(".lang button")) b.onclick = () => {
-    S.lang = b.dataset.lang; try { localStorage.setItem("lang", S.lang); } catch {} if (prevPic) showPrevPic(); renderAsk(); if ($("#compare").classList.contains("spots-on")) { spotsOff(); setSlider(50); } applyLang(); if ($("#compare").classList.contains("stale")) $("#compare .tag-r").textContent = staleInfo()?.design ? t().afterStaleDesign : t().afterStale;
+    S.lang = b.dataset.lang; try { localStorage.setItem("lang", S.lang); } catch {} // адрес под язык: на /kk/ после «RU» и F5 сайт снова открывался на казахском (круг 44)
+    try { const p = location.pathname, kk = /^\/kk(\/(index\.html)?)?$/.test(p), root = /^\/(index\.html)?$/.test(p); if (S.lang === "ru" && kk) history.replaceState(history.state, "", "/" + location.search + location.hash); else if (S.lang === "kk" && root) history.replaceState(history.state, "", "/kk/" + location.search + location.hash); } catch {} if (prevPic) showPrevPic(); renderAsk(); if ($("#compare").classList.contains("spots-on")) { spotsOff(); setSlider(50); } applyLang(); if ($("#compare").classList.contains("stale")) $("#compare .tag-r").textContent = staleInfo()?.design ? t().afterStaleDesign : t().afterStale;
   };
   $("#file").onchange = (e) => { loadPhoto(e.target.files[0]); e.target.value = ""; };
   $("#file").addEventListener("cancel", () => { S.haveIntent = 0; S.gradeFocus = false; });
   for (const l of [$('label[for="file"]'), $("#file").closest("label")]) l?.addEventListener("click", (e) => { if (e.target !== $("#file")) { S.haveIntent = 0; S.gradeFocus = false; } });
+  $("#file2").closest("label")?.addEventListener("click", (e) => { if (e.target !== $("#file2") && !newPhotoOk()) e.preventDefault(); });
   $("#file2").onchange = (e) => { loadPhoto(e.target.files[0]); e.target.value = ""; };
   $("#file3").onchange = (e) => { loadPhoto(e.target.files[0]); e.target.value = ""; };
   $("#addRoom").onclick = addRoom;
   $("#flatList").onclick = (e) => {
+    if (!e.target.closest("button, a, input")) { const b = e.target.closest("li")?.querySelector(".fl-edit"); if (b) return b.click(); }
     const ed = e.target.closest(".fl-edit");
     if (ed) {
       if (S.photo) return toast(t().flatEditPhoto);
@@ -3210,7 +3251,9 @@ function bind() {
   if ($("#spotsBtn")) {
     $("#spotsBtn").onclick = () => ($("#compare").classList.contains("spots-on") ? (spotsOff(), glideSlider(50)) : spotsOn());
     $("#spotLayer").addEventListener("click", (e) => { const b = e.target.closest(".spot"); if (b) showSpot(b.dataset.spot); });
-    $("#compare").addEventListener("click", (e) => { if (spotOpen && !e.target.closest(".spot, .spot-card, .spots-btn")) showSpot(spotOpen); }); // мимо точки — карточку закрываем
+    $("#compare").addEventListener("click", (e) => { if (spotOpen && !e.target.closest(".spot, .spot-card, .spots-btn")) showSpot(spotOpen); });
+    // карточка закрыла соседнюю точку — тап по карточке над точкой открывает ту точку (круг 44: раньше без «×» было не добраться)
+    $("#spotCard")?.addEventListener("click", (e) => { const g = e.target.closest("[data-goto]"); if (g) { e.stopPropagation(); /* карточку перерисуем — иначе клик «мимо точки» тут же закрыл бы её */ showSpot(g.dataset.goto); $(`#spotCard [data-goto]`)?.focus({ preventScroll: true }); return; } if (e.target.closest("a, button")) return; const sp = document.elementsFromPoint(e.clientX, e.clientY).find((el) => el.matches?.("#spotLayer .spot")); if (sp && sp.dataset.spot !== spotOpen) { e.stopPropagation(); showSpot(sp.dataset.spot); } }); // мимо точки — карточку закрываем
     $("#spotCard").addEventListener("click", (e) => { if (e.target.closest(".sc-x")) { const k = spotOpen; showSpot(k); $(`#spotLayer [data-spot="${k}"]`)?.focus(); } }); // фокус — на точку, а не в никуда
     $("#imgAfter").addEventListener("load", placeSpots);
     addEventListener("resize", placeSpots);
@@ -3251,7 +3294,7 @@ function bind() {
   $("#askDraw")?.addEventListener("click", askAct);
   $("#badPic")?.addEventListener("click", () => { const box = $("#badBox"); if (!box) return; box.hidden = !box.hidden; if (!box.hidden) { box.innerHTML = `<p>${t().badAsk}</p>` + Object.entries(t().badWhy).map(([k, v]) => `<button type="button" class="chip-btn" data-why="${k}">${v}</button>`).join(""); box.querySelector("button")?.focus(); } });
   $("#badBox")?.addEventListener("click", (e) => { const w = e.target.closest("[data-why]")?.dataset.why; if (w) badSend(w); });
-  $("#retry").onclick = () => { if (S.rendering || S.analyzing) return toast(S.analyzing ? t().analyzing : t().rendering); render(S.style, true); };
+  $("#retry").onclick = () => { if (S.rendering || S.analyzing) return toast(S.analyzing ? t().analyzing : t().rendering); guardTaps(); /* карточка вырастет под пальцем — второй тап не жмёт «Да, нарисовать · спишется» */ render(S.style, true); };
   $("#styles").onclick = (e) => { const b = e.target.closest("button"); if (b) { track("style"); render(b.dataset.v); } };
   $("#citySeg").onclick = (e) => { const b = e.target.closest("button"); if (b) { S.inp.city = b.dataset.v; S.cityPicked = true; if (S.flat.length && (S.flatEdit || S.photo) && !S.shared) { S.flat.forEach((f) => (f.inp.city = S.inp.city)); saveFlat(); } syncForm(); recalc(); } };
   $("#condSeg").onclick = (e) => {
@@ -3379,14 +3422,20 @@ function bind() {
   }
   // ушли из поля — показываем значение, по которому реально считали (0,5 м → 1 м)
   $("#check").addEventListener("focusout", (e) => {
-    if (e.target.matches("#width,#length,#height")) syncForm();
+    if (e.target.matches("#width,#length,#height")) {
+      const raw = String(e.target.value).trim(), v = parseFloat(raw.replace(",", ".")), k = e.target.id;
+      syncForm();
+      if (raw && (!Number.isFinite(v) || Math.abs(v - S.inp[k]) > 0.001)) toast(t().dimFixed(t()[k].replace(/,\s*м$/, ""), dn(S.inp[k])));
+    }
     // площадь вне 2–150 м² раньше молча игнорировалась — подтягиваем к границе, чтобы смета пересчиталась
     if (e.target.matches("#areaIn")) {
       const a = parseFloat(String(e.target.value).replace(",", "."));
       if (Number.isFinite(a) && !(a >= 2 && a <= 150)) { e.target.value = dn(Math.min(150, Math.max(2, a))); fromArea(); }
+      else if (!Number.isFinite(a)) e.target.value = ""; // «abc» не оставляем: в поле видна подсказка с площадью, по которой считаем
     }
   });
   $("#check").onsubmit = (e) => e.preventDefault();
+  $("#areaIn")?.closest("details")?.addEventListener("toggle", (e) => { if (e.target.open) $("#areaIn").focus({ preventScroll: true }); });
   $("#room").onchange = () => {
     const prev = S.inp.room; readForm();
     if (prev !== S.inp.room) {
@@ -3418,6 +3467,8 @@ function bind() {
     S.inp[id] = nv;
     syncForm(); recalc(); liveSay(`${t()[id]}: ${nv}`);
   };
+  $("#boxTotal")?.addEventListener("click", () => (inFlat() ? $("#flat") : $("#budget"))?.scrollIntoView({ behavior: SM(), block: "start" }));
+  $("#flatTotal").onclick = (e) => { const b = e.target.closest("[data-ftier]"); if (b && b.dataset.ftier !== S.tier) { S.tier = b.dataset.ftier; renderBudget(); autoSave(); save(); $(`#flatTotal [data-ftier="${S.tier}"]`)?.focus(); } };
   $("#tiers").onclick = (e) => { const b = e.target.closest(".tier"); if (b) { S.tier = b.dataset.tier; renderBudget(); refreshSpotCard(); autoSave(); save(); syncOwnHash(); $(`#tiers [data-tier="${S.tier}"]`)?.focus(); } };
   $("#sendEstimate").onclick = sendEstimate;
   $("#askBtn").onclick = askAdvice;
@@ -3607,9 +3658,11 @@ function bind() {
   }
   $("#brandOff").onclick = () => { S.brand = null; try { localStorage.removeItem(BRAND_KEY); } catch {} renderBrand(); if (S.results) renderBudget(); };
   $("#payClose").onclick = () => $("#pay").close();
+  // тап мимо окна (по затемнению) — закрыть, как крестик и Escape (круг 44)
+  $("#pay").addEventListener("click", (e) => { const d = $("#pay"); if (e.target !== d || !e.isTrusted) return; const r = d.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close(); });
   $("#packs").onclick = (e) => { const b = e.target.closest("[data-pack]"); if (b) choosePack(b.dataset.pack); };
-  $("#dockLead").onclick = () => $("#leadBtn").click();
-  $("#dockSum").onclick = () => $("#budget").scrollIntoView({ behavior: SM(), block: "start" });
+  $("#dockLead").onclick = () => { if (performance.now() < (S.dockLock || 0)) return; /* «Нарисовать» сменилось на «WhatsApp мастеру» под пальцем — второй тап в течение секунды не открывает WhatsApp */ const go = dockAsking() && $('#askDraw [data-a="go"]'); if (go) { S.dockLock = performance.now() + 1000; go.click(); $(".visual")?.scrollIntoView({ behavior: SM(), block: "start" }); return; } $("#leadBtn").click(); };
+  $("#dockSum").onclick = () => (inFlat() ? $("#flat") : $("#budget")).scrollIntoView({ behavior: SM(), block: "start" });
 }
 
 bind();
@@ -3791,13 +3844,13 @@ document.addEventListener("drop", (e) => {
   e.preventDefault();
   if (document.querySelector("dialog[open]")) return;
   const f = pickImage(e.dataTransfer.files);
-  if (f) loadPhoto(f); else toast(t().tooBig);
+  if (f) { if (newPhotoOk()) loadPhoto(f); } else toast(t().tooBig);
 });
 document.addEventListener("paste", (e) => {
   if (e.target.closest?.("input:not([type=range],[type=file],[type=checkbox],[type=radio],[type=button]), textarea, [contenteditable]")) return; // вставка в поле — это текст
   if (document.querySelector("dialog[open]")) return;
   const it = [...(e.clipboardData?.items || [])].find((x) => x.type.startsWith("image/"));
-  const f = it?.getAsFile(); if (f) { e.preventDefault(); loadPhoto(f); }
+  const f = it?.getAsFile(); if (f) { e.preventDefault(); if (newPhotoOk()) loadPhoto(f); }
 });
 window.addEventListener("popstate", () => { if (!S.shared && S.sharedFromHero && !$("#work").hidden && !location.hash) location.replace(location.pathname + "?home"); });
 // «Назад» браузера (15.12): раньше из сметы сразу уходили с сайта, а открытое окно оставалось висеть.

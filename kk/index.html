@@ -19,9 +19,8 @@
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icon-180.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="preload" href="/fonts/inter-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/fonts/inter.css">
 <script>
   // казахский язык (выбран раньше или язык браузера) — сразу на /kk/, до отрисовки: иначе тексты подменяются на глазах и вёрстка прыгает
   (function () { try { if (!/^\/(index\.html)?$/.test(location.pathname) || /[?&]group=/.test(location.search)) return; var s = localStorage.getItem("lang"); if (s === "kk" || (!s && /^kk/i.test(navigator.language || ""))) location.replace("/kk/" + location.search + location.hash); } catch (e) {} })();
@@ -62,7 +61,7 @@
       <span class="upload-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/></svg><span data-t="upload">Бөлмені суретке түсіру</span></span>
       <span class="upload-hint" data-t="uploadHint">немесе галереядан таңдау · JPG, PNG</span>
     </label>
-    <details class="shoot-tips" id="shootTips"><summary data-t="tipsTitle">Бөлмені қалай суретке түсіру керек</summary><ul><li data-t="tip1">Бұрышта немесе есік алдында тұрыңыз, телефон — кеуде тұсында, көлденең ұстаған дұрыс</li><li data-t="tip2">Кадрда — еден, екі-үш қабырға, терезе және төбе: неғұрлым кең болса, өлшем мен сурет соғұрлым дәл</li><li data-t="tip3">Күндіз, жарықты қосып, жарқылсыз түсіріңіз</li><li data-t="tip4">Кадрда адам болмасын; едендегі заттарды жинамасаңыз да болады — нейросеть оларды алып тастайды</li></ul></details>
+    <details class="shoot-tips" id="shootTips"><summary data-t="tipsTitle">Бөлмені қалай суретке түсіру керек</summary><ul><li data-t="tip1">Бұрышта немесе есік алдында тұрыңыз, телефон — кеуде тұсында, көлденең ұстаған дұрыс</li><li data-t="tip2">Кадрда — еден, екі-үш қабырға, терезе және төбе: неғұрлым кең болса, өлшем мен сурет соғұрлым дәл</li><li data-t="tip3">Күндіз, жарықты қосып, жарқылсыз түсіріңіз</li><li data-t="tip4">Кадрда адам болмасын; едендегі заттарды жинамасаңыз да болады — нейрожелі оларды алып тастайды</li></ul></details>
     <p class="free-hero" id="freeHero" role="status" hidden></p>
     <p class="via-master" id="viaMaster" hidden></p>
       <button type="button" class="link last-back" id="lastBack" hidden data-t="lastBack">← Есепке оралу</button>
@@ -164,6 +163,7 @@
         <p class="muted" id="boxText"></p>
         <div class="ask-vote" id="askVote" hidden></div>
         <div class="presets" id="presets" hidden></div>
+        <button type="button" class="box-total" id="boxTotal" hidden></button>
         <label class="upload">
           <input id="file3" type="file" accept="image/*">
           <span class="upload-btn"><span data-t="upload">Бөлмені суретке түсіру</span></span>
@@ -212,7 +212,7 @@
         <ul class="grade-list" id="gradeList"></ul>
         <p class="muted small" id="gradeHidden" hidden></p>
         <button type="button" class="chip-btn grade-go" id="gradeGo" hidden></button>
-        <p class="muted small grade-note" data-t="gradeNote">Сапаны нейросеть фото бойынша көзбен бағалады. Жасырын ақаулар (қабырғадағы сымдар, құбырлар, стяжка) фотода көрінбейді.</p>
+        <p class="muted small grade-note" data-t="gradeNote">Сапаны нейрожелі фото бойынша көзбен бағалады. Жасырын ақаулар (қабырғадағы сымдар, құбырлар, стяжка) фотода көрінбейді.</p>
       </section>
       <section class="card have" id="have" hidden aria-labelledby="haveTitle">
         <div class="have-head"><h2 id="haveTitle" data-t="haveTitle">Сізде жөндеу бар</h2><button type="button" class="link" id="haveOff" data-t="haveOff">Жоқ, нөлден жөндеу керек</button></div>
@@ -229,7 +229,7 @@
           <p class="have-sum" id="haveSum" role="status"></p>
           <p class="muted small" id="haveNoFurn" data-t="haveNoFurn">Суреттегі жиһаз бен декор сметаға кірмейді — тек әрлеу, жарық, есік және еден.</p>
           <div class="have-design" id="haveDesign" hidden>
-            <h3 data-t="designTitle">Сурет дизайны</h3>
+            <details class="more more-all hd-more" id="hdMore"><summary><span data-t="designTitle">Сурет дизайны</span> <small class="muted" data-t="designSub">қабырға түсі, жиһаз, жарық</small></summary>
             <p class="hd-t" id="hdWallT" data-t="wallTitle">Қабырға түсі</p>
             <div class="chips hd-chips" id="hdWall" role="radiogroup" aria-labelledby="hdWallT"></div>
             <p class="hd-t" id="hdAddT" data-t="addTitle">Бөлмеге қосу — 3 затқа дейін, нейрожелі стильге сәйкестендіреді</p>
@@ -237,6 +237,7 @@
             <p class="hd-t" id="hdLightT" data-t="lightTitle">Жарық</p>
             <div class="seg hd-light" id="hdLight" role="radiogroup" aria-labelledby="hdLightT"></div>
             <p class="hd-shop small" id="hdShop" hidden></p>
+            </details>
             <button type="button" class="primary hd-go" id="hdGo" hidden><span data-t="designGo">Осы нұсқаны салу</span><small data-t="designGoNote">бұл тағы бір сурет</small></button>
           </div>
         </div>
@@ -252,6 +253,7 @@
         <p class="print-head" id="printHead"></p>
         <h2 data-t="budgetTitle">Смета</h2>
         <div class="tiers" id="tiers"></div>
+        <p class="tier-sel-hint" id="tierSelHint"></p>
         <p class="tier-diff monthly" id="monthly"></p>
         <p class="sr-only" id="liveTotal" aria-live="polite"></p>
 

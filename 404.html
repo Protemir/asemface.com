@@ -7,7 +7,8 @@
 <meta name="robots" content="noindex">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="preload" href="/fonts/inter-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/fonts/inter.css">
 <link rel="stylesheet" href="/style.css">
 <script>
   // старые приглашения в игру (?group=…) — молча на её адрес
@@ -24,5 +25,14 @@
   <div class="row-btns cta-card"><a class="primary btn" href="/">На главную</a><a class="ghost btn" href="/remont/">Цены на ремонт</a></div>
   <p class="lede" lang="kk" style="margin-top:24px">Бұл бет жоқ. <a href="/kk/">Басты бет</a>&nbsp;· <a href="/kk/remont/">Жөндеу бағасы</a></p>
 </main>
+<script>
+  // казахоязычный посетитель (адрес /kk/… или выбран KZ) — страница на казахском (круг 44)
+  (function () { try {
+    if (!(/^\/kk(\/|$)/.test(location.pathname) || localStorage.getItem("lang") === "kk")) return;
+    document.documentElement.lang = "kk"; document.title = "Бет табылмады — Фото бойынша жөндеу";
+    var b = document.querySelector(".brand"); b.href = "/kk/"; b.querySelector("span").textContent = "Фото бойынша жөндеу";
+    document.querySelector("main").innerHTML = '<h1>Бет табылмады</h1><p class="lede">Мұндай бет жоқ. Жөндеуді басты бетте есептеуге болады, ал дайын бағалар — бөлмелер мен жұмыстар бойынша.</p><div class="row-btns cta-card"><a class="primary btn" href="/kk/">Басты бетке</a><a class="ghost btn" href="/kk/remont/">Жөндеу бағасы</a></div><p class="lede" lang="ru" style="margin-top:24px">Такой страницы нет. <a href="/">На главную</a>&nbsp;· <a href="/remont/">Цены на ремонт</a></p>';
+  } catch (e) {} })();
+</script>
 </body>
 </html>
