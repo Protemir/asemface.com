@@ -1362,3 +1362,35 @@ body:not(.has-dock) .foot { padding-bottom: 40px; }
   .box-total:hover { border-color: var(--accent); }
 }
 @media print { .box-total { display: none !important; } }
+
+/* круг 45 */
+#askVote .chip-btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+#budgetFlatNote { margin: -4px 0 8px; }
+/* «правите сейчас» на 320 не наезжает на сумму комнаты */
+#flatList .fl-now { max-width: 100%; white-space: normal; }
+/* WhatsApp в нижней панели на узком экране — в две строки, а не за край */
+@media (max-width: 360px) { .dock-cta { white-space: normal; overflow-wrap: normal; text-align: center; line-height: 1.2; } }
+/* оценка ремонта: на узком экране название части — отдельной строкой, без «Қабырғала / р» */
+@media (max-width: 360px) {
+  .grade-list li { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "n n" "d s" "l l"; row-gap: 4px; }
+  .grade-list li:not(:has(.gl-sum)) { grid-template-areas: "n d" "l l"; }
+  .grade-list .gl-name { overflow-wrap: normal; }
+}
+/* крупный шрифт / очень узкий экран: карточки вариантов и цены — столбиком */
+@media (max-width: 300px) {
+  .have-var { grid-template-columns: minmax(0, 1fr); }
+  .hv-p { text-align: left; }
+  .have-var .q { overflow-wrap: normal; }
+  .grade-list li:not(:has(.gl-sum)) { grid-template-areas: "n n" "d d" "l l"; }
+  .dock-sum b { font-size: 15px; overflow-wrap: normal; white-space: nowrap; }
+  .dock-sum b::after { content: none; }
+  .grid3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid3 .field > span { overflow-wrap: normal; }
+}
+/* карточка точки: крестик не уезжает при прокрутке, на узком экране карточка выше */
+.spot-card .sc-x { position: sticky; top: -6px; float: right; margin: -6px -36px 0 0; z-index: 1; background: var(--surface); border-radius: 50%; }
+@media (max-width: 380px) { .spot-card { max-height: 64%; } }
+/* телефон боком: фото заполняет рамку, без серой полосы справа */
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 999px) { #compare > img { min-width: 100%; object-fit: cover; } }
+/* 404: ссылки — как на всём сайте */
+.seo-main .lede a { color: var(--accent-text, var(--accent)); }

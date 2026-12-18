@@ -73,7 +73,7 @@ export function estimate(inp, tier, P) {
     const custom = own > 0 && own < 1e8;
     // фасовка: товар уровня выше бывает дешевле на этот объём (подложка 10,5 м² против рулона 35 м², клей на 30 м² против двух пачек на 25 м²) —
     // берём его, чтобы эконом не выходил дороже среднего. Краску и обои не меняем: их объём считан по расходу и рулону своего уровня
-    if (!custom && b.packSize && id !== "paint" && id !== "wallpaper") for (const up of TIERS.slice(TIERS.indexOf(tier) + 1)) {
+    if (b.packSize && id !== "paint" && id !== "wallpaper") for (const up of TIERS.slice(TIERS.indexOf(tier) + 1)) {
       const t2 = m.tiers?.[up], b2 = t2 && buy(m, t2, qtyBase, opts);
       if (b2 && b2.packSize && Math.round(b2.qty * b2.price) < Math.round(b.qty * b.price)) { t = t2; b = b2; }
     }
