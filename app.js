@@ -88,6 +88,7 @@ function applyLang() {
     if (typeof v === "string") el.textContent = v;
   }
   for (const b of document.querySelectorAll(".lang button")) b.setAttribute("aria-pressed", String(b.dataset.lang === S.lang));
+  for (const a of document.querySelectorAll(".foot-links a[data-doc]")) a.setAttribute("href", (S.lang === "kk" ? "/kk/" : "/") + a.dataset.doc + "/"); // оферта и др. — на языке сайта (казахские с 18.12)
   for (const st of document.querySelectorAll(".stepper")) { const n = L[st.dataset.id]; st.querySelector('[data-d="-1"]').setAttribute("aria-label", n + " −1"); st.querySelector('[data-d="1"]').setAttribute("aria-label", n + " +1"); st.querySelector("output").setAttribute("aria-live", "off"); } // у <output> вежливое объявление встроено — иначе диктор читал каждое нажатие трижды
   for (const el of document.querySelectorAll("[data-ta]")) { const v = L.aria?.[el.dataset.ta] ?? L[el.dataset.ta]; if (typeof v === "string") el.setAttribute("aria-label", v); }
   for (const el of document.querySelectorAll("[data-style]")) { const v = L.styles?.[el.dataset.style]; if (v) el.textContent = v; }
