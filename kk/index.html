@@ -414,7 +414,7 @@
 <dialog id="zoom" class="zoom" aria-labelledby="zoomTitle">
   <div class="zoom-bar">
     <b id="zoomTitle" data-t="after">Кейін</b>
-    <button type="button" class="ghost" id="zoomHold" data-t="zoomHold">Дейін</button>
+    <button type="button" class="ghost" id="zoomHold" data-t="zoomHold" aria-pressed="false">Дейін</button>
     <a class="ghost" id="zoomSave" download="remont-asemface.jpg" data-t="zoomSave">Сақтау</a>
     <button type="button" class="x" id="zoomClose" aria-label="Жабу" data-ta="close">×</button>
   </div>
@@ -434,7 +434,9 @@
     <p class="muted small" id="payCode"></p>
     <details class="restore" id="restoreBox"><summary data-t="restoreBtn">Бұрын сатып алдыңыз, бірақ суреттер жоқ па? Сатып алғанды қалпына келтіру</summary>
       <form id="restoreForm" novalidate><label for="restoreNum" data-t="restoreLabel">Freedom Pay чегіндегі төлем немесе тапсырыс нөмірі (төлемнен кейінгі хат не SMS)</label>
-        <div class="restore-row"><input id="restoreNum" name="num" autocomplete="off" inputmode="text" maxlength="80" spellcheck="false"><button type="submit" class="primary" data-t="restoreGo">Суреттерді қайтару</button></div>
+        <input id="restoreNum" name="num" autocomplete="off" inputmode="text" maxlength="80" spellcheck="false">
+        <label for="restoreCard" data-t="restoreCard">Төлеген картаның соңғы 4 цифры</label>
+        <div class="restore-row"><input id="restoreCard" name="card4" autocomplete="off" inputmode="numeric" maxlength="19" pattern="[0-9]{4}" spellcheck="false" class="card4"><button type="submit" class="primary" data-t="restoreGo">Суреттерді қайтару</button></div>
         <p class="small" id="restoreMsg" role="status" aria-live="polite"></p></form></details>
   </div>
 </dialog>

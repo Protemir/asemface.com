@@ -254,9 +254,13 @@ export function estimate(inp, tier, P) {
     // встраиваемые точечные — только в натяжной; крашеный или прежний потолок санузла — один потолочный светильник
     const spots = !stretch ? 0 : bath ? (tier !== "econ" ? Math.max(2, Math.round(g.floor / (tier === "premium" ? 2.5 : 4))) : 2)
       : tier === "econ" ? 0 : Math.max(2, Math.round(g.floor / (tier === "premium" ? 2.5 : 4)));
-    const lamp = (bath && stretch) || (spots && g.floor < 6) ? 0 : 1; // маленькая прихожая с точечными — люстра там лишняя
+    // маленькая комната и прихожая с точечными — люстра там лишняя (прихожая 2×3 на «Премиуме» прыгала на 120 тыс. ₸ из-за люстры)
+    const hall = inp.room === "hallway";
+    const lamp = (bath && stretch) || (spots && (g.floor < 6 || hall)) ? 0 : 1;
     if (spots) mat("spotlight", spots);
-    if (lamp) mat(bath ? "bath_light" : "lamp", 1); // в санузел — влагозащищённый накладной, не люстра
+    // в санузел — влагозащищённый накладной, не люстра; в маленькую комнату и прихожую без натяжного — тоже накладной:
+    // люстра там дороже двух точечных, и снятая галочка «Потолок» удорожала смету (круг 47)
+    if (lamp) mat(bath || hall || g.floor < 6 ? "bath_light" : "lamp", 1);
     work("light_install", spots + lamp);
   }
 
@@ -334,7 +338,7 @@ const STAGES = [
   { key: "demo", work: ["demolition", "debris"], buy: [] },
   { key: "electric", work: ["electric_point", "cable_lay"], buy: ["cable"] },
   { key: "plaster", work: ["plaster_walls"], buy: ["plaster", "primer"], dry: (t) => 2 },
-  { key: "screed", work: ["screed"], buy: ["screed_mix"], dry: (t) => (t === "econ" ? 5 : 7) },
+  { key: "screed", work: ["screed"], buy: ["screed_mix"], dry: (t) => (t === "premium" ? 2 : 7) },
   { key: "waterproof", work: ["waterproof"], buy: ["waterproof"], dry: () => 1 }, // санузел: 2 слоя и сутки сушки до плитки
   { key: "tile", work: ["tile_lay"], buy: ["tile", "floor_tile", "tile_glue", "grout"] },
   { key: "putty", work: ["putty_walls", "putty_ceiling"], buy: ["putty"], dry: () => 1 },
