@@ -78,6 +78,11 @@ function applyLang() {
   const L = t();
   document.documentElement.lang = S.lang === "kk" ? "kk" : "ru";
   if (document.getElementById("prevPic")) showPrevPic(); // подпись прежнего варианта — на новом языке (круг 45)
+  // открытый тост — тоже на новом языке (круг 47в): ищем его текст среди строк обоих языков
+  { const lt = toast.last, el = toastEl(); if (lt && !el.hidden) { const key = (v) => Object.keys(T.ru).find((k) => T.ru[k] === v || T.kk[k] === v);
+      const k = key(lt.s), kb = lt.action?.label ? key(lt.action.label) : null;
+      if (k && typeof L[k] === "string") { const b = el.querySelector("button"); el.firstChild && el.firstChild.nodeType === 3 ? (el.firstChild.textContent = L[k]) : null; lt.s = L[k];
+        if (b && kb && typeof L[kb] === "string") { b.textContent = L[kb]; lt.action.label = L[kb]; } } } }
   // главная: / ↔ /kk/ (на localhost /kk/ может не быть собрана — там адрес не трогаем)
   if (!isLocal() && /^\/(index\.html)?$|^\/kk(\/(index\.html)?)?$/.test(location.pathname)) {
     const home = S.lang === "kk" ? "/kk/" : "/";
@@ -985,7 +990,7 @@ async function render(style, again = false, from, ok = false) {
       }
       return;
     }
-    S.busyTry = 0;
+    S.busyTry = 0; S.cutAuto = 0;
     if (r.status === 503) { const j = await r.json().catch(() => ({})); if (j.why === "ai") { refreshCredits(); if (gen === S.gen) toast(t().aiBusy, { ms: 12000 }); return; } throw new Error(j.error || "503"); }
     const j = await r.json();
     if (!j.image) throw new Error(j.error || "no image");
@@ -1028,6 +1033,7 @@ async function render(style, again = false, from, ok = false) {
     if (cut) { S.resumeKey = key; orphan = { fd, metaAt, gen, key }; save(); } // ответ не дошёл — картинка могла дорисоваться
     // обрыв: даём забрать её без нового списания (иначе «Ещё вариант» списывал вторую, а оплаченная не показывалась)
     if (gen === S.gen) toast(cut ? t().renderCut : t().renderFail, cut ? { label: t().renderCutBtn, ms: 20000, fn: () => render(style, again, from, true) } : undefined);
+    if (cut && gen === S.gen && navigator.onLine !== false && (S.cutAuto = (S.cutAuto || 0) + 1) <= 2) setTimeout(() => { if (gen === S.gen && S.resumeKey === key && !S.rendering && renderKey() === key) render(style, again, from, true); }, 3000);
     refreshCredits(); // сервер мог списать и вернуть — кнопка с балансом не должна врать
   } finally {
     // не получилось — если для текущего стиля уже есть картинка, возвращаем её
@@ -1074,8 +1080,10 @@ function renderAsk(scroll = false) {
   el.hidden = !show; renderBad(); updateDock();
   $("#hdGo")?.classList.toggle("by-ask", show); // карточка «Нарисую так» уже даёт «Да, нарисовать» — вторая кнопка не нужна
   if (!show) { if (S.ask && !S.ask.again) S.ask = null; return; }
-  const L = t(), cr = S.credit || {}, n = cr.credits || 0;
-  const cost = ADM ? L.askTest : (S.resumeKey === renderKey() || (!S.ask?.again && drawnHas(renderKey()))) ? L.askDrawn : cr.freeLeft > 0 ? L.askFree : n > 0 ? L.askBal(n) : noMoney(cr) ? L.askPay : "";
+  const L = t(), cr = S.credit || {}, n0 = cr.credits || 0;
+  // другая картинка сейчас рисуется за купленную — она уже занята (было «1 из 3», хотя одна списывается)
+  const n = S.rendering && !ADM && !(cr.freeLeft > 0) && S.renderingKey !== renderKey() ? Math.max(0, n0 - 1) : n0;
+  const cost = ADM ? L.askTest : (S.resumeKey === renderKey() || (!S.ask?.again && drawnHas(renderKey()))) ? L.askDrawn : cr.freeLeft > 0 ? L.askFree : n > 0 ? L.askBal(n) : noMoney(cr) || n0 > 0 ? L.askPay : "";
   const warn = (["partial", "dark", "bright", "small", "blurry", "people"].includes(S.photoQ) && L.photoWarn[S.photoQ] ? `<p class="ask-warn" role="alert">${escA(L.photoWarn[S.photoQ])} <button type="button" class="link" data-a="photo">${escA(L.askNewPhoto)}</button></p>` : "");
   const items = askItems(), keepNote = items.some(([, b]) => b === L.askKeep) ? `<p class="ask-note">${escA(L.askKeepNote)}</p>` : ""; // ИИ держит то, что хорошо видно; закрытое мебелью может додумать
   el.innerHTML = `<h3 id="askDrawH">${escA(S.ask?.again ? L.drawTitleAgain : L.drawTitle)}</h3>${warn}<dl>${items.map(([a, b], j) => { const v = String(b || ""), V = v.charAt(0).toUpperCase() + v.slice(1); return `<div><dt>${escA(a)}</dt><dd>${j === 0 && !S.ask?.again ? `<button type="button" class="link ask-style" data-a="style">${escA(V)}</button>` : escA(V)}</dd></div>`; }).join("")}</dl>${keepNote}
@@ -2012,7 +2020,8 @@ const onSavesClick = (e) => {
     renderSaves();
     // удалили последнюю — список скрылся; фокус на видимый соседний элемент, иначе он падал на BODY и «Вернуть» было не найти
     { const sm = list.closest("details")?.querySelector("summary"); const vis = (x) => x && x.offsetParent !== null; const nx = list.querySelectorAll(".sv-open")[Math.min(i, a.length - 1)];
-      (vis(nx) ? nx : vis(sm) ? sm : [$("#lastBack"), $("#retry"), $("label[for=file]")].find(vis))?.focus(); }
+      const f = vis(nx) ? nx : vis(sm) ? sm : [$("#lastBack"), $("#retry"), $("label[for=file]")].find(vis);
+      if (f) f.focus(); else setTimeout(() => toastEl().querySelector("button")?.focus(), 0); } // ничего не видно — на «Вернуть» в тосте (круг 47в)
     toast(L.savesRemoved, { label: L.undo, fn: () => {
       markGone(saveSig(gone), false);
       let b = loadSaves();
@@ -2653,6 +2662,7 @@ function nearBlock(back) {
   return n && top.contains(n) && n !== top ? n : top;
 }
 function toast(s, action) {
+  toast.last = { s, action };
   const el = toastEl(), back = document.activeElement;
   const dlg = [...document.querySelectorAll("dialog[open]")].pop();
   // внутри шапки (размытие) и нижней панели (transform) fixed-тост встал бы относительно них — туда не кладём
@@ -3937,6 +3947,8 @@ function tidyHash() { // точка/скобка/пробел после ссы�
 }
 tidyHash();
 let flatHash = location.hash.match(FLAT_HASH);
+// короткая/битая ссылка на квартиру — не молча главная, а «ссылка пришла обрезанной» (круг 47в)
+if (!flatHash && /^#(fl|flat)=/.test(location.hash)) { history.replaceState(null, "", location.pathname + location.search); setTimeout(() => toast(t().linkBroken, { ms: 9000 }), 600); }
 const goFlatHash = (m) => (m[6] ? openFlatLink(m[6], !!m[7]) : m[3] ? startZhk(m[3], +m[4], m[5]) : startFlat(+m[1], flatCity(m[2])));
 // логотип из сметы ведёт на главный экран (?home): прошлый расчёт не открываем сами, а предлагаем кнопкой «Вернуться к расчёту»
 // то же, если пришли на главную с наших внутренних страниц (логотип, «Ремонт по фото» в крошках, «Сфотографировать комнату»)
