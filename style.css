@@ -58,6 +58,8 @@ main { max-width: 1200px; margin: 0 auto; padding: 0 16px 32px; }
 .lede { margin: 0 0 20px; color: var(--muted); font-size: clamp(16px, 4.2vw, 19px); line-height: 1.45; text-wrap: pretty; }
 .hero-top { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .upload-btn span { overflow-wrap: anywhere; hyphens: auto; }
+/* 250 px (круг 41): «Сфотографиро-вать» — слово целиком помещается, если чуть уже поля и шрифт */
+@media (max-width: 300px) { label .upload-btn { padding-inline: 10px; font-size: 15px; } .upload-btn span { hyphens: manual; } }
 .vs-list p > span:last-child { min-width: 0; }
 .alt-links { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 10px; margin-top: 12px; font-size: 15px; }
 .alt-links > span { color: var(--muted); }
@@ -174,7 +176,8 @@ label.ghost:has(input:focus-visible) { outline: 3px solid var(--warm); outline-o
 .seg button { border: 0; background: none; border-radius: 9px; min-height: 44px; padding: 6px 8px; font-size: 14px; font-weight: 600; cursor: pointer; color: var(--muted); line-height: 1.2; }
 .seg button[aria-checked="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.1), 0 0 0 1px var(--line); }
 .seg4 { grid-auto-flow: row; grid-template-columns: 1fr 1fr; }
-#citySeg { margin-top: 4px; }
+@media (max-width: 300px) { .seg { grid-auto-columns: minmax(0, 1fr); } .seg4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .seg button { min-width: 0; padding-inline: 4px; font-size: 13px; overflow-wrap: anywhere; hyphens: auto; } } /* r42: «Шпаклёвка и покраска» вылезала за переключатель на 250 */
+.city-field { margin-top: 4px; }
 .checks { display: flex; flex-wrap: wrap; gap: 8px; }
 .checks label { display: flex; align-items: center; gap: 6px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 999px; font-size: 14px; font-weight: 600; cursor: pointer; background: var(--field); }
 .checks input, .field .checks input { width: 18px; height: 18px; min-height: 0; padding: 0; border: 0; accent-color: var(--accent); margin: 0; flex: none; }
@@ -191,6 +194,8 @@ label.ghost:has(input:focus-visible) { outline: 3px solid var(--warm); outline-o
 .tier .h { color: var(--muted); font-size: 13px; grid-column: 1 / -1; }
 .tier .d { color: var(--ink); font-size: 13px; font-weight: 600; grid-column: 1 / -1; }
 .tier { grid-template-columns: minmax(0, 1fr) auto; }
+/* 250–290 px (Galaxy Z Fold снаружи): цена не помещается рядом с названием и ложилась поверх него — переносим под название (круг 41) */
+@media (max-width: 300px) { .tier { grid-template-columns: minmax(0, 1fr); } .tier .p { text-align: left; } }
 
 .est-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 4px; }
 .est-tools .link { grid-column: 1 / -1; justify-self: start; }
@@ -326,6 +331,8 @@ dialog::backdrop { background: rgba(31, 28, 24, .5); }
 .dock.on { transform: none; }
 .dock-sum { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; border: 0; background: none; padding: 0; cursor: pointer; text-align: left; }
 .dock-sum span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 600; color: var(--muted); }
+/* круг 41: не влезает в строку — переносим на вторую, а не режем многоточием («Квартира · Средний · 52,7 …») */
+@media (max-width: 420px) { .dock-sum span { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.25; overflow-wrap: normal; } }
 .dock-sum b { max-width: 100%; font-size: 20px; line-height: 1.15; letter-spacing: -.01em; overflow-wrap: anywhere; }
 .dock-cta { flex: 0 1 auto; min-width: 0; max-width: 50%; overflow-wrap: anywhere; border: 0; border-radius: 14px; min-height: 48px; padding: 10px 16px; background: var(--warm); color: #fff; font-weight: 700; font-size: 15px; cursor: pointer; }
 body.has-dock .foot { padding-bottom: 96px; }
@@ -355,7 +362,7 @@ body.has-dock .foot { padding-bottom: 96px; }
 
 /* ---------- мелочи ---------- */
 :focus-visible { outline: 3px solid var(--warm); outline-offset: 2px; }
-.tier[aria-pressed="true"] .n::after { content: " ✓"; color: var(--accent); }
+.tier[aria-pressed="true"] .n::after { content: " ✓"; content: " ✓" / ""; color: var(--accent); } /* выбор и так объявлен aria-pressed — галочку диктор не читает */
 /* пока рисуется картинка — по фото бежит мягкий блик, видно, что работа идёт */
 .busy::before { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(255,255,255,.10) 50%, transparent 70%); background-size: 250% 100%; animation: shimmer 1.6s linear infinite; }
 .busy > * { position: relative; }
@@ -401,7 +408,7 @@ body.has-dock .foot { padding-bottom: 96px; }
 .zoom-btn:hover { background: rgba(20, 18, 16, .75); }
 /* точки-детали на картинке «после» */
 .spots-btn { position: absolute; right: 10px; bottom: 10px; z-index: 5; max-width: calc(100% - 70px); text-align: left; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px 0 12px; border: 0; border-radius: 12px; background: rgba(20, 18, 16, .62); color: #fff; font-weight: 700; font-size: 14px; cursor: pointer; }
-.spots-btn i { width: 12px; height: 12px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px rgba(255, 255, 255, .35); }
+.spots-btn i { flex: none; width: 12px; height: 12px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px rgba(255, 255, 255, .35); }
 .spots-btn[aria-pressed=true] { background: var(--accent); }
 @media (hover: hover) { .spots-btn:not([aria-pressed=true]):hover { background: rgba(20, 18, 16, .78); } } /* на телефоне :hover залипал после касания */
 .compare.single .spots-btn, .compare:has(.busy:not([hidden])) .spots-btn, .compare:has(.busy:not([hidden])) .spot-layer, .compare:has(.busy:not([hidden])) .spot-card { display: none; }
@@ -421,7 +428,8 @@ body.has-dock .foot { padding-bottom: 96px; }
 .spot-card .sc-sum { font-weight: 700; }
 .spot-card a { display: inline-block; padding: 7px 0; }
 .spot-card .sc-x { position: absolute; top: 4px; right: 4px; width: 36px; height: 36px; border: 0; background: none; color: var(--muted); font-size: 22px; cursor: pointer; }
-@media (min-width: 700px) { .spot-card { left: auto; width: 340px; } }
+@media (min-width: 700px) { .spot-card { left: auto; width: min(340px, calc(100% - 20px)); } } /* r42: телефон боком — картинка 188 px, карточка 340 уезжала за левый край */
+@media (orientation: landscape) and (max-height: 500px) { .spot-card { max-height: calc(100% - 68px); } } /* r42: боком 46 % картинки = 115 px — текст точки читался в щёлку; теперь вся высота над кнопками */
 @media print { .spots-btn, .spot-layer, .spot-card { display: none !important; } }
 .compare.single .zoom-btn { display: none; }
 .busy:not([hidden]) ~ .zoom-btn, .compare:has(.busy:not([hidden])) .zoom-btn { display: none; }
@@ -573,7 +581,8 @@ dialog.zoom[open] { display: flex; }
 .ml-title { margin: 0 0 4px; font-weight: 700; }
 .ml-out { width: 100%; box-sizing: border-box; margin: 8px 0 0; min-height: 44px; padding: 8px 10px; font: inherit; font-size: 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); }
 @media print { .ml-box, #mlNoPhone, .via-master { display: none !important; } }
-.ml-qr { display: flex; gap: 12px; align-items: center; margin: 12px 0 0; }
+.ml-qr { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 12px 0 0; }
+.ml-qr > div:last-child { flex: 1 1 160px; min-width: 0; } /* рядом с QR меньше 160 px — подсказка и «Скачать QR» уходят под код, а не в 3–4 строки (круг 41) */
 .ml-qr-img { flex: 0 0 auto; width: 112px; height: 112px; max-width: 100%; background: #fff; border-radius: 8px; overflow: hidden; }
 .ml-qr-img svg { display: block; }
 .ml-qr p { margin: 0 0 6px; }
@@ -627,6 +636,8 @@ dialog.zoom[open] { display: flex; }
 .toast { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 4px; }
 .toast[hidden] { display: none; }
 .toast button { min-height: 40px; margin-left: 6px; }
+/* r42 №3: в окне оплаты тост — в потоке под заголовком, а не fixed внизу поверх «Восстановить покупку» */
+#pay .toast { position: static; transform: none; left: auto; right: auto; bottom: auto; width: auto; max-width: none; margin: 10px 0 4px; }
 /* 7: кнопки стилей — цель касания 44 px */
 .chips button { min-height: 44px; }
 /* 8: текст не мельче 12 px */
@@ -722,6 +733,7 @@ body.dragging .upload-btn { outline: 3px dashed var(--warm); outline-offset: 4px
 .pay-step input { min-height: 46px; border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; font-size: 16px; background: var(--field); color: var(--ink); width: 100%; }
 .pay-step .primary { min-height: 48px; font-size: 16px; }
 .pay-ok { color: var(--accent); font-weight: 600; margin: 10px 0 0; }
+.pay-ok.pay-fail { color: var(--danger); }
 
 /* режим мастера */
 .master .row-btns { margin-top: 10px; }
@@ -798,7 +810,10 @@ details.more.mini > summary { min-height: 44px; }
 a.btn { text-decoration: none; display: flex; align-items: center; justify-content: center; color: inherit; }
 a.primary.btn { color: #fff; flex: 1.3; }
 .cta-card .row-btns { flex-wrap: wrap; }
-.cta-card .row-btns > * { min-width: 220px; }
+.cta-card .row-btns > * { min-width: min(220px, 100%); } /* 250 px: кнопка 220 при месте 218 — страница ездила вбок (круг 41) */
+/* «Политика конфиденциальности» на 250 px: длинное слово переносится, а не уходит за экран (круг 41) */
+.seo-main h1 { overflow-wrap: break-word; hyphens: auto; }
+@media (max-width: 300px) { .seo-main h1 { font-size: 24px; } }
 .links .chips a { border: 1px solid var(--line); border-radius: 999px; padding: 10px 14px; min-height: 44px; display: inline-flex; align-items: center; color: var(--ink); text-decoration: none; background: var(--surface); font-weight: 600; font-size: 14px; }
 .links p a { color: var(--accent); }
 .pt.rates td { font-size: 13px; }
@@ -832,7 +847,8 @@ a.primary.btn { color: #fff; flex: 1.3; }
 
 .seo .lang a { min-height: 44px; }
 .crumbs a, .links p a { display: inline-block; padding: 12px 0; }
-.crumbs { line-height: 1.2; }
+.crumbs { line-height: 1.5; padding-block: 12px; }
+.crumbs a { display: inline; } /* r42: inline-block с отступом 12 px раздвигал перенесённые крошки на ~28 px; зона нажатия та же (padding у inline) */
 @media print { #planBox .row-btns, #planBox .plan-start, #planBox .pl-buy input, #addRoom { display: none !important; } .pl-buy { grid-template-columns: 1fr auto; } }
 /* калькулятор на страницах отдельных работ */
 .calc .field input { max-width: 180px; }
@@ -909,6 +925,7 @@ details.more-all details.more { margin-left: 14px; margin-right: 14px; backgroun
 .saves li.cur { box-shadow: inset 3px 0 0 var(--accent); }
 .saves .sv-open { flex: 1; min-width: 0; min-height: 44px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; background: none; border: 0; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .saves .sv-open > span:first-child { font-weight: 600; overflow-wrap: anywhere; }
+.saves .sv-open .nw { display: inline-block; max-width: 100%; } /* r42: «Усть-Каменогорск» переносится целиком; в узкой колонке (250–280) — по дефису, не посреди слова */
 .saves .q { font-size: 13px; color: var(--muted); }
 .saves b { white-space: nowrap; font-size: 15px; }
 .saves .sv-ren, .saves .rm { min-width: 44px; min-height: 44px; background: none; border: 0; font-size: 18px; color: var(--muted); cursor: pointer; }
@@ -1119,15 +1136,20 @@ html.adm body { padding-top: 18px; } html.adm .top { top: 18px; }
   .chips#styles::-webkit-scrollbar { display: none; }
   .chips#styles button { flex: 0 0 auto; scroll-snap-align: start; }
 }
-.dock-sum b::after { content: " ›"; color: var(--muted); font-weight: 600; } /* сумма нажимается — ведёт к смете */
+.dock-sum b::after { content: " ›"; content: " ›" / ""; color: var(--muted); font-weight: 600; } /* сумма нажимается — ведёт к смете */
 .pack-each { display: block; margin-top: 2px; font-size: 13px; font-weight: 500; color: var(--muted); } /* цена за картинку — второй строкой, не ломает основную */
 [aria-pressed="true"] > .pack-each { color: inherit; opacity: .8; }
 
 /* круг 28: крупный системный шрифт — цены и подписи переносятся, а не налезают */
 @media (max-width: 640px) { .pt td { white-space: normal; overflow-wrap: anywhere; } }
+/* 250 px: «15 000 ₸» на 1 px шире столбца — знак тенге уезжал на свою строку (круг 41) */
+@media (max-width: 300px) { .pt tr { column-gap: 5px; } .pt.rates td { font-size: 12.5px; } }
 .grid3 { align-items: end; }
 .grid3 .field > span { overflow-wrap: anywhere; }
 .demo-price { white-space: normal; max-width: calc(100% - 24px); text-align: center; }
+/* круг 41: left: 50% ужимал плашку до половины картинки — «≈ / 894 000 ₸» в две строки; центрируем через left/right + auto */
+.demo .demo-price { left: 12px; right: 12px; width: fit-content; margin-inline: auto; transform: none; }
+.demo-price strong { white-space: nowrap; }
 .pack-best { display: block; width: fit-content; margin: 0 auto 4px; padding: 1px 8px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 12px; font-weight: 700; line-height: 1.5; }
 #styles button.drawn::after { content: " ✓"; font-weight: 700; color: var(--accent-text, var(--accent)); }
 #styles button.drawn[aria-checked="true"]::after { color: inherit; }
@@ -1143,8 +1165,10 @@ html.adm body { padding-top: 18px; } html.adm .top { top: 18px; }
   #compare { width: fit-content; min-width: min(100%, 220px); max-width: 100%; margin-inline: auto; } /* узкий вертикальный кадр — не уже 260: плашка «Рисую» читается */
   #compare > img { width: auto; max-width: 100%; height: max(140px, calc(100dvh - 236px)); max-height: none; } /* шапка 48 + панель снизу ~60 */
   body.has-dock .foot { padding-bottom: 72px; }
-  .spots-btn { white-space: nowrap; font-size: 12px; padding: 4px 8px; min-height: 30px; }
+  .spots-btn { white-space: normal; line-height: 1.15; font-size: 12px; padding: 4px 8px; min-height: 30px; } /* r42: «Нүктелерді жасыру» не влезал в строку — переносится в 2 */
   .zoom-btn { min-height: 34px; min-width: 34px; }
+  #pay .pay-in > :not(.x) { margin-right: 48px; }
+  #pay .invite { width: calc(100% - 48px); } /* r43: «Пригласить друга» с width:100% уезжала под «×» */ /* r42: окно прокручено — текст уходил под липкий «×» */
 }
 
 /* «Нарисую так — всё верно?» перед каждой новой картинкой, советы по съёмке, «Плохо получилось» (15.12) */
@@ -1171,6 +1195,9 @@ html.adm body { padding-top: 18px; } html.adm .top { top: 18px; }
 @media (prefers-color-scheme: dark) { .ask-warn { background: #3a2a12; color: #f3d9b1; } }
 
 .ask-draw .ask-note{margin:.4rem 0 0;font-size:.85rem;color:var(--muted,#667)}
+/* «Что на фото?» — анализ не удался, комнату выбирают прямо в карточке (круг 41) */
+.ask-rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 130px), 1fr)); gap: 8px; margin-top: 12px; }
+.ask-rooms button { min-height: 44px; padding: 8px 10px; font-size: 15px; overflow-wrap: anywhere; }
 
 /* «Восстановить покупку» в окне оплаты (15.12) */
 .restore{margin-top:.6rem;font-size:.9rem}
@@ -1179,7 +1206,8 @@ html.adm body { padding-top: 18px; } html.adm .top { top: 18px; }
 .restore label{font-size:.85rem;color:var(--muted)}
 .restore-row{display:flex;gap:.4rem;flex-wrap:wrap}
 .restore-row input{flex:1 1 12rem;min-width:0;padding:.55rem .6rem;border:1px solid var(--line);border-radius:10px;background:var(--field,#fff);color:var(--ink);font:inherit}
-.restore-row button{flex:0 0 auto}
+.restore-row button{flex:0 1 auto;max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere} /* 250 px: кнопка не сжималась, окно ехало вбок (r41 pay №14) */
+.restore form,.restore-row{min-width:0;max-width:100%}
 .restore form>input{padding:.55rem .6rem;border:1px solid var(--line);border-radius:10px;background:var(--field,#fff);color:var(--ink);font:inherit;min-width:0}
 .restore-row input.card4{flex:0 1 7rem;letter-spacing:.15em}
 #restoreMsg:empty{display:none}
@@ -1373,6 +1401,13 @@ body:not(.has-dock) .foot { padding-bottom: 40px; }
 #budgetFlatNote { margin: -4px 0 8px; }
 /* «правите сейчас» на 320 не наезжает на сумму комнаты */
 #flatList .fl-now { max-width: 100%; white-space: normal; }
+/* круг 41, 250–300 px: название комнаты зажималось в колонку ~50 px, плашка «правите сейчас» в 3 строки становилась кругом.
+   Название с плашкой — во всю строку, сумма и × — под ним; плашка — скруглённый прямоугольник */
+#flatList .fl-now { border-radius: 8px; }
+@media (max-width: 300px) {
+  .flat-list li { grid-template-columns: minmax(0, 1fr) 44px; row-gap: 2px; }
+  .flat-list li > span:first-child { grid-column: 1 / -1; }
+}
 /* WhatsApp в нижней панели на узком экране — в две строки, а не за край */
 @media (max-width: 360px) { .dock-cta { white-space: normal; overflow-wrap: normal; text-align: center; line-height: 1.2; } }
 /* оценка ремонта: на узком экране название части — отдельной строкой, без «Қабырғала / р» */
@@ -1401,4 +1436,63 @@ body:not(.has-dock) .foot { padding-bottom: 40px; }
 .seo-main .lede a { color: var(--accent-text, var(--accent)); }
 
 /* 250 px (круг 47б): карточка «Нарисую так» и кнопки «Крупно» не шире экрана */
-@media (max-width: 280px) { .ask-draw dl > div { flex-wrap: wrap; min-width: 0; } .ask-draw dl > div > * { min-width: 0; overflow-wrap: anywhere; } .ask-draw { padding: 12px 10px 10px; } .zoom-bar { gap: 4px; padding: 6px 4px 6px 8px; } .zoom-bar b { font-size: 14px; } .zoom-bar .ghost { padding: 0 6px; font-size: 13px; } .zoom-bar .x { width: 34px; } }
+@media (max-width: 280px) { .ask-draw dl > div { flex-wrap: wrap; min-width: 0; } .ask-draw dl > div > dd { min-width: 0; overflow-wrap: anywhere; } .ask-draw { padding: 12px 10px 10px; } .zoom-bar { gap: 4px; padding: 6px 4px 6px 8px; } .zoom-bar b { font-size: 14px; } .zoom-bar .ghost { padding: 0 6px; font-size: 13px; } .zoom-bar .x { width: 34px; } }
+
+/* круг 41: телефон боком и масштаб 200 % — картинка была 220×154 под кнопками стилей и «Ещё вариант».
+   Теперь картинка слева во всю высоту окна, стили, карточка «Нарисую так» и кнопки — справа, места по бокам хватает */
+@media (orientation: landscape) and (max-height: 500px) and (min-width: 560px) and (max-width: 999px) {
+  .visual { display: grid; grid-template-columns: fit-content(60%) minmax(0, 1fr); grid-template-rows: repeat(24, auto) 1fr; column-gap: 16px; align-items: start; }
+  .visual > * { grid-column: 2; min-width: 0; }
+  .visual > #compare { grid-column: 1; grid-row: 1 / 26; margin: 0; min-width: 0; width: auto; max-width: 100%; }
+  .visual.no-photo { display: block; }
+  #compare > img { height: max(180px, calc(100dvh - 140px)); } /* шапка 48 + панель снизу ~56 + отступы */
+  .visual > .ask-draw, .visual > .row-btns { margin-top: 0; }
+  .visual > .ask-draw + .row-btns { margin-top: 10px; }
+  .chips#styles { flex-wrap: wrap; overflow: visible; margin-inline: 0; padding: 0; }
+  .chips#styles button { min-height: 40px; padding: 6px 12px; }
+  #compare button.tag { min-height: 28px; padding: 3px 9px; font-size: 12px; } /* зона нажатия остаётся ~44 px за счёт ::before */
+  #compare .zoom-btn { min-height: 30px; min-width: 30px; }
+}
+
+/* круг 41: «Сверить цену бригады» — ответ сверки отдельной плашкой, следующая форма («Смета от бригады или ответ ChatGPT?») — после черты */
+#quoteOut { padding: 8px 10px; border-radius: 10px; background: var(--soft); }
+details.more .quote + .quote.ql { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+/* узкий телефон: «Ещё» → «Сверить цену» — три рамки по краям и текст в колонке ~240 px; вложенные свёртки — без боковых рамок */
+@media (max-width: 420px) {
+  details.more-all details.more { border-inline: 0; border-radius: 0; background: none; }
+  details.more-all details.more > :not(summary) { margin-inline: 0; }
+  details.more-all details.more > summary { padding-inline: 0; }
+  details.more-all details.more + details.more { border-top: 0; margin-top: 0; } /* r42: между свёртками была двойная черта с зазором 12 px */
+}
+/* круг 41, компьютер: у секций главной был разный левый край (герой и галерея — 123 px, остальное — колонка 760 по центру, 303 px),
+   а шапка на 1920 тянулась во всю ширину. Колонка 760 — от того же левого края, что герой; логотип в шапке — над ним же */
+@media (min-width: 1000px) {
+  .hero > section:not(.gallery), .hero > .seo-links { margin-left: 0; }
+  .hero > .seo-links { max-width: none; text-align: left; }
+  body:not(.seo) .top { padding-inline: max(16px, calc((100% - 1120px) / 2)); }
+  .hero > section.gallery { max-width: none; } /* галерея — во всю ширину героя (1120, на широких 1260), края совпадают */
+}
+@media (min-width: 1400px) { body:not(.seo) .top { padding-inline: max(16px, calc((100% - 1260px) / 2)); } }
+/* экран работы (фото + смета) шире героя: main 1200/1320 минус поля — логотип над левым краем картинки */
+@media (min-width: 1000px) { body:not(.seo):has(#work:not([hidden])) .top { padding-inline: max(16px, calc((100% - 1168px) / 2)); } }
+@media (min-width: 1400px) { body:not(.seo):has(#work:not([hidden])) .top { padding-inline: max(16px, calc((100% - 1288px) / 2)); } }
+/* круг 41: «Есть бюджет?» — «Посчитать так» отдельной строкой под текстом: в строке кнопка 44 px раздувала интерлиньяж последней строки */
+[data-bud-apply] { display: flex; align-items: center; width: fit-content; margin: 8px 0 0; }
+
+/* круг 41, 250–300 px: название в шапке резалось («Ремонт …», «Фото бой…») — переносим в две строки, RU/KZ чуть уже */
+@media (max-width: 300px) {
+  .top { gap: 4px; }
+  .top .brand { gap: 5px; }
+  .top .brand > span:not(.ai-tag), html[lang="kk"] .top .brand > span:not(.ai-tag) { white-space: normal; overflow: visible; font-size: 13px; line-height: 1.1; overflow-wrap: normal; }
+  .lang button, html[lang="kk"] .lang button, .lang a { padding: 6px 8px; }
+  .lang button, .lang a { min-width: 40px; } /* r42: «Фото бойынша жөндеу» на 250 шло в 3 строки — +8 px названию */
+  html[lang="kk"] .top .brand > span:not(.ai-tag) { font-size: 12px; }
+  /* демо «Было/Стало»: плашка цены занимала 28 % картинки и наезжала на ручку шторки — компактнее, сумма одной строкой */
+  .demo-price { bottom: 8px; padding: 6px 10px; border-radius: 12px; }
+  .demo-price span { font-size: 11px; line-height: 1.3; }
+  .demo-price strong { font-size: 17px; white-space: nowrap; }
+  /* нижняя панель: «WhatsApp мастеру» уже — сумме и «Квартира 52,7 м² · Средний» хватает места */
+  .dock-cta { padding: 8px 10px; font-size: 13px; }
+  .dock-sum span { -webkit-line-clamp: 3; }
+  .dock-sum b { font-size: 14px; }
+}

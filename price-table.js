@@ -17,7 +17,7 @@ export function fmtDate(d, lang, { year = true, short = false, dative = false } 
   if (typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d)) d = new Date(d + "T00:00:00"); // как местную дату, не UTC
   if (!(d instanceof Date)) d = new Date(d);
   if (isNaN(d)) return "";
-  if (lang === "kk") return `${year ? `${d.getFullYear()} ж. ` : ""}${d.getDate()} ${(dative ? KK_DAT : KK_MONTHS)[d.getMonth()]}`;
+  if (lang === "kk") return `${year ? `${d.getFullYear()}\u00a0ж. ` : ""}${d.getDate()}\u00a0${(dative ? KK_DAT : KK_MONTHS)[d.getMonth()]}`; // r42: «8 / қаңтарға» не рвётся
   return d.toLocaleDateString("ru-RU", year ? { day: "numeric", month: "long", year: "numeric" } : { day: "numeric", month: short ? "short" : "long" });
 }
 

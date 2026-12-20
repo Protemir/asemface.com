@@ -1,3 +1,4 @@
+import { cityId, laborRate, kaspiUrl } from "./cities.js";
 // Смета ремонта одной комнаты. Считается детерминированно по ценовой базе prices.json — модель цифры не придумывает.
 // estimate(input, tier, prices) → { total, materials[], labor[], extras[], days, perM2, geo }
 
@@ -53,7 +54,7 @@ export function defaultScope(inp) {
 }
 
 export function estimate(inp, tier, P) {
-  const city = inp.city === "almaty" ? "almaty" : "astana";
+  const city = cityId(inp.city); // материалы — цены Астаны (у Алматы есть свои у части позиций), работы — laborRate (cities.js)
   const s = { ...defaultScope(inp), ...(inp.scope || {}) };
   const g = geometry(inp);
   const bath = inp.room === "bathroom";
@@ -80,7 +81,7 @@ export function estimate(inp, tier, P) {
     }
     let { qty, price } = b; const { unit, packWord, packLabel, packSize } = b;
     if (custom) price = Math.round(own);
-    mats.push({ id, name: m.name, product: t.product, unit, packWord, packLabel, qty, price, sum: Math.round(qty * price), url: t.url, verified: !!t.verified, custom, note: opts.note, base: qtyBase, pack: packSize || 0 });
+    mats.push({ id, name: m.name, product: t.product, unit, packWord, packLabel, qty, price, sum: Math.round(qty * price), url: kaspiUrl(t.url, city), verified: !!t.verified, custom, note: opts.note, base: qtyBase, pack: packSize || 0 });
   };
   // сколько упаковок товара t и почём (без своей цены человека)
   const buy = (m, t, qtyBase, opts) => {
@@ -91,14 +92,14 @@ export function estimate(inp, tier, P) {
     if (packSize) {
       qty = Math.ceil(qtyBase / packSize - 1e-9);
       // цена за единицу (м²) → цена упаковки
-      price = +(t.pack_price ?? ((t.price_unit === "м²" || t.price_unit === "м") ? t.price * packSize : (t[city] ?? t.price)));
+      price = +(t.pack_price ?? ((t.price_unit === "м²" || t.price_unit === "м") ? t.price * packSize : (t[city] ?? t.astana ?? t.price)));
       // «мешок 30 кг», «рулон 10,65 м²»; если продают «за м²» — значит упаковка
       const word = (t.price_unit || m.unit || "").split(/[\s(/]/)[0].trim();
       unit = `${word && !/^м²?$/.test(word) ? word : "уп."} ${fmtPack(packSize, per)}`;
       packWord = word && !/^м²?$/.test(word) ? word : "уп.";
     } else {
       qty = opts.exact ? r1(qtyBase) : Math.ceil(qtyBase - 1e-9);
-      price = +(t[city] ?? t.price);
+      price = +(t[city] ?? t.astana ?? t.price);
       unit = (t.price_unit || m.unit || "шт").split(" (")[0];
       if (per === undefined && pack.m && t.price_unit !== "м" && /бухт|упак/.test(t.price_unit || "")) { price = Math.round(price / pack.m); unit = "м"; }
     }
@@ -109,14 +110,14 @@ export function estimate(inp, tier, P) {
   const work = (id, qty, extra) => {
     const L = P.labor?.[id];
     if (!L || !(qty > 0)) return;
-    const rate = +(L[city]?.[tier] ?? L.astana?.[tier]);
+    const rate = laborRate(L, city, tier);
     if (!(rate > 0)) return;
     labor.push({ id, name: L.name, unit: L.unit, qty: r1(qty), rate, sum: Math.round(r1(qty) * rate), ...extra });
   };
   const workK = (id, src, qty, k) => {
     const L = P.labor?.[src];
     if (!L || !(qty > 0)) return;
-    const rate = Math.round(+(L[city]?.[tier] ?? L.astana?.[tier]) * k / 10) * 10;
+    const rate = Math.round(laborRate(L, city, tier) * k / 10) * 10;
     if (!(rate > 0)) return;
     labor.push({ id, name: L.name, unit: L.unit, qty: r1(qty), rate, sum: Math.round(r1(qty) * rate) });
   };
@@ -238,7 +239,8 @@ export function estimate(inp, tier, P) {
 
   // --- электрика и свет ---
   if (s.electric) {
-    const pts = POINTS[inp.room] || 4;
+    // санузел до 2 м² — отдельный туалет (совмещённый с ванной меньше не бывает) — одна точка: свет; кабеля на неё же (круг 48: было 3 точки и 24 м)
+    const pts = bath && g.floor <= 2 ? 1 : POINTS[inp.room] || 4;
     mat("socket", pts);
     // кабель и штроба — когда стены всё равно делают (или старая проводка); в свежей комнате без стен в смете — только замена розеток и света (16.12)
     const wire = !inp.whitebox && !(["good", "needs_cosmetic"].includes(inp.condition) && !s.walls);

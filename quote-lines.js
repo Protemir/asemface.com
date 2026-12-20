@@ -1,3 +1,4 @@
+import { laborRate, kaspiUrl } from "./cities.js";
 // Проверка сметы мастера по строчкам: человек вставляет текст сметы бригады,
 // мы узнаём работы и материалы, сверяем расценку с рынком города, ищем ошибки счёта,
 // объём больше нашего замера и работы, которых в смете нет. Всё считается в браузере.
@@ -259,6 +260,8 @@ export function totalMatch(r) {
 }
 export function checkLines(text, ctx) {
   const { P, city } = ctx;
+  // ставки работы в городе: свои (Астана, Алматы) или Астана × коэффициент города (cities.js)
+  const cityRates = (e, c) => (e ? { econ: laborRate(e, c, "econ"), mid: laborRate(e, c, "mid"), premium: laborRate(e, c, "premium") } : undefined);
   const ourLab = Object.fromEntries((ctx.ours?.labor || []).map((l) => [l.id, l]));
   const rows = [], seen = new Set();
   let total = null, prepay = null, totalNs = null, totalApprox = false;
@@ -366,7 +369,7 @@ export function checkLines(text, ctx) {
     // «Розетки 6 шт по 2500» без глагола: если цена похожа на работу — работа
     if (kind === "labor" && mat && !verb) {
       // «Ламинат 20 м2 36 000»: что ближе к рынку — работа или материал (и цена ли это за м² или сумма)
-      const R = P.labor?.[lab[0]]?.[city], T = P.materials?.[mat[0]]?.tiers, n = pn();
+      const R = cityRates(P.labor?.[lab[0]], city), T = P.materials?.[mat[0]]?.tiers, n = pn();
       const ps = ["econ", "mid", "premium"].map((t) => T?.[t]?.price).filter((x) => x > 0);
       const fit = (lo, hi) => (n.rate != null ? Math.min(off(n.rate, lo, hi), n.range ? off(n.range.rate, lo, hi) : Infinity) :n.x != null ? Math.min(off(n.x, lo, hi), n.qty ? off(n.x / n.qty, lo, hi) : Infinity) : Infinity);
       const dl = R ? fit(R.econ, R.premium) : Infinity, dm = ps.length ? fit(Math.min(...ps), Math.max(...ps)) : Infinity;
@@ -389,12 +392,12 @@ export function checkLines(text, ctx) {
       const ceil = /потол|төбе/i.test(line) && (lab[0] === "putty_walls" || lab[0] === "paint_walls");
       const key = ceil ? (lab[0] === "putty_walls" ? "putty_ceiling" : "paint_ceiling") : lab[0];
       // демонтаж плитки дороже снятия обоев и ламината — сверяем со своей вилкой, а не со средним по всем покрытиям
-      const tileDemo = lab[0] === "demolition" && /плитк|плиточн|кафел|керамогранит|\btiles?\b|tiling/i.test(line) && !/потол|ceiling|төбе/i.test(line) && P.labor?.demolition?.tile?.[city];
+      const tileDemo = lab[0] === "demolition" && /плитк|плиточн|кафел|керамогранит|\btiles?\b|tiling/i.test(line) && !/потол|ceiling|төбе/i.test(line) && P.labor?.demolition?.tile && cityRates(P.labor.demolition.tile, city); // у городов без своих цен — Астана × k (r42)
       // снятие обоев дешевле среднего «демонтажа покрытий» — у него своя вилка (15.12)
-      const wpDemo = lab[0] === "demolition" && !tileDemo && /обо[иейяю]|тұсқағаз|wallpaper/i.test(line) && !/стяжк|перегород|штукатур|бетон|кирпич/i.test(line) && P.labor?.demolition?.wallpaper?.[city];
+      const wpDemo = lab[0] === "demolition" && !tileDemo && /обо[иейяю]|тұсқағаз|wallpaper/i.test(line) && !/стяжк|перегород|штукатур|бетон|кирпич/i.test(line) && P.labor?.demolition?.wallpaper && cityRates(P.labor.demolition.wallpaper, city);
       const noFork = /наливн/i.test(line) || (lab[0] === "demolition" && !tileDemo && !wpDemo && /стяжк|перегород|штукатур|бетон|кирпич|screed|partition|plaster|concrete|brick/i.test(line)) || /^[^а-яёәіңғүұқөһa-z]*(?:затирк|grout|фуг)/i.test(line); // строка — сама затирка (а не «плитка с затиркой»)
       const misUnit = unit === "m" && (LABOR_UNIT[lab[0]] === "pcs" || LABOR_UNIT[lab[0]] === "lot"); // «Штробление 40 м 20 000»: вилка за точку, а тут метры
-      const RW = noFork || misUnit ? null : tileDemo || wpDemo || P.labor?.[lab[0]]?.[city], R = ceil && RW ? { econ: Math.round(RW.econ * 1.3), mid: Math.round(RW.mid * 1.3), premium: Math.round(RW.premium * 1.3) } : RW;
+      const RW = noFork || misUnit ? null : tileDemo || wpDemo || cityRates(P.labor?.[lab[0]], city), R = ceil && RW ? { econ: Math.round(RW.econ * 1.3), mid: Math.round(RW.mid * 1.3), premium: Math.round(RW.premium * 1.3) } : RW;
       const lu = LABOR_UNIT[lab[0]];
       const u = !unit ? lu : unit === "m" ? (lu === "pcs" || lu === "lot" ? "m" : lu) : unit;
       const n = pn();
@@ -440,7 +443,7 @@ export function checkLines(text, ctx) {
       { const lo = n.rateLo ?? loOf(row.rate); if (lo) Object.defineProperty(row, "rateLo", { value: lo, writable: true }); }
       if (n.bad && !layersOk(line, n) && !roughOk(line, n, ns)) row.mathErr = { expect: Math.round(n.qty * n.rate) };
       if (T && row.rate && (!unit || unit === mu) && !(mu !== "bag" && PACK.test(line)) && ps.length) {
-        row.market = { lo: Math.min(...ps), hi: Math.max(...ps), url: T.mid?.url || T.econ?.url || "" };
+        row.market = { lo: Math.min(...ps), hi: Math.max(...ps), url: kaspiUrl(T.mid?.url || T.econ?.url || "", city) }; // Kaspi своего города (r42)
         setVerdict(row);
       }
     } else {
