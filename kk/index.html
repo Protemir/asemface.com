@@ -27,6 +27,20 @@
   (function () { try { if (!/^\/(index\.html)?$/.test(location.pathname) || /[?&]group=/.test(location.search)) return; var s = localStorage.getItem("lang"); if (s === "kk" || (!s && /^kk/i.test(navigator.language || ""))) location.replace("/kk/" + location.search + location.hash); } catch (e) {} })();
 </script>
 <script>
+  // r46: откроется прошлый расчёт или ссылка — главную с примером не показываем (иначе пример 1–3 с виден и исчезает); снимает app.js, запас — 8 с
+  (function () { try {
+    var de = document.documentElement, q = new URLSearchParams(location.search), hs = location.hash, go = false;
+    if (/^#(e|fl|flat|zhk|pt|ex)=/.test(hs)) go = true;
+    else if (!q.has("home") && !q.has("group") && !(history.state && history.state.home)) {
+      var nav = performance.getEntriesByType && performance.getEntriesByType("navigation")[0], inner = false;
+      if (nav && nav.type === "navigate" && document.referrer) { var r = new URL(document.referrer); inner = r.origin === location.origin && !/^\/(kk\/?)?(index\.html)?$/.test(r.pathname); }
+      var d = inner ? null : JSON.parse(localStorage.getItem("remont:last") || "null");
+      go = !!(d && d.v === 1 && Date.now() - d.at < 12096e5 && (d.photo || (d.manualMode && d.inp)));
+    }
+    if (go) { de.classList.add("rs"); setTimeout(function () { de.classList.remove("rs"); }, 8000); }
+  } catch (e) {} })();
+</script>
+<script>
   // ошибки JavaScript у посетителей — счётчиком в админку (до 3 за заход; адрес API как в app.js)
   (function () {
     var n = 0, api = /(\.workers\.dev|^localhost|^127\.0\.0\.1)$/.test(location.hostname) ? "" : "https://remont-ai.protemir.workers.dev";
@@ -36,13 +50,14 @@
   })();
 </script>
 <link rel="stylesheet" href="/style.css">
-<!--faqld:start--><script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Смета қаншалықты дәл?","acceptedAnswer":{"@type":"Answer","text":"Материалдар — тексерілген күнгі Kaspi-дің нақты бағасы, саны қабырға мен еден ауданы бойынша кесуге қормен есептеледі. Жұмыстар: Астана мен Алматыда — бригадалар прайсының орташа бағасы, қалған 22 қалада — жергілікті шеберлердің хабарландыруларына қарай түзетілген Астана бағасы. Әдетте жиыны бригада бағасынан ±15% шегінде ерекшеленеді; нақтысын өлшеуші айтады."}},{"@type":"Question","name":"ChatGPT-ден сұрағаннан несі артық?","acceptedAnswer":{"@type":"Answer","text":"Чат-бот сандарды «ойдан» айтады. Мұнда смета баға базасындағы формулалармен есептеледі: әр позицияда тауар, саны, бағасы және сілтемесі бар, жиыны бірден үш бюджетте."}},{"@type":"Question","name":"Сурет — дайын дизайн-жоба ма?","acceptedAnswer":{"@type":"Answer","text":"Жоқ, бұл таңдалған стильде бөлме қалай көрінуі мүмкін екенінің мысалы. ЖИ терезе, есік пен қабырғаны орнында қалдыруға тырысады, бірақ кейде қателеседі — әсіресе панорамалық әйнекпен."}},{"@type":"Question","name":"Сметаға не кірмейді?","acceptedAnswer":{"@type":"Answer","text":"Жиһаз, тұрмыстық техника, сантехника және ескі жиһазды шығару. Жуынатын бөлме мен ас үйді бөлек бөлме етіп есептеңіз — оларда өз плиткасы мен жұмысы бар."}},{"@type":"Question","name":"Менің фотом қайда кетеді?","acceptedAnswer":{"@type":"Answer","text":"Фото ЖИ-ге өңдеуге жіберіледі және біздің серверде сақталмайды. Соңғы есеп тек сіздің браузеріңізде сақталады, бет жаңартылғанда жоғалмас үшін."}},{"@type":"Question","name":"Бұл тегін бе?","acceptedAnswer":{"@type":"Answer","text":"Смета және бригада бағасын тексеру — тегін. Жөндеуден кейінгі сурет — сайттың ортақ күндік лимиті бітпесе, күніне біреуі тегін; көбірек — 490 ₸-ден бастап пакетпен."}}]}</script><!--faqld:end-->
+<!--faqld:start--><script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Смета қаншалықты дәл?","acceptedAnswer":{"@type":"Answer","text":"Материалдар — тексерілген күнгі Kaspi-дің нақты бағасы, саны қабырға мен еден ауданы бойынша кесуге қормен есептеледі. Жұмыстар: Астана мен Алматыда — бригадалар прайсының орташа бағасы, қалған 22 қалада — жергілікті шеберлердің хабарландыруларына қарай түзетілген Астана бағасы. Әдетте жиыны бригада бағасынан ±15% шегінде ерекшеленеді; нақтысын өлшеуші айтады."}},{"@type":"Question","name":"Сурет — дайын дизайн-жоба ма?","acceptedAnswer":{"@type":"Answer","text":"Жоқ, бұл таңдалған стильде бөлме қалай көрінуі мүмкін екенінің мысалы. ЖИ терезе, есік пен қабырғаны орнында қалдыруға тырысады, бірақ кейде қателеседі — әсіресе панорамалық әйнекпен."}},{"@type":"Question","name":"Сметаға не кірмейді?","acceptedAnswer":{"@type":"Answer","text":"Жиһаз, тұрмыстық техника, сантехника және ескі жиһазды шығару. Жуынатын бөлме мен ас үйді бөлек бөлме етіп есептеңіз — оларда өз плиткасы мен жұмысы бар."}},{"@type":"Question","name":"Менің фотом қайда кетеді?","acceptedAnswer":{"@type":"Answer","text":"Фото ЖИ-ге өңдеуге жіберіледі және біздің серверде сақталмайды. Соңғы есеп тек сіздің браузеріңізде сақталады, бет жаңартылғанда жоғалмас үшін."}},{"@type":"Question","name":"Бұл тегін бе?","acceptedAnswer":{"@type":"Answer","text":"Смета және бригада бағасын тексеру — тегін. Жөндеуден кейінгі сурет — сайттың ортақ күндік лимиті бітпесе, күніне біреуі тегін; көбірек — 490 ₸-ден бастап пакетпен."}}]}</script><!--faqld:end-->
 <link rel="canonical" href="https://asemface.com/kk/"><!--alt--><link rel="alternate" hreflang="ru" href="https://asemface.com/"><link rel="alternate" hreflang="kk" href="https://asemface.com/kk/"><link rel="alternate" hreflang="x-default" href="https://asemface.com/"><!--/alt-->
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Фото бойынша жөндеу","alternateName":"Фото бойынша жөндеу нейрожелімен","url":"https://asemface.com/kk/","applicationCategory":"LifestyleApplication","operatingSystem":"Any","inLanguage":"kk","description":"Бөлме суреті → нейрожелі жөндеуден кейін қалай болатынын көрсетеді + Қазақстанның 24 қаласы үшін теңгедегі смета","offers":{"@type":"Offer","price":"0","priceCurrency":"KZT"},"areaServed":["Астана","Алматы","Шымкент","Караганда","Актобе","Тараз","Павлодар","Усть-Каменогорск","Семей","Атырау","Костанай","Кызылорда","Уральск","Петропавловск","Актау","Туркестан","Кокшетау","Талдыкорган","Конаев","Жезказган","Экибастуз","Темиртау","Рудный","Жанаозен"]}</script>
 </head>
 <body>
 <header class="top">
   <a class="brand" href="/kk/"><svg class="logo" aria-hidden="true" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#1f6b57"/><clipPath id="lhh"><path d="M32 12.5 52 29v20.5a2.5 2.5 0 0 1-2.5 2.5h-35a2.5 2.5 0 0 1-2.5-2.5V29z"/></clipPath><g clip-path="url(#lhh)"><rect width="32" height="64" fill="#f5f1ea"/><rect x="32" width="32" height="64" fill="#f0a073"/></g><rect x="31" y="16" width="2" height="36" fill="#1f6b57"/><circle cx="32" cy="38" r="6.5" fill="#fff" stroke="#1f6b57" stroke-width="2.5"/></svg><span data-t="title">Фото бойынша жөндеу</span><span class="ai-tag" data-t="aiTag" aria-hidden="true">ЖИ</span></a>
+  <label class="city-pick" id="cityPick"><svg class="cp-pin" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5s-6.8-6.4-6.8-11.6a6.8 6.8 0 0 1 13.6 0c0 5.2-6.8 11.6-6.8 11.6z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><circle cx="12" cy="9.9" r="2.4" fill="currentColor"/></svg><span class="cp-t" id="cityPickT">Астана</span><svg class="cp-ar" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><select id="citySel" aria-label="Қала" data-ta="city"><option value="astana">Астана</option><option value="almaty">Алматы</option></select></label>
   <div class="lang" role="group" aria-label="Тіл" data-ta="lang">
     <button type="button" data-lang="ru" aria-pressed="false">RU</button>
     <button type="button" data-lang="kk" aria-pressed="true">KZ</button>
@@ -55,7 +70,7 @@
     <div class="hero-top">
       <div class="hero-main">
     <h1 data-t="tagline">Нейрожелі жөндеуді фото бойынша көрсетеді, біз бағасын есептейміз</h1>
-        <p class="lede" data-t="lede">Бөлмені суретке түсіріңіз — ЖИ оны жөндеуден кейін көрсетеді, ал сметаны Kaspi мен қалаңыздағы шеберлер бағасымен есептейміз: Астана, Алматы, Шымкент және Қазақстанның тағы 21 қаласы.</p>
+        <p class="lede" data-t="lede">Бөлмені суретке түсіріңіз — ЖИ жөндеуді көрсетеді, ал сметаны қалаңыздың бағасымен есептейміз.</p>
     <p class="ai-banner" id="aiBanner" role="status" hidden data-t="aiOutBanner">Жөндеуден кейінгі суреттер бүгінге бітті — фото бойынша да, фотосыз да смета жұмыс істейді. Суреттер 05:00‑ден кейін қайта болады.</p>
     <label class="upload">
       <input id="file" type="file" accept="image/*" aria-labelledby="uploadT" aria-describedby="uploadH">
@@ -63,11 +78,25 @@
       <span class="upload-hint" id="uploadH" aria-hidden="true" data-t="uploadHint">немесе галереядан таңдау · JPG, PNG</span>
     </label>
     <p class="drop-hint" data-t="dropHint">Фотоны осында сүйреп әкелуге немесе Ctrl+V арқылы қоюға болады</p>
-    <details class="shoot-tips" id="shootTips"><summary data-t="tipsTitle">Бөлмені қалай суретке түсіру керек</summary><ul><li data-t="tip1">Бұрышта немесе есік алдында тұрыңыз, телефон — кеуде тұсында, көлденең ұстаған дұрыс</li><li data-t="tip2">Кадрда — еден, екі-үш қабырға, терезе және төбе: неғұрлым кең болса, өлшем мен сурет соғұрлым дәл</li><li data-t="tip3">Күндіз, жарықты қосып, жарқылсыз түсіріңіз</li><li data-t="tip4">Кадрда адам болмасын; едендегі заттарды жинамасаңыз да болады — ЖИ оларды алып тастайды</li></ul></details>
+    <button type="button" class="ghost nophoto-btn" id="noPhotoBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.5 7.5h7M8.5 12h1M11.5 12h1M14.5 12h1M8.5 15.5h1M11.5 15.5h1M14.5 15.5h1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span data-t="noPhoto">Фотосыз есептеу</span></button>
     <p class="free-hero" id="freeHero" role="status" hidden></p>
     <p class="via-master" id="viaMaster" hidden></p>
       <button type="button" class="link last-back" id="lastBack" hidden data-t="lastBack">← Есепке оралу</button>
-      <details class="more-ways" id="moreWays"><summary data-t="moreWays">Тағы: бүкіл пәтер, өз жөндеуім, фотосыз</summary>
+      </div>
+      <div class="hero-demo">
+    <div class="demo compare" id="demo">
+      <picture><source type="image/webp" srcset="/demo-before.webp"><img src="/demo-before.jpg" fetchpriority="high" alt="Жөндеуге дейінгі бөлме: әрлеусіз қабырға" data-talt="altBefore" width="768" height="1024"></picture>
+      <div class="after-wrap" id="demoAfter"><picture><source type="image/webp" srcset="/demo-after.webp"><img src="/demo-after.jpg" alt="Сол бөлме жөндеуден кейін" data-talt="altAfter" width="768" height="1024" loading="lazy"></picture></div>
+      <input type="range" id="demoSlider" min="0" max="100" value="50" aria-label="Дейін / кейін" data-ta="ba">
+      <div class="handle" id="demoHandle"><span></span></div>
+      <b class="tag tag-l" data-t="before">Дейін</b>
+      <b class="tag tag-r" data-t="after">Кейін</b>
+      <div class="demo-price"><span>Жатын бөлме 14 м² · Астана</span><strong id="demoTotal">—</strong></div>
+    </div>
+      </div>
+      <div class="hero-more">
+    <details class="shoot-tips" id="shootTips"><summary data-t="tipsTitle">Бөлмені қалай суретке түсіру керек</summary><ul><li data-t="tip1">Бұрышта немесе есік алдында тұрыңыз, телефон — кеуде тұсында, көлденең ұстаған дұрыс</li><li data-t="tip2">Кадрда — еден, екі-үш қабырға, терезе және төбе: неғұрлым кең болса, өлшем мен сурет соғұрлым дәл</li><li data-t="tip3">Күндіз, жарықты қосып, жарқылсыз түсіріңіз</li><li data-t="tip4">Кадрда адам болмасын; едендегі заттарды жинамасаңыз да болады — ЖИ оларды алып тастайды</li></ul></details>
+      <details class="more-ways" id="moreWays"><summary data-t="moreWays">Тағы: бүкіл пәтер, ЖК, өз жөндеуім</summary>
       <div class="flat-quick" id="flatQuick"><span data-t="flatQuick">Бүкіл пәтер бірден:</span>
         <button type="button" data-k="1" data-t="flatK1">1 бөлмелі</button><button type="button" data-k="2" data-t="flatK2">2 бөлмелі</button><button type="button" data-k="3" data-t="flatK3">3 бөлмелі</button><button type="button" id="zhkBtn" aria-expanded="false" aria-controls="zhkPick" data-t="zhkBtn">Менің ТҮК-ім</button>
       </div>
@@ -82,8 +111,6 @@
         <button type="button" id="gradeBtn" data-t="gradeBtn">Бағалау</button><button type="button" id="haveImpBtn" data-t="haveImpBtn">Жақсарту</button><button type="button" id="haveCmpBtn" data-t="haveCmpBtn">Салыстыру</button>
       </div>
       <div class="alt-links">
-  <button type="button" class="link" id="noPhotoBtn" data-t="noPhoto">Фотосыз есептеу</button>
-        <span aria-hidden="true">·</span>
   <a class="link" id="exampleLink" href="#e=s~bedroom~3.3~4.3~2.7~1~1~bare~1111110~p~mid~s~l~m~10~&amp;ex" data-t="example">Смета мысалын көру</a>
       </div>
       </details>
@@ -92,55 +119,29 @@
       <li data-t="trust1">Тегін</li><li data-t="trust2">Тіркелусіз</li><li data-t="trust3">Kaspi мен бригада бағасы</li>
     </ul>
       </div>
-      <div class="hero-demo">
-    <div class="demo compare" id="demo">
-      <picture><source type="image/webp" srcset="/demo-before.webp"><img src="/demo-before.jpg" fetchpriority="high" alt="Жөндеуге дейінгі бөлме: әрлеусіз қабырға" data-talt="altBefore" width="768" height="1024"></picture>
-      <div class="after-wrap" id="demoAfter"><picture><source type="image/webp" srcset="/demo-after.webp"><img src="/demo-after.jpg" alt="Сол бөлме жөндеуден кейін" data-talt="altAfter" width="768" height="1024" loading="lazy"></picture></div>
-      <input type="range" id="demoSlider" min="0" max="100" value="50" aria-label="Дейін / кейін" data-ta="ba">
-      <div class="handle" id="demoHandle"><span></span></div>
-      <b class="tag tag-l" data-t="before">Дейін</b>
-      <b class="tag tag-r" data-t="after">Кейін</b>
-      <div class="demo-price"><span>Жатын бөлме 14 м² · Астана</span><strong id="demoTotal">—</strong></div>
-    </div>
-      </div>
     </div>
 
-    <section class="how" aria-labelledby="howTitle">
-      <h2 id="howTitle" data-t="howTitle">Бұл қалай жұмыс істейді</h2>
+    <details class="how fold" id="howBox">
+      <summary><h2 id="howTitle" data-t="howTitle">Бұл қалай жұмыс істейді</h2></summary>
       <ol>
-        <li><span class="num">1</span><div><b data-t="how1t">Бөлмені суретке түсіріңіз</b><span data-t="how1">Терезе мен есік көрінетіндей бұрыштан. Әрлеусіз бетон да, ескі жөндеу де жарайды.</span></div></li>
-        <li><span class="num">2</span><div><b data-t="how2t">Өлшемдерді тексеріңіз</b><span data-t="how2">ЖИ фото бойынша аудан мен жағдайды бағалайды — нақтысын білсеңіз, түзетіңіз.</span></div></li>
-        <li><span class="num">3</span><div><b data-t="how3t">Смета мен сурет</b><span data-t="how3">Мерзімі мен тауар сілтемелері бар үш бюджет. Шеберге жіберіңіз немесе оның бағасымен салыстырыңыз.</span></div></li>
+        <li><span class="num">1</span><div><b data-t="how1t">Бөлмені суретке түсіріңіз</b><span data-t="how1">Терезе мен есік көрінетіндей бұрыштан.</span></div></li>
+        <li><span class="num">2</span><div><b data-t="how2t">Өлшемдерді тексеріңіз</b><span data-t="how2">ЖИ ауданды бағалайды — қажет болса, түзетіңіз.</span></div></li>
+        <li><span class="num">3</span><div><b data-t="how3t">Смета мен сурет</b><span data-t="how3">Мерзімі бар үш бюджет. Шеберге жіберіңіз.</span></div></li>
       </ol>
-    </section>
+    </details>
 
-    <section class="vs" id="vs" aria-labelledby="vsTitle">
-      <h2 id="vsTitle" data-t="vsTitle">ChatGPT-ден сұрағаннан несі артық</h2>
-      <p class="muted" data-t="vsSub">Чат-бот идея үшін жақсы. Бірақ шеберге көрсетуге болатын сметаны ол есептемейді.</p>
-      <details class="vs-more"><summary data-t="vsMore">Тармақтап салыстыру</summary>
-      <div class="vs-head" aria-hidden="true"><span></span><span data-t="vsBot">Чат-бот</span><span data-t="vsUs">Мұнда</span></div>
-      <ul class="vs-list">
-        <li><b data-t="vs1t">Бағалар</b><p class="vs-bot"><span class="vs-lbl" data-t="vsBot">Чат-бот</span><span data-t="vs1a">Сандар «ойдан» — дереккөзі мен күні жоқ, тексеруге болмайды</span></p><p class="vs-us"><span class="vs-lbl" data-t="vsUs">Мұнда</span><span data-t="vs1b">Тексерілген күнгі бағасымен Kaspi тауарлары және қалаңыздағы бригадалар прайсы бойынша жұмыс</span></p></li>
-        <li><b data-t="vs2t">Саны</b><p class="vs-bot"><span class="vs-lbl" data-t="vsBot">Чат-бот</span><span data-t="vs2a">Шамамен айтады — жиыны позицияларға сәйкес келмеуі мүмкін</span></p><p class="vs-us"><span class="vs-lbl" data-t="vsUs">Мұнда</span><span data-t="vs2b">Қабырға мен еден ауданы бойынша, кесуге қор қосып есептейміз — жиыны теңгеге дейін сәйкес</span></p></li>
-        <li><b data-t="vs3t">Сурет</b><p class="vs-bot"><span class="vs-lbl" data-t="vsBot">Чат-бот</span><span data-t="vs3a">Басқа бөлме салып қоюы мүмкін: терезелер мен қабырғалар «көшіп кетеді»</span></p><p class="vs-us"><span class="vs-lbl" data-t="vsUs">Мұнда</span><span data-t="vs3b">Сіздің фотоңыздың үстіне саламыз — терезе, есік пен көріністі сақтауға тырысамыз</span></p></li>
-        <li><b data-t="vs4t">Шебермен</b><p class="vs-bot"><span class="vs-lbl" data-t="vsBot">Чат-бот</span><span data-t="vs4a">Жауап ботпен хат алмасуда қалып қояды</span></p><p class="vs-us"><span class="vs-lbl" data-t="vsUs">Мұнда</span><span data-t="vs4b">WhatsApp-қа смета сілтемесі, кезеңмен төлеу және бригада сметасын жол-жолымен салыстыру</span></p></li>
-      </ul>
-      <p class="vs-note" data-t="vsNote">Сұрау жазудың қажеті жоқ: бір фото — және мерзімі бар үш бюджет.</p>
-      </details>
-      <div class="vs-cta"><p data-t="vsCheckLead">ChatGPT-ден сұрап қойдыңыз ба? Жауабын осында кірістіріңіз — баға мен сома нарыққа қай жерде сәйкес келмейтінін көрсетеміз.</p><button type="button" class="chip-btn" id="vsCheck" data-t="vsCheck">ChatGPT жауабын тексеру</button></div>
-    </section>
-
-    <section class="gallery" aria-labelledby="galTitle">
-      <h2 id="galTitle" data-t="galTitle">Бір бөлме — төрт стиль</h2>
-      <p class="muted" data-t="galSub">Бұл — жоғарыдағы әрлеусіз қабырғалы сол бөлме. Өз бөлмеңізге стиль таңдаңыз — сурет сіздің фотоңыз бойынша жасалады.</p>
+    <details class="gallery fold" id="galBox">
+      <summary><h2 id="galTitle" data-t="galTitle">Бір бөлме — төрт стиль</h2></summary>
+      <p class="muted" data-t="galSub">Әрлеусіз сол бөлме — төрт стильде.</p>
       <div class="gal-row">
         <figure><img src="/style-scandi.webp" width="600" height="800" loading="lazy" decoding="async" alt="Скандинав стиліндегі жатын бөлме" data-talt="altScandi"><figcaption data-style="scandi">Скандинав</figcaption></figure>
         <figure><img src="/style-neoclassic.webp" width="600" height="800" loading="lazy" decoding="async" alt="Неоклассика стиліндегі жатын бөлме" data-talt="altNeo"><figcaption data-style="neoclassic">Неоклассика</figcaption></figure>
         <figure><img src="/style-minimal.webp" width="600" height="800" loading="lazy" decoding="async" alt="Жылы минимализм стиліндегі жатын бөлме" data-talt="altMin"><figcaption data-style="minimal">Жылы минимализм</figcaption></figure>
         <figure><img src="/style-kazakh.webp" width="600" height="800" loading="lazy" decoding="async" alt="Қазақы модерн стиліндегі жатын бөлме: қошқар мүйіз өрнегі бар ойылған бас тақтай, сондай өрнекті кілем" data-talt="altKz"><figcaption data-style="kazakh">Қазақы модерн</figcaption></figure>
       </div>
-    </section>
+    </details>
 
+    <details class="fold prices-fold" id="pricesBox"><summary><h2 data-t="pricesFold">Жөндеу қанша тұрады — баға кестесі</h2></summary>
     <section class="prices card" id="priceTable"><!--prices:start--><h2>Астанада бөлме жөндеу қанша тұрады</h2>
 <p class="muted">Толық: Kaspi материалдары + бригада жұмысы + 10% қор. Жиһаз бен техника кірмейді.</p>
 <div class="seg pt-city" role="radiogroup" aria-label="Қала"><button type="button" role="radio" data-city="astana" aria-checked="true">Астана</button><button type="button" role="radio" data-city="almaty" aria-checked="false">Алматы</button></div>
@@ -149,8 +150,11 @@
 <tbody><tr><th scope="row">Жатын бөлме 14 м², әрлеусіз қабырға</th><td data-label="Эконом">608 мың ₸</td><td data-label="Орташа">894 мың ₸</td><td data-label="Премиум">1,82 млн ₸</td></tr><tr><th scope="row">Қонақ бөлме 20 м², ескі жөндеу</th><td data-label="Эконом">477 мың ₸</td><td data-label="Орташа">873 мың ₸</td><td data-label="Премиум">1,88 млн ₸</td></tr><tr><th scope="row">Ас үй 9 м², ескі жөндеу</th><td data-label="Эконом">364 мың ₸</td><td data-label="Орташа">643 мың ₸</td><td data-label="Премиум">1,3 млн ₸</td></tr><tr><th scope="row">Жуынатын бөлме 4 м², әрлеусіз қабырға</th><td data-label="Эконом">459 мың ₸</td><td data-label="Орташа">660 мың ₸</td><td data-label="Премиум">1,5 млн ₸</td></tr><tr><th scope="row">Жатын бөлме 12 м², жаңарту</th><td data-label="Эконом">174 мың ₸</td><td data-label="Орташа">329 мың ₸</td><td data-label="Премиум">623 мың ₸</td></tr></tbody></table></div>
 <p class="muted small">Алматыда — шамамен осындай. Материал бағасы — Kaspi, 2026 ж. 4 желтоқсан; жұмыстар — бригадалар прайсының орташа бағасы. Жиыны ±15%: нақтысын өлшеуші айтады.</p><!--prices:end--></section>
     <p class="seo-links"><a id="ptMore" href="/kk/remont/" data-t="ptMore">Бөлмелер мен пәтерлер бағасы →</a> <a id="aiMore" href="/kk/remont/dizayn-interera-neyroset/" data-t="aiMore">Нейрожелімен интерьер дизайны →</a> <a id="ckMore" href="/kk/remont/priemka-remonta/" data-t="ckMore">Жөндеуді қабылдау чек-листі →</a> <a id="idxMore" href="/kk/remont/indeks-cen/" data-t="idxMore">Жөндеу бағасының индексі →</a></p>
+    </details>
 
-    <section class="faq" id="faq"><!--faq:start--><h2>Сұрақтар</h2><details><summary>Смета қаншалықты дәл?</summary><p>Материалдар — тексерілген күнгі Kaspi-дің нақты бағасы, саны қабырға мен еден ауданы бойынша кесуге қормен есептеледі. Жұмыстар: Астана мен Алматыда — бригадалар прайсының орташа бағасы, қалған 22 қалада — жергілікті шеберлердің хабарландыруларына қарай түзетілген Астана бағасы. Әдетте жиыны бригада бағасынан ±15% шегінде ерекшеленеді; нақтысын өлшеуші айтады.</p></details><details><summary>ChatGPT-ден сұрағаннан несі артық?</summary><p>Чат-бот сандарды «ойдан» айтады. Мұнда смета баға базасындағы формулалармен есептеледі: әр позицияда тауар, саны, бағасы және сілтемесі бар, жиыны бірден үш бюджетте.</p></details><details><summary>Сурет — дайын дизайн-жоба ма?</summary><p>Жоқ, бұл таңдалған стильде бөлме қалай көрінуі мүмкін екенінің мысалы. ЖИ терезе, есік пен қабырғаны орнында қалдыруға тырысады, бірақ кейде қателеседі — әсіресе панорамалық әйнекпен.</p></details><details><summary>Сметаға не кірмейді?</summary><p>Жиһаз, тұрмыстық техника, сантехника және ескі жиһазды шығару. Жуынатын бөлме мен ас үйді бөлек бөлме етіп есептеңіз — оларда өз плиткасы мен жұмысы бар.</p></details><details><summary>Менің фотом қайда кетеді?</summary><p>Фото ЖИ-ге өңдеуге жіберіледі және біздің серверде сақталмайды. Соңғы есеп тек сіздің браузеріңізде сақталады, бет жаңартылғанда жоғалмас үшін.</p></details><details><summary>Бұл тегін бе?</summary><p>Смета және бригада бағасын тексеру — тегін. Жөндеуден кейінгі сурет — сайттың ортақ күндік лимиті бітпесе, күніне біреуі тегін; көбірек — 490 ₸-ден бастап пакетпен.</p></details><!--faq:end--></section>
+    <details class="fold faq-fold" id="faqBox"><summary><h2 data-t="faqFold">Сұрақтар мен жауаптар</h2></summary>
+    <section class="faq" id="faq"><!--faq:start--><h2>Сұрақтар</h2><details><summary>Смета қаншалықты дәл?</summary><p>Материалдар — тексерілген күнгі Kaspi-дің нақты бағасы, саны қабырға мен еден ауданы бойынша кесуге қормен есептеледі. Жұмыстар: Астана мен Алматыда — бригадалар прайсының орташа бағасы, қалған 22 қалада — жергілікті шеберлердің хабарландыруларына қарай түзетілген Астана бағасы. Әдетте жиыны бригада бағасынан ±15% шегінде ерекшеленеді; нақтысын өлшеуші айтады.</p></details><details><summary>Сурет — дайын дизайн-жоба ма?</summary><p>Жоқ, бұл таңдалған стильде бөлме қалай көрінуі мүмкін екенінің мысалы. ЖИ терезе, есік пен қабырғаны орнында қалдыруға тырысады, бірақ кейде қателеседі — әсіресе панорамалық әйнекпен.</p></details><details><summary>Сметаға не кірмейді?</summary><p>Жиһаз, тұрмыстық техника, сантехника және ескі жиһазды шығару. Жуынатын бөлме мен ас үйді бөлек бөлме етіп есептеңіз — оларда өз плиткасы мен жұмысы бар.</p></details><details><summary>Менің фотом қайда кетеді?</summary><p>Фото ЖИ-ге өңдеуге жіберіледі және біздің серверде сақталмайды. Соңғы есеп тек сіздің браузеріңізде сақталады, бет жаңартылғанда жоғалмас үшін.</p></details><details><summary>Бұл тегін бе?</summary><p>Смета және бригада бағасын тексеру — тегін. Жөндеуден кейінгі сурет — сайттың ортақ күндік лимиті бітпесе, күніне біреуі тегін; көбірек — 490 ₸-ден бастап пакетпен.</p></details><!--faq:end--></section>
+    </details>
     <section class="final card">
       <h2 data-t="finalTitle">Өз бөлмеңізді бір минутта есептеңіз</h2>
       <p class="muted" data-t="finalSub">Телефоннан фото — және бірден қалаңыздың бағасымен теңгедегі смета.</p>
@@ -171,7 +175,8 @@
           <span class="upload-btn"><span data-t="upload">Бөлмені суретке түсіру</span></span>
         </label>
       </div>
-      <div class="chips" id="styles" role="radiogroup" aria-label="Стиль" data-ta="style"></div>
+      <p class="st-label" id="stylesT" data-t="styleRow">Сурет стилі</p>
+      <div class="chips" id="styles" role="radiogroup" aria-labelledby="stylesT"></div>
       <div class="seg view-seg" id="viewSeg" role="radiogroup" aria-label="Сурет нұсқасы" data-ta="viewLabel" hidden></div>
       <div class="compare" id="compare">
         <img id="imgBefore" alt="Бөлмеңіз қазір" data-talt="photoBefore">
@@ -250,7 +255,6 @@
         <p class="muted small" id="budgetFlatNote" hidden></p>
         <div class="tiers" id="tiers"></div>
         <p class="tier-sel-hint" id="tierSelHint"></p>
-        <p class="tier-diff monthly" id="monthly"></p>
         <p class="sr-only" id="liveTotal" aria-live="polite"></p>
 
         <div class="est-tools">
@@ -258,23 +262,28 @@
           <button type="button" class="chip-btn" id="printEstimate" data-t="printShort">PDF</button>
         </div>
         <div id="details" hidden></div>
+        <details class="more sum-box" id="sumBox"><summary data-t="stTitle">Сома неден құралады</summary>
         <div class="stages" id="stages"></div>
-        <details class="more" id="planBox"><summary data-t="planTitle">Күндер бойынша жоспар және не сатып алу</summary>
-          <div class="plan-start"><label for="planStart" data-t="planStart">Жұмыс басталатын күн</label><input id="planStart" type="date"></div>
-          <div class="plan-prog" id="planProg" hidden><div class="bar"><span id="planBar"></span></div><p id="planProgText" role="status"></p></div>
-          <p class="plan-left" id="planLeft" role="status"></p>
-          <p class="plan-pay" id="planPay" hidden></p>
-          <ol class="plan" id="planList"></ol>
-          <p class="muted small" data-t="planNote">Жұмыс күндері Дс–Сб. Керме төбені шпаклёвкадан кейін өлшейді; кенепті 1–3 күнде жасайды — монтаж бір күн алуы үшін алдын ала тапсырыс беріңіз. Белгілер тек осы браузерде сақталады.</p>
-          <div id="planBtns"><div class="row-btns"><button type="button" class="ghost" id="planShare" data-t="planShare">Жоспарды жіберу</button><button type="button" class="ghost" id="planIcs" data-t="planIcs">Күнтізбеге</button></div>
-          <div class="row-btns"><button type="button" class="ghost" id="planCopy" data-t="planCopy">Тізімді көшіру</button><button type="button" class="ghost" id="planReset" data-t="planReset">Белгілерді алу</button></div></div>
+        <p class="tier-diff monthly" id="monthly"></p>
+        <div class="notes"><p class="muted small" id="checked"></p> <p class="muted small" data-t="notIncluded">Кірмейді: жиһаз, техника, сантехника, ескі жиһазды шығару.</p></div>
+        <div class="fb" id="fb"><span data-t="fbQ">Смета нарыққа сай ма?</span><span class="fb-btns"><button type="button" class="chip-btn" data-v="yes" aria-label="Иә" data-ta="yes">👍</button><button type="button" class="chip-btn" data-v="no" aria-label="Жоқ" data-ta="no">👎</button></span></div>
         </details>
         <div class="install-card" id="installCard" hidden>
           <div><b data-t="installTitle">Қосымша ретінде орнатыңыз</b><p class="muted small" id="installText"></p></div>
           <button type="button" class="primary" id="installBtn" data-t="installBtn" hidden>Орнату</button>
           <button type="button" class="rm" id="installHide" aria-label="Жабу" data-ta="close">×</button>
         </div>
-        <details class="more more-all" id="moreBox"><summary><span data-t="moreTitle">Тағы</span> <small class="muted" data-t="moreSub">өз қолыңызбен, баптаулар, салыстыру, бағаны тексеру</small></summary>
+        <details class="more more-all" id="moreBox"><summary><span data-t="moreTitle">Тағы</span> <small class="muted" data-t="moreSub">күндік жоспар, өз қолыңызбен, баптаулар, сметаны тексеру</small></summary>
+          <details class="more" id="planBox"><summary data-t="planTitle">Күндер бойынша жоспар және не сатып алу</summary>
+            <div class="plan-start"><label for="planStart" data-t="planStart">Жұмыс басталатын күн</label><input id="planStart" type="date"></div>
+            <div class="plan-prog" id="planProg" hidden><div class="bar"><span id="planBar"></span></div><p id="planProgText" role="status"></p></div>
+            <p class="plan-left" id="planLeft" role="status"></p>
+            <p class="plan-pay" id="planPay" hidden></p>
+            <ol class="plan" id="planList"></ol>
+            <p class="muted small" data-t="planNote">Жұмыс күндері Дс–Сб. Керме төбені шпаклёвкадан кейін өлшейді; кенепті 1–3 күнде жасайды — монтаж бір күн алуы үшін алдын ала тапсырыс беріңіз. Белгілер тек осы браузерде сақталады.</p>
+            <div id="planBtns"><div class="row-btns"><button type="button" class="ghost" id="planShare" data-t="planShare">Жоспарды жіберу</button><button type="button" class="ghost" id="planIcs" data-t="planIcs">Күнтізбеге</button></div>
+            <div class="row-btns"><button type="button" class="ghost" id="planCopy" data-t="planCopy">Тізімді көшіру</button><button type="button" class="ghost" id="planReset" data-t="planReset">Белгілерді алу</button></div></div>
+          </details>
           <button type="button" class="chip-btn add" id="addRoom" data-t="addRoom">＋ Пәтерге бөлме қосу</button>
           <details class="more" id="diyBox"><summary data-t="diyTitle">Өзіңіз не істей аласыз</summary>
             <p class="muted small" data-t="diyLead">Өз қолыңызбен істейтініңізді белгілеңіз — үнемді есептейміз. Электр, сылақ, стяжка, плитка мен төбені шеберлерге қалдырған дұрыс.</p>
@@ -294,14 +303,14 @@
           <p class="tier-diff" id="tierDiff"></p>
           <p class="tier-diff" id="cityCmp"></p>
           </details>
-          <details class="more" id="quoteBox"><summary data-t="quoteTitle">Бригада бағасын тексеру</summary>
+          <details class="more" id="quoteBox"><summary data-t="quoteTitle">Шебердің сметасын тексеру</summary>
           <form class="quote" id="quote" autocomplete="off">
             <label for="quoteIn" data-t="quoteLabel">Бригада өз бағасын айтты ма? Нарықпен салыстырайық</label>
             <div class="quote-row"><input id="quoteIn" maxlength="2000" inputmode="numeric" placeholder="900 000" aria-describedby="quoteOut"><button type="submit" class="chip-btn" data-t="quoteBtn">Салыстыру</button></div>
             <p class="quote-out" id="quoteOut" role="status" hidden></p>
           </form>
           <form class="quote ql" id="ql" autocomplete="off">
-            <label for="qlIn" data-t="qlLabel">Бригада сметасы немесе ChatGPT жауабы бар ма? Мәтінін қойыңыз — әр жолын тексереміз</label>
+            <label for="qlIn" data-t="qlLabel">Шебердің сметасы бар ма? Мәтінін қойыңыз — әр жолын тексереміз</label>
             <p class="muted small ql-hint" id="qlHint" hidden data-t="vsCheckHint">Бөлме өлшемдері — сметаның басында: түзетсеңіз, көлемін де салыстырамыз.</p>
             <textarea id="qlIn" maxlength="20000" rows="6" spellcheck="false" aria-describedby="qlHint qlOut"></textarea>
             <div class="ql-btns"><button type="submit" class="chip-btn" data-t="qlBtn">Жол-жолымен тексеру</button><button type="button" class="ql-ex" id="qlEx" data-t="qlEx">Мысалмен көрсету</button></div>
@@ -336,8 +345,6 @@
             <p class="muted small" id="mlNoPhone" hidden data-t="mlNoPhone">Телефон қосыңыз — сонда Instagram мен 2GIS-ке арналған сілтемеңіз шығады.</p>
           </details>
         </details>
-        <div class="notes"><p class="muted small" id="checked"></p> <p class="muted small" data-t="notIncluded">Кірмейді: жиһаз, техника, сантехника, ескі жиһазды шығару.</p></div>
-        <div class="fb" id="fb"><span data-t="fbQ">Смета нарыққа сай ма?</span><span class="fb-btns"><button type="button" class="chip-btn" data-v="yes" aria-label="Иә" data-ta="yes">👍</button><button type="button" class="chip-btn" data-v="no" aria-label="Жоқ" data-ta="no">👎</button></span></div>
       </section>
 
       <section class="card" id="flat" hidden>
@@ -354,7 +361,7 @@
         <ul class="look-list" id="lookList"></ul>
       </details>
       <div class="actions">
-        <button type="button" class="primary" id="leadBtn"><span data-t="leadBtn">Сметаны WhatsApp‑қа жіберу</span><small data-t="leadSub">Шеберге, отбасыға не өзіңізге — бүкіл сметаға сілтемемен</small></button>
+        <button type="button" class="primary" id="leadBtn"><span data-t="leadBtn">Сметаны WhatsApp‑қа жіберу</span><small data-t="leadSub">Шеберге, отбасыға не өзіңізге</small></button>
       </div>
       <details class="actions-more"><summary data-t="shareMore">Бөлісудің басқа жолдары</summary>
         <div class="am-list">
@@ -364,25 +371,26 @@
           <button type="button" class="link video-btn" id="videoBtn" hidden><span id="videoBtnT">Ролик для TikTok и Reels</span></button>
         </div>
       </details>
-      <form id="check" class="card" autocomplete="off">
-        <h2 data-t="checkTitle">Бөлме өлшемдері</h2>
+      <form id="check" class="card" autocomplete="off"><details class="check-fold" id="checkBox" open>
+        <summary><h2 data-t="checkTitle">Бөлме өлшемдері</h2><span class="check-sum" id="checkSum"></span></summary>
         <p class="muted" id="checkHint"></p>
-        <label class="field city-field"><span data-t="city">Қала</span><select id="citySel"><option value="astana">Астана</option><option value="almaty">Алматы</option></select></label>
+        <p class="city-line" id="cityLine"><span id="cityLineT">Цены — г. Астана</span> · <button type="button" class="link" id="cityLineBtn" data-t="cityChange">өзгерту</button></p>
         <label class="field"><span data-t="room">Бөлме</span><select id="room"></select></label>
         <div class="grid3">
           <label class="field"><span data-t="width">Ені, м</span><input id="width" type="text" inputmode="decimal" autocomplete="off" spellcheck="false"></label>
           <label class="field"><span data-t="length">Ұзындығы, м</span><input id="length" type="text" inputmode="decimal" autocomplete="off" spellcheck="false"></label>
           <label class="field"><span data-t="height">Биіктігі, м</span><input id="height" type="text" inputmode="decimal" autocomplete="off" spellcheck="false"></label>
         </div>
-        <details class="more mini"><summary data-t="areaOnly">Тек ауданын білемін</summary>
-  <label class="field area-in"><span data-t="areaIn">…немесе еден ауданы, м²</span><input id="areaIn" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="12"></label>
-        </details>
         <p class="area" id="area"></p>
         <div class="field"><span data-t="condition">Жағдайы</span><div class="seg seg4" id="condSeg" role="radiogroup" aria-label="Жағдайы" data-ta="cond"></div></div>
+        <p class="muted small cond-note" id="condNote" aria-live="polite"></p>
         <button type="button" class="link have-on" id="haveOnLink" data-t="haveOnLink" hidden>Жөндеу бар ма? Жақсарту не салыстыру</button>
         <div class="field"><span data-t="scope">Не істейміз</span><div class="checks" id="scope"></div></div>
 
-        <details class="more" id="matBox"><summary data-t="matTitle">Терезе, есік, материалдар</summary>
+        <details class="more" id="matBox"><summary data-t="matTitle">Тағы: аудан, терезе, есік, материалдар</summary>
+        <details class="more mini"><summary data-t="areaOnly">Тек ауданын білемін</summary>
+  <label class="field area-in"><span data-t="areaIn">…немесе еден ауданы, м²</span><input id="areaIn" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="12"></label>
+        </details>
         <div class="grid2">
           <div class="field"><span data-t="windows">Терезе</span><div class="stepper" data-id="windows"><button type="button" data-d="-1" aria-label="−">−</button><output>1</output><button type="button" data-d="1" aria-label="+">+</button></div></div>
           <div class="field"><span data-t="doors">Есік</span><div class="stepper" data-id="doors"><button type="button" data-d="-1" aria-label="−">−</button><output>1</output><button type="button" data-d="1" aria-label="+">+</button></div></div>
@@ -400,13 +408,14 @@
           <button type="button" role="radio" data-v="paint" data-t="ceilPaint">Шпаклёвка және бояу</button>
         </div></div>
         </details>
-      </form>
+      </details></form>
       <div class="pic-more" id="picMore">
       <button type="button" class="link buy" id="buyBtn" hidden></button>
       <p class="free-note" id="freeNote" hidden></p>
       <button type="button" class="link invite-link" id="inviteLink" data-t="inviteBtn" hidden>Досыңызды шақырыңыз — +1 сурет</button>
       </div>
       <button type="button" class="link restart" id="restart" data-t="restart">Басынан бастау</button>
+      <button type="button" class="link fbk-link" data-fbk="work"><span aria-hidden="true">💬</span> <span data-t="fbkLink">Нені қосу немесе жақсарту керек?</span></button>
     </div>
     <div class="dock" id="dock" hidden>
       <button type="button" class="dock-sum" id="dockSum"><span id="dockTier"></span><b id="dockTotal"></b></button>
@@ -415,7 +424,7 @@
   </section>
 </main>
 
-<footer class="foot"><svg class="logo" aria-hidden="true" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#1f6b57"/><clipPath id="lhf"><path d="M32 12.5 52 29v20.5a2.5 2.5 0 0 1-2.5 2.5h-35a2.5 2.5 0 0 1-2.5-2.5V29z"/></clipPath><g clip-path="url(#lhf)"><rect width="32" height="64" fill="#f5f1ea"/><rect x="32" width="32" height="64" fill="#f0a073"/></g><rect x="31" y="16" width="2" height="36" fill="#1f6b57"/><circle cx="32" cy="38" r="6.5" fill="#fff" stroke="#1f6b57" stroke-width="2.5"/></svg><span data-t="footer">Фото бойынша жөндеу · сурет — мысал, дизайн-жоба емес. Бағалар жұмыспен қоса теңгеде.</span><!--legal--><nav class="foot-links" aria-label="Құжаттар" data-ta="docs"><a href="/kk/contacts/" data-t="footContacts" data-doc="contacts">Байланыс және деректемелер</a><a href="/kk/oferta/" data-t="footOferta" data-doc="oferta">Оферта</a><a href="/kk/privacy/" data-t="footPrivacy" data-doc="privacy">Құпиялылық саясаты</a><span class="card-logos" aria-label="Visa, Mastercard"><svg viewBox="0 0 60 20" width="48" height="16" role="img" aria-label="Visa"><text x="30" y="16" text-anchor="middle" font-family="Arial, sans-serif" font-weight="700" font-style="italic" font-size="18" fill="#1a1f71">VISA</text></svg><svg viewBox="0 0 38 24" width="38" height="24" role="img" aria-label="Mastercard"><circle cx="14" cy="12" r="10" fill="#eb001b"/><circle cx="24" cy="12" r="10" fill="#f79e1b" fill-opacity=".9"/><path d="M19 4.2a10 10 0 0 1 0 15.6 10 10 0 0 1 0-15.6z" fill="#ff5f00"/></svg></span></nav><!--/legal--></footer>
+<footer class="foot"><svg class="logo" aria-hidden="true" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#1f6b57"/><clipPath id="lhf"><path d="M32 12.5 52 29v20.5a2.5 2.5 0 0 1-2.5 2.5h-35a2.5 2.5 0 0 1-2.5-2.5V29z"/></clipPath><g clip-path="url(#lhf)"><rect width="32" height="64" fill="#f5f1ea"/><rect x="32" width="32" height="64" fill="#f0a073"/></g><rect x="31" y="16" width="2" height="36" fill="#1f6b57"/><circle cx="32" cy="38" r="6.5" fill="#fff" stroke="#1f6b57" stroke-width="2.5"/></svg><span data-t="footer">Фото бойынша жөндеу · сурет — мысал, дизайн-жоба емес. Бағалар жұмыспен қоса теңгеде.</span><button type="button" class="link fbk-link" data-fbk="home"><span aria-hidden="true">💬</span> <span data-t="fbkLink">Нені қосу немесе жақсарту керек?</span></button><!--legal--><nav class="foot-links" aria-label="Құжаттар" data-ta="docs"><a href="/kk/contacts/" data-t="footContacts" data-doc="contacts">Байланыс және деректемелер</a><a href="/kk/oferta/" data-t="footOferta" data-doc="oferta">Оферта</a><a href="/kk/privacy/" data-t="footPrivacy" data-doc="privacy">Құпиялылық саясаты</a><span class="card-logos" aria-label="Visa, Mastercard"><svg viewBox="0 0 60 20" width="48" height="16" role="img" aria-label="Visa"><text x="30" y="16" text-anchor="middle" font-family="Arial, sans-serif" font-weight="700" font-style="italic" font-size="18" fill="#1a1f71">VISA</text></svg><svg viewBox="0 0 38 24" width="38" height="24" role="img" aria-label="Mastercard"><circle cx="14" cy="12" r="10" fill="#eb001b"/><circle cx="24" cy="12" r="10" fill="#f79e1b" fill-opacity=".9"/><path d="M19 4.2a10 10 0 0 1 0 15.6 10 10 0 0 1 0-15.6z" fill="#ff5f00"/></svg></span></nav><!--/legal--></footer>
 
 <dialog id="zoom" class="zoom" aria-labelledby="zoomTitle">
   <div class="zoom-bar">
@@ -450,6 +459,19 @@
         <div class="restore-row"><input id="restoreCard" name="card4" autocomplete="off" inputmode="numeric" maxlength="19" pattern="[0-9]{4}" spellcheck="false" class="card4"><button type="submit" class="primary" data-t="restoreGo">Суреттерді қайтару</button></div>
         <p class="small" id="restoreMsg" role="status" aria-live="polite"></p></form></details>
   </div>
+</dialog>
+
+<dialog id="fbk" aria-labelledby="fbkTitle">
+  <form class="pay-in fbk-in" id="fbkForm" autocomplete="off" novalidate>
+    <button type="button" class="x" id="fbkClose" aria-label="Жабу" data-ta="close">×</button>
+    <h2 id="fbkTitle" data-t="fbkTitle">Нені қосу немесе жақсарту керек?</h2>
+    <textarea id="fbkText" rows="3" maxlength="1500" aria-labelledby="fbkTitle" aria-describedby="fbkErr" placeholder="Например: добавьте балкон, непонятно где…"></textarea>
+    <p class="pay-mail-err" id="fbkErr" role="alert" hidden></p>
+    <label class="fbk-l" for="fbkContact" data-t="fbkContact">Қайда жауап беру керек (міндетті емес)</label>
+    <input id="fbkContact" type="text" maxlength="120" inputmode="email" autocomplete="email" spellcheck="false" autocapitalize="off" placeholder="почта, телефон или Telegram">
+    <p class="muted small" data-t="fbkNote">Пікір бізге Telegram-ға келеді. Жеке деректерді жазудың қажеті жоқ.</p>
+    <button type="submit" class="primary fbk-send" id="fbkSend" data-t="fbkSend">Жіберу</button>
+  </form>
 </dialog>
 
 <div class="toast" id="toast" role="status" hidden></div>

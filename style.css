@@ -146,6 +146,13 @@ label.ghost:has(input:focus-visible) { outline: 3px solid var(--warm); outline-o
 .busy { position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: rgba(31, 28, 24, .45); color: #fff; font-weight: 600; text-align: center; padding: 16px; }
 .spin { width: 40px; height: 40px; border-radius: 50%; border: 4px solid rgba(255,255,255,.35); border-top-color: #fff; animation: spin 0.9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+/* r46: пока открывается прошлый расчёт — вместо примера на главной крутилка */
+html.rs #hero { display: none; }
+html.rs main::before { content: ""; display: block; width: 32px; height: 32px; margin: 28vh auto; border: 3px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
+@media (prefers-reduced-motion: reduce) { html.rs main::before { animation: none; } }
+/* r46: выбранная комната-пресет в «Смете без фото» */
+.presets .chip-btn[aria-pressed="true"] { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
+.cond-note { margin: 6px 0 0; }
 
 .row-btns { display: flex; gap: 8px; margin-top: 10px; }
 .ghost { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 44px; border: 1px solid var(--line); background: var(--surface); border-radius: 12px; font-weight: 600; font-size: 15px; cursor: pointer; padding: 8px 12px; text-align: center; }
@@ -1638,3 +1645,189 @@ a.primary.btn.photo-cta { background: var(--accent); color: var(--accent-ink); b
 .pay-contact input.bad { border-color: var(--danger, #c0392b); box-shadow: 0 0 0 1px var(--danger, #c0392b); }
 .pay-contact .small { margin: 6px 0 0; }
 .pay-mail-err { margin: 6px 0 0; color: var(--danger, #b3261e); font-size: 14px; font-weight: 600; }
+
+/* ---------- r46: город в шапке ---------- */
+/* «📍 Астана ▾»: системный список поверх кнопки — на телефоне откроется родное колесо/список */
+.city-pick { position: relative; flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 42vw; min-height: 44px; margin-left: auto; padding: 0 10px 0 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); font-size: 14px; font-weight: 600; cursor: pointer; }
+.city-pick:hover { border-color: var(--muted); }
+.city-pick:focus-within { outline: 3px solid var(--warm); outline-offset: 2px; }
+.cp-pin { width: 18px; height: 18px; flex: none; color: var(--accent-text, var(--accent)); }
+.cp-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cp-ar { width: 12px; height: 12px; flex: none; color: var(--muted); }
+.city-pick select { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; font-size: 16px; cursor: pointer; -webkit-appearance: none; appearance: none; }
+.city-pick.flash { animation: cp-flash 1.4s ease; }
+@keyframes cp-flash { 0%, 60% { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); } 100% { box-shadow: none; } }
+@media (prefers-reduced-motion: reduce) { .city-pick.flash { animation: none; border-color: var(--accent); } }
+.top .lang { flex: none; }
+/* телефон: название в две строки, чтобы город влез целиком */
+@media (max-width: 440px) {
+  .top { gap: 8px; }
+  .top .brand { gap: 7px; flex: 0 1 auto; }
+  .top .brand > span:not(.ai-tag) { white-space: normal; font-size: 13px; line-height: 1.12; overflow-wrap: normal; }
+  html[lang="kk"] .top .brand > span:not(.ai-tag) { font-size: 12px; }
+}
+/* 320–360: только название города, без значка и стрелки */
+@media (max-width: 360px) {
+  .city-pick { padding: 0 9px; max-width: 30vw; }
+  .cp-pin, .cp-ar { display: none; }
+  .top .lang button, html[lang="kk"] .top .lang button { padding: 6px 7px; min-width: 38px; }
+}
+/* крупный шрифт Android (≤259): только значок 📍 */
+@media (max-width: 259px) {
+  .city-pick { padding: 0; width: 44px; justify-content: center; }
+  .cp-pin { display: block; width: 20px; height: 20px; }
+  .cp-t, .cp-ar { display: none; }
+}
+@media print { .city-pick { display: none; } }
+.city-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; margin: 0 0 8px; font-size: 14px; color: var(--muted); }
+.city-line .link { padding: 0 2px; font-size: 14px; }
+
+/* ---------- r46: стиль картинки — плитки с примерами ---------- */
+.st-label { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.visual.no-photo .st-label { display: none; }
+.chips#styles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0 0 12px; padding: 0; overflow: visible; scroll-snap-type: none; }
+.chips#styles button { position: relative; display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; align-content: center; column-gap: 8px; min-height: 58px; padding: 5px 8px 5px 5px; border: 2px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink); font-size: 13px; font-weight: 600; line-height: 1.15; text-align: left; white-space: normal; hyphens: manual; flex: initial; }
+.chips#styles button:hover { border-color: var(--muted); }
+.chips#styles button img { grid-row: 1 / span 2; display: block; width: 44px; height: 44px; object-fit: cover; object-position: 50% 62%; border-radius: 9px; background: var(--line); }
+.chips#styles .st-n, .chips#styles .st-d { grid-column: 2; min-width: 0; }
+.chips#styles .st-d { display: none; margin-top: 2px; font-size: 12px; font-weight: 500; color: var(--muted); }
+.chips#styles button.drawn .st-d { display: block; }
+#styles button.drawn::after { content: none; }
+.chips#styles button[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--ink); }
+.chips#styles button[aria-checked="true"]::before { content: "✓"; content: "✓" / ""; position: absolute; left: 0; top: 0; z-index: 1; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-size: 12px; font-weight: 800; line-height: 1; box-shadow: 0 0 0 2px var(--surface); }
+@media (min-width: 600px) {
+  .chips#styles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .chips#styles button { grid-template-columns: minmax(0, 1fr); padding: 5px 5px 8px; text-align: center; row-gap: 5px; }
+  .chips#styles button img { grid-row: auto; width: 100%; height: auto; aspect-ratio: 4 / 3; }
+  .chips#styles .st-n, .chips#styles .st-d { grid-column: 1; }
+  .chips#styles button[aria-checked="true"]::before { left: 9px; top: 9px; width: 24px; height: 24px; font-size: 14px; }
+}
+@media print { .st-label, .chips#styles { display: none; } }
+
+/* ---------- r46: карточка «Нарисую в стиле …» — одна главная кнопка ---------- */
+.ask-btns.ask-one { display: block; }
+.ask-btns.ask-one .primary { width: 100%; }
+.ask-draw .ask-edit { display: block; margin: 4px auto 0; padding: 8px 12px; font-size: 15px; }
+/* под картинкой: «Ещё вариант» и «Другое фото» — ссылками, не второй кнопкой */
+.visual > .row-btns { justify-content: center; gap: 4px 20px; flex-wrap: wrap; margin-top: 6px; }
+.visual > .row-btns > .ghost { flex: 0 0 auto; border: 0; background: none; padding: 0 6px; color: var(--accent-text, var(--accent)); font-weight: 700; }
+.visual > .row-btns > .ghost:hover { text-decoration: underline; }
+
+/* ---------- r46: главная короче ---------- */
+/* «Посчитать без фото» — второй кнопкой под «Сфотографировать» */
+.nophoto-btn { width: 100%; margin-top: 10px; min-height: 48px; gap: 8px; font-size: 16px; border-radius: 14px; color: var(--ink); }
+.nophoto-btn svg { width: 20px; height: 20px; flex: none; color: var(--accent-text, var(--accent)); }
+.hero-more { min-width: 0; }
+.hero-more .shoot-tips { margin-top: 0; }
+@media (max-width: 999px) {
+  .hero-demo .demo { aspect-ratio: 4 / 3.2; margin: 12px 0 4px; }
+  .hero .lede { margin-bottom: 14px; }
+}
+@media (min-width: 1000px) {
+  .hero-top { grid-template-rows: auto auto; row-gap: 8px; }
+  .hero-demo { grid-column: 2; grid-row: 1 / span 2; }
+  .hero-more { grid-column: 1; grid-row: 2; align-self: start; }
+  .nophoto-btn { width: auto; padding: 0 22px; }
+}
+/* свёрнутые разделы: одна строка-заголовок, по нажатию — содержимое */
+details.fold { margin-top: 10px; background: var(--card); border-radius: 14px; box-shadow: var(--shadow); }
+details.fold:first-of-type { margin-top: 20px; }
+details.fold > summary { position: relative; display: flex; align-items: center; min-height: 52px; padding: 8px 44px 8px 16px; list-style: none; cursor: pointer; }
+details.fold > summary::-webkit-details-marker { display: none; }
+details.fold > summary::after { content: ""; position: absolute; right: 18px; top: 50%; width: 9px; height: 9px; margin-top: -7px; border-right: 2px solid var(--accent); border-bottom: 2px solid var(--accent); transform: rotate(45deg); transition: transform .2s; }
+details.fold[open] > summary::after { transform: rotate(-135deg); margin-top: -2px; }
+details.fold > summary h2, .how.fold > summary h2, .faq-fold > summary h2, .prices-fold > summary h2, .gallery.fold > summary h2 { margin: 0; font-size: 17px; line-height: 1.25; letter-spacing: 0; font-weight: 700; }
+details.fold > summary:focus-visible { outline: 3px solid var(--warm); outline-offset: 2px; border-radius: 14px; }
+details.fold > :not(summary) { margin-left: 16px; margin-right: 16px; }
+details.fold > :last-child { margin-bottom: 16px; }
+.how.fold { margin-top: 20px; }
+.how.fold li { box-shadow: none; background: var(--bg); padding: 12px; }
+.gallery.fold > p { margin-top: 0; }
+.prices-fold > .prices.card { box-shadow: none; background: none; padding: 0; margin: 0 16px 16px; border: 0; }
+.prices-fold #priceTable > h2:first-child { display: none; } /* заголовок — в строке раздела */
+.faq-fold > .faq { margin: 0 16px 16px; }
+.faq-fold .faq > h2 { display: none; }
+.faq-fold .faq details { box-shadow: none; border: 1px solid var(--line); }
+@media (prefers-reduced-motion: reduce) { details.fold > summary::after { transition: none; } }
+@media print { details.fold { box-shadow: none; } }
+/* ссылки на страницы с ценами — компактно, в две колонки */
+.hero .seo-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 16px; margin: 14px 0 0; font-size: 14px; }
+.hero .seo-links a { display: inline-flex; align-items: center; min-height: 44px; }
+/* финальный призыв — короче */
+.hero > section.final { margin-top: 18px; padding: 16px; }
+.final h2 { font-size: 19px; margin: 0; }
+.final .muted { display: none; }
+/* телефон: пример «до/после» сразу под кнопками, советы, «Ещё: квартира…» и галочки — под ним */
+@media (max-width: 999px) { .hero-top > .hero-more { order: 2; } }
+.prices-fold .seo-links { display: flex; flex-direction: column; align-items: flex-start; gap: 0; margin: 0 16px 12px; font-size: 15px; }
+.prices-fold .seo-links a { display: inline-flex; align-items: center; min-height: 44px; }
+
+/* ---------- r46: расчёт короче ---------- */
+/* размеры: с фото — одна строка «Размеры комнаты ⌄ / 3,4 × 4,2 м · старый ремонт» */
+.check-fold > summary { position: relative; display: block; min-height: 44px; padding-right: 36px; list-style: none; cursor: pointer; }
+.check-fold > summary::-webkit-details-marker { display: none; }
+.check-fold > summary::after { content: ""; position: absolute; right: 6px; top: 50%; width: 9px; height: 9px; margin-top: -7px; border-right: 2px solid var(--accent); border-bottom: 2px solid var(--accent); transform: rotate(45deg); transition: transform .2s; }
+.check-fold[open] > summary::after { transform: rotate(-135deg); margin-top: -2px; }
+.check-fold > summary h2 { margin: 0; }
+.check-fold > summary:focus-visible { outline: 3px solid var(--warm); outline-offset: 4px; border-radius: 8px; }
+.check-sum { display: block; margin-top: 2px; font-size: 15px; font-weight: 600; color: var(--muted); }
+.check-sum:empty, .check-fold[open] .check-sum { display: none; }
+.check-fold[open] > summary { margin-bottom: 8px; }
+@media (prefers-reduced-motion: reduce) { .check-fold > summary::after { transition: none; } }
+@media print { #check { display: none; } }
+/* «Из чего складывается сумма» — свёрнуто; заголовок полоски — в строке раздела */
+.sum-box .st-head { display: none; }
+.sum-box .monthly { margin-top: 10px; }
+@media print { #sumBox { display: block !important; } #sumBox::details-content { content-visibility: visible; display: block; } }
+/* уровни на телефоне: выбранный — крупно со сроком, остальные — строкой «Эконом … 392 000 ₸» */
+@media (max-width: 1199px) {
+  .tier:not([aria-pressed="true"]) { padding-top: 8px; padding-bottom: 8px; min-height: 48px; }
+  .tier:not([aria-pressed="true"]) .h, .tier:not([aria-pressed="true"]) .d, .tier:not([aria-pressed="true"]) .pm { display: none; }
+  .tier:not([aria-pressed="true"]) .p { font-size: 17px; font-weight: 700; }
+  .tier[aria-pressed="true"] .p { font-size: 24px; }
+  .tier[aria-pressed="true"] .pm { display: none; }
+}
+.visual.no-photo .chips#styles { display: none; }
+#budget.wait #sumBox { display: none !important; }
+/* без фото: быстрые размеры — компактнее */
+@media (max-width: 480px) { .presets .chip-btn { min-height: 44px; padding: 6px 10px; font-size: 14px; } .presets { gap: 6px; } }
+/* подвал главной на телефоне — плотнее */
+@media (max-width: 600px) { .foot { gap: 2px; padding: 18px 12px 24px; } }
+/* «Купить ещё картинки» и «Пригласить друга» — одной строкой, пояснение над ними */
+.pic-more { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; column-gap: 18px; row-gap: 0; }
+.pic-more > .free-note { order: -1; flex-basis: 100%; margin: 4px 0 0; font-size: 13px; }
+.pic-more .buy, .pic-more .invite-link { margin: 0; }
+.sum-box .fb { margin-top: 10px; }
+
+/* ---------- r46: отзыв «Что добавить или улучшить?» ---------- */
+.fbk-link { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 4px auto 0; font-weight: 600; }
+.foot .fbk-link { margin: 0; font-size: 14px; color: var(--accent-text, var(--accent)); }
+body:has(#work:not([hidden])) .foot .fbk-link { display: none; } /* в расчёте ссылка — над подвалом */
+#fbk { width: min(440px, calc(100vw - 24px)); }
+.fbk-in h2 { margin: 0 44px 12px 0; }
+#fbk .x { position: absolute; top: 10px; right: 10px; }
+.fbk-in textarea, .fbk-in input { display: block; width: 100%; box-sizing: border-box; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font: inherit; font-size: 16px; background: var(--surface); color: var(--ink); }
+.fbk-in textarea { min-height: 84px; resize: vertical; }
+.fbk-in input { min-height: 46px; }
+.fbk-in textarea:focus-visible, .fbk-in input:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+.fbk-l { display: block; margin: 12px 0 6px; font-size: 14px; font-weight: 600; }
+.fbk-in .small { margin: 8px 0 12px; }
+.fbk-send { width: 100%; min-height: 50px; }
+.fbk-send:disabled { opacity: .6; cursor: progress; }
+#fbk .toast { position: static; transform: none; left: auto; right: auto; bottom: auto; width: auto; max-width: none; margin: 12px 18px 16px; }
+@media print { .fbk-link { display: none !important; } }
+/* 320–360: плитки стилей — картинка меньше, название не рвётся по слогам без нужды */
+@media (max-width: 360px) {
+  .chips#styles button { grid-template-columns: 36px minmax(0, 1fr); column-gap: 6px; padding: 4px 6px 4px 4px; font-size: 12.5px; min-height: 52px; }
+  .chips#styles button img { width: 36px; height: 36px; border-radius: 8px; }
+}
+/* компьютер: советы, «Ещё: квартира…» и галочки — под кнопками слева, выровнены как раньше */
+@media (min-width: 1000px) {
+  .hero-more .more-ways { margin-left: 0; text-align: left; }
+  .hero-more .shoot-tips { margin-left: 0; } .hero-more .shoot-tips > summary { justify-content: flex-start; } .hero-more .more-ways > summary { padding-left: 0; }
+  .hero-more .zhk-pick { margin-left: 0; }
+  .hero-more .flat-quick, .hero-more .alt-links, .hero-more .trust { justify-content: flex-start; }
+  .hero-more .flat-quick > span { text-align: left; }
+  .hero-top { align-items: start; }
+  .hero-main { align-self: end; }
+}

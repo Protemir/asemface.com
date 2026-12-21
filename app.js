@@ -150,10 +150,11 @@ function applyLang() {
   if ($("#brandForm")) renderBrand(false);
   if ($("#qlOut") && !$("#qlOut").hidden) checkQuoteLines();
   $("#room").innerHTML = ROOMS.map((r) => `<option value="${r}">${L.rooms[r]}</option>`).join("");
-  if ($("#citySel")) { $("#citySel").innerHTML = cityOptions(S.lang).map((c) => `<option value="${c.id}">${esc(S.lang === "kk" ? c.kk : c.ru)}</option>`).join(""); $("#citySel").value = cityId(S.inp.city); }
+  if ($("#citySel")) { $("#citySel").innerHTML = cityOptions(S.lang).map((c) => `<option value="${c.id}">${esc(S.lang === "kk" ? c.kk : c.ru)}</option>`).join(""); $("#citySel").value = cityId(S.inp.city); cityPickRender(); }
   $("#room").value = S.inp.room;
   $("#condSeg").innerHTML = CONDS.map((c) => `<button type="button" role="radio" data-v="${c}">${L.conds[c]}</button>`).join("");
-  $("#styles").innerHTML = STYLES.map((s) => `<button type="button" role="radio" data-v="${s}">${L.styles[s]}</button>`).join("");
+  // r46: стиль — плитка с картинкой-примером; выбранный — рамка и галочка, нарисованный — «готова»
+  $("#styles").innerHTML = STYLES.map((s) => `<button type="button" role="radio" data-v="${s}"><img src="/style-${s}.webp" alt="" width="600" height="800" decoding="async"><span class="st-n">${(L.stylesTile || L.styles)[s]}</span><span class="st-d">${esc(L.styleDrawn || "")}</span></button>`).join("");
   $("#presets").innerHTML = L.presets.map(([room, w, l]) => `<button type="button" class="chip-btn" data-room="${room}" data-w="${w}" data-l="${l}">${L.rooms[room]} ${fmtNum(w * l)} м²</button>`).join("");
   buildScope();
   syncForm();
@@ -181,6 +182,10 @@ function applyLang() {
 }
 function renderFb() { if (S.fbDone) $("#fb").textContent = t().fbThanks; }
 // подсказка над размерами: из фото или из присланной сметы
+// r46: размеры с фото — одной строкой (ИИ уже оценил), без фото / квартира / ошибка анализа — открыты; новое фото снова сворачивает
+function checkFold() { const d = $("#checkBox"); if (!d) return; const m = S.photo && !S.manual && !S.manualMode && !S.shared && !S.dimsGuess ? "p" + S.gen : "f"; if (d.dataset.m !== m) { d.dataset.m = m; d.open = m === "f"; } checkSumRender(); }
+function checkSumRender() { const e = $("#checkSum"); if (!e) return; const L = t(), i = S.inp || {}, c = L.conds?.[i.condition] || ""; e.textContent = (i.width && i.length ? `${fmtNum(i.width)} × ${fmtNum(i.length)} м` : "") + (c ? " · " + c.charAt(0).toLowerCase() + c.slice(1) : ""); }
+function openCheck() { const d = $("#checkBox"); if (d && !d.open) d.open = true; }
 const setHint = () => {
   const L = t();
   const ex = S.shared && S.example, own = S.shared && S.ownLink;
@@ -195,6 +200,7 @@ const setHint = () => {
   $("#shareBtn").textContent = S.photo ? L.share : L.shareEstimate;
   $("#sharedBox")?.classList.toggle("manual", !!S.manualMode && !S.shared && !S.photo); // круг 45 №8: выбрали «без фото» — кнопка фото второстепенная
   flatHead();
+  checkFold();
 };
 // круг 45 №7: квартира без фото — наверху сводка квартиры, а не «Смета без фото» с пресетами одной комнаты
 function flatHead() {
@@ -213,13 +219,22 @@ function buildScope() {
 }
 
 // ---------- форма ----------
+// r46: город — в шапке (список поверх кнопки «Астана ▾»); в форме — строка «Цены — г. Астана · изменить»
+function cityPickRender() {
+  const s = $("#citySel"), o = s && s.options[s.selectedIndex]; if (!o) return;
+  if ($("#cityPickT")) $("#cityPickT").textContent = o.textContent;
+  if ($("#cityLineT") && t().cityLine) $("#cityLineT").textContent = t().cityLine(o.textContent);
+}
 function syncForm() {
   const i = S.inp;
   $("#room").value = i.room;
   $("#width").value = dn(i.width); $("#length").value = dn(i.length); $("#height").value = dn(i.height);
   for (const st of document.querySelectorAll(".stepper")) st.querySelector("output").textContent = i[st.dataset.id];
-  if ($("#citySel")) $("#citySel").value = cityId(i.city); setSeg("#condSeg", i.condition);
+  if ($("#citySel")) $("#citySel").value = cityId(i.city); cityPickRender(); setSeg("#condSeg", i.condition);
   { const bb = $("#condSeg [data-v=bare]"); if (bb) bb.textContent = condLabel("bare", i); }
+  // r46: какая комната-пресет выбрана — видно; под «Состоянием» — какие работы оно отмечает
+  presetMark();
+  if ($("#condNote")) $("#condNote").textContent = t().condNote ? t().condNote(i.condition, i.room) : "";
   const sc = { ...defaultScope(i), ...(i.scope || {}) };
   setSeg("#wallSeg", sc.wallFinish);
   setSeg("#ceilSeg", sc.ceilingType);
@@ -263,8 +278,10 @@ function orderPanel() {
   if (S.manualMode && !S.photo) { if (ck.nextElementSibling !== bd) bd.before(ck); }
   else if (am.nextElementSibling !== ck) am.after(ck);
 }
+// r46: выбранная комната-пресет видна (и гаснет, когда размеры поменяли руками)
+function presetMark() { const i = S.inp; for (const b of document.querySelectorAll("#presets button")) b.setAttribute("aria-pressed", String(b.dataset.room === i.room && Math.abs(+b.dataset.w - i.width) < 0.01 && Math.abs(+b.dataset.l - i.length) < 0.01)); }
 function recalc() {
-  orderPanel();
+  orderPanel(); presetMark();
   if (!S.prices) return;
   if (S.flatEdit && !S.photo) {
     const i = S.flat.findIndex((f) => f.id === S.flatEdit);
@@ -288,6 +305,7 @@ function recalc() {
 
 function renderBudget() {
   const L = t();
+  checkSumRender();
   { const fo = flatOn() && S.results, h = $("#budget h2"), n = $("#budgetFlatNote");
     if (h) h.textContent = fo ? L.flatRoomBudget(`${L.rooms[S.inp.room] || ""} ${fmtNum(S.results[S.tier].geo.floor)} м²`) : L.budgetTitle;
     if (n) { n.hidden = !fo; n.textContent = fo ? L.budgetFlatNote(L.flatTitle) : ""; } }
@@ -878,7 +896,7 @@ function setPhoto(p, restored = false) {
     // r45 logic №5: своё фото после чужой ссылки — свой город (выбранный в списке, иначе по адресу), а не город ссылки
     let c = null; try { c = localStorage.getItem(CITY_KEY); } catch {}
     if (CITY[c]) S.inp.city = c; else if (S.geoCity) S.inp.city = S.geoCity;
-    if ($("#citySel")) $("#citySel").value = cityId(S.inp.city); } }
+    if ($("#citySel")) $("#citySel").value = cityId(S.inp.city); cityPickRender(); } }
   if (!restored) delete S.inp.whitebox; // «предчистовая» из ЖК — не про эту комнату; после F5 / «Вернуться к расчёту» — та же комната, флаг из анализа держим (r45 logic №1)
   S.manualMode = false; S.flatEdit = null; S.sharedStart = null; S.sharedNoStart = false; S.openPlan = false; dropToast(); // дата из чужой ссылки с планом к своему фото не относится
   $(".visual").classList.remove("no-photo");
@@ -1309,8 +1327,8 @@ function renderAsk(scroll = false) {
   const warn = (["partial", "dark", "bright", "small", "blurry", "people"].includes(S.photoQ) && L.photoWarn[S.photoQ] ? `<p class="ask-warn" role="alert">${escA(L.photoWarn[S.photoQ])} <button type="button" class="link" data-a="photo">${escA(L.askNewPhoto)}</button></p>` : "");
   const err = S.askErr && S.askErr.gen === S.gen && S.askErr.k === rk ? `<p class="ask-warn ask-err" role="alert">${escA(S.askErr.s)}</p>` : ""; // круг 45: сбой рисования — в карточке, тост закрывал «Да, нарисовать»
   const items = askItems(), keepNote = items.some(([, b]) => b === L.askKeep) ? `<p class="ask-note">${escA(L.askKeepNote)}</p>` : ""; // ИИ держит то, что хорошо видно; закрытое мебелью может додумать
-  el.innerHTML = `<h3 id="askDrawH">${escA(S.ask?.again ? L.drawTitleAgain : L.drawTitle)}</h3>${warn}<dl>${items.map(([a, b], j) => { const v = String(b || ""), V = v.charAt(0).toUpperCase() + v.slice(1); return `<div><dt>${escA(a)}</dt><dd>${j === 0 && !S.ask?.again ? `<button type="button" class="link ask-style" data-a="style">${escA(V)}</button>` : escA(V)}</dd></div>`; }).join("")}</dl>${keepNote}${err}
-    <div class="ask-btns"><button type="button" class="primary" data-a="go">${escA(L.askGo)}${cost ? `<small>${escA(cost)}</small>` : ""}</button><button type="button" class="ghost" data-a="edit">${escA(L.askEdit)}</button></div>`;
+  el.innerHTML = `<h3 id="askDrawH">${escA(S.ask?.again ? L.drawTitleAgain : L.drawStyleTitle ? L.drawStyleTitle(L.styles[S.style] || S.style) : L.drawTitle)}</h3>${warn}<dl>${items.filter((x, j) => j > 0 || S.ask?.again).map(([a, b]) => { const v = String(b || ""), V = v.charAt(0).toUpperCase() + v.slice(1); return `<div><dt>${escA(a)}</dt><dd>${escA(V)}</dd></div>`; }).join("")}</dl>${keepNote}${err}
+    <div class="ask-btns ask-one"><button type="button" class="primary" data-a="go">${escA(S.ask?.again ? L.askGoAgain || L.askGo : L.askGoStyle || L.askGo)}${cost ? `<small>${escA(cost)}</small>` : ""}</button></div><button type="button" class="link ask-edit" data-a="edit">${escA(L.askEdit)}</button>`;
   refocus();
   if (scroll && innerWidth < 1000) requestAnimationFrame(() => { const r = el.getBoundingClientRect(); if (r.bottom > innerHeight - 90 || r.top < 60) el.scrollIntoView({ behavior: SM(), block: "center" }); });
   // компьютер: нижней панели нет — подводим к карточке, иначе «Да, нарисовать» оказывалось под краем окна (круг 45)
@@ -1330,9 +1348,9 @@ function askAct(e) {
     render(S.style, again, undefined, true);
     setTimeout(() => { if (!$("#pay").open) S.payFromAsk = false; }, 3000);
   }
-  else if (a === "edit") { track("ask_edit"); const iv = improveView(); if (!iv && $("#matBox")) $("#matBox").open = true; /* пол, стены и потолок из карточки — сразу под галочками (круг 44) */ const tgt = iv ? $("#have") : $("#scope")?.closest(".field") || $("#check"); tgt?.scrollIntoView({ behavior: SM(), block: "start" }); tgt?.querySelector("input:not([disabled]), button:not([disabled])")?.focus({ preventScroll: true }); }
+  else if (a === "edit") { track("ask_edit"); const iv = improveView(); if (!iv) openCheck(); if (!iv && $("#matBox")) $("#matBox").open = true; /* пол, стены и потолок из карточки — сразу под галочками (круг 44) */ const tgt = iv ? $("#have") : $("#scope")?.closest(".field") || $("#check"); tgt?.scrollIntoView({ behavior: SM(), block: "start" }); tgt?.querySelector("input:not([disabled]), button:not([disabled])")?.focus({ preventScroll: true }); }
   else if (a === "retryAn") retryAnalyze(); // круг 45: карточка «Нет интернета»
-  else if (a === "dims") { const c = $("#check"); c?.scrollIntoView({ behavior: SM(), block: "start" }); $("#width")?.focus({ preventScroll: true }); }
+  else if (a === "dims") { openCheck(); const c = $("#check"); c?.scrollIntoView({ behavior: SM(), block: "start" }); $("#width")?.focus({ preventScroll: true }); }
   else if (a === "photo") { track("ask_photo"); if (newPhotoOk()) $("#file2").click(); }
   else if (a === "room") { // «Что на фото?» после неудачного анализа: комнату выбрали — дальше обычная карточка «Нарисую так»
     const v = e.target.closest("[data-v]")?.dataset.v, sel = $("#room"); if (!v || !sel) return;
@@ -2026,10 +2044,32 @@ async function sendEstimate() {
   catch { toast(t().copyFail); }
 }
 
+// ---------- r46: отзыв «Что добавить или улучшить?» → POST /api/feedback (приходит в Telegram) ----------
+function fbkWhere() { return !$("#hero").hidden ? "главная" : S.flat?.length > 1 && !S.photo ? "квартира" : S.photo ? "картинка" : "смета"; }
+function openFeedback() {
+  const d = $("#fbk"); if (!d || d.open) return;
+  const L = t(); track("feedback_open");
+  $("#fbkText").placeholder = L.fbkPh || ""; $("#fbkContact").placeholder = L.fbkContactPh || ""; $("#fbkErr").hidden = true;
+  d.showModal(); setTimeout(() => $("#fbkText")?.focus({ preventScroll: true }), 0);
+}
+async function sendFeedback(e) {
+  e?.preventDefault();
+  if (sendFeedback.busy) return; // двойное нажатие — один запрос
+  const L = t(), ta = $("#fbkText"), text = ta.value.trim(), contact = $("#fbkContact").value.trim().slice(0, 120), err = $("#fbkErr");
+  if (text.length < 3) { err.textContent = L.fbkShort; err.hidden = false; ta.focus(); return; }
+  err.hidden = true; sendFeedback.busy = true; const btn = $("#fbkSend"); btn.disabled = true;
+  let st = 0;
+  try { const r = await fetch(API + "/api/feedback", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: text.slice(0, 1500), ...(contact ? { contact } : {}), lang: S.lang, where: fbkWhere() }) }); st = r.ok ? ((await r.json().catch(() => ({})))?.ok ? 200 : 500) : r.status; }
+  catch { st = 0; }
+  finally { sendFeedback.busy = false; btn.disabled = false; }
+  if (st === 200) { ta.value = ""; $("#fbk").close(); toast(L.fbkThanks); return; } // текст стираем только после успеха
+  toast(st === 429 ? L.fbkLimit : L.fbkFail);
+}
 function printEstimate() {
   if (!S.results) return;
   const d = $("#details");
   if (d.hidden) { d.hidden = false; renderDetails(); $("#toggleDetails").textContent = t().hideDetails; }
+  if ($("#sumBox")) $("#sumBox").open = true; // r46: дата цен и «что не входит» — в печать
   window.print();
 }
 
@@ -2829,13 +2869,13 @@ function renderBuy() {
   // бесплатная картинка дня — на виду: есть сегодня или «новая завтра» (повод вернуться)
   const n = $("#freeNote"), c = S.credit;
   n.hidden = b.hidden || (c.credits || 0) > 0 || c.freeWhy === "off";
-  if (!n.hidden) n.textContent = c.freeLeft > 0 ? t().freeToday : c.freeWhy === "site" ? t().freeSite : c.freeWhy === "ip" ? t().freeHeroIp : t().freeTomorrow;
+  if (!n.hidden) n.textContent = c.freeLeft > 0 ? (typeof t().freeToday === "function" ? t().freeToday(c.freeLeft) : t().freeToday) : c.freeWhy === "site" ? t().freeSite : c.freeWhy === "ip" ? t().freeHeroIp : t().freeTomorrow;
   const noInv = !c || !c.canInvite || !c.invite || (c.refs || 0) >= (c.refMax || 5); // приглашать можно, когда сам уже рисовал; месячный предел — кнопку прячем
   $("#inviteLink").hidden = n.hidden || c.freeLeft > 0 || noInv;
   // на первом экране — до фото: человек сразу знает, есть ли сегодня бесплатная картинка
   const fh = $("#freeHero") || {};
   fh.hidden = !c || ((c.credits || 0) <= 0 && c.freeWhy === "off") || !$("#aiBanner").hidden;
-  if (!fh.hidden) { fh.textContent = (c.credits || 0) > 0 ? t().freeHeroBal(c.credits) : c.freeLeft > 0 ? t().freeHeroOk : c.freeWhy === "site" ? t().freeHeroSite : c.freeWhy === "ip" ? t().freeHeroIp : t().freeHeroUsed; fh.classList?.toggle("ok", c.freeLeft > 0 || (c.credits || 0) > 0); }
+  if (!fh.hidden) { fh.textContent = (c.credits || 0) > 0 ? t().freeHeroBal(c.credits) : c.freeLeft > 0 ? (typeof t().freeHeroOk === "function" ? t().freeHeroOk(c.freeLeft) : t().freeHeroOk) : c.freeWhy === "site" ? t().freeHeroSite : c.freeWhy === "ip" ? t().freeHeroIp : t().freeHeroUsed; fh.classList?.toggle("ok", c.freeLeft > 0 || (c.credits || 0) > 0); }
   $("#inviteBtn").hidden = noInv;
 }
 // окно оплаты закрыли — если открыли его из «Да, нарисовать», фокус возвращаем на эту кнопку (круг 45: уходил на фото)
@@ -3838,7 +3878,7 @@ function bind() {
     const ed = e.target.closest(".fl-edit");
     if (ed) {
       if (S.photo) {
-        if (String(S.roomId) === ed.dataset.edit) { const w = $("#width"); w?.scrollIntoView({ behavior: SM(), block: "center" }); w?.focus({ preventScroll: true }); return; }
+        if (String(S.roomId) === ed.dataset.edit) { openCheck(); const w = $("#width"); w?.scrollIntoView({ behavior: SM(), block: "center" }); w?.focus({ preventScroll: true }); return; }
         return toast(t().flatEditPhoto);
       }
       flushSaves();
@@ -3850,7 +3890,7 @@ function bind() {
       S.inp = JSON.parse(JSON.stringify(f.inp)); S.roomId = S.flatEdit = f.id;
       $("#areaIn").value = "";
       if (!S.manualMode) startManual(true); else { buildScope(); syncForm(); recalc(); }
-      $("#check").scrollIntoView({ behavior: SM(), block: "start" }); focusHead("#check h2");
+      openCheck(); $("#check").scrollIntoView({ behavior: SM(), block: "start" }); focusHead("#check h2");
       return;
     }
     const b = e.target.closest(".rm"); if (!b) return;
@@ -3938,6 +3978,7 @@ function bind() {
     // с клавиатуры: вопрос появился выше кнопки — фокус на «Да, нарисовать», иначе Tab уходил вперёд мимо него (круг 47)
     if (e.detail === 0) setTimeout(() => { const g = $('#askDraw [data-a="go"]'); if (g && !$("#askDraw").hidden) g.focus(); }, 0); };
   $("#styles").onclick = (e) => { const b = e.target.closest("button"); if (b) { track("style"); render(b.dataset.v); } };
+  if ($("#cityLineBtn")) $("#cityLineBtn").onclick = () => { const s = $("#citySel"), p = $("#cityPick"); s.focus({ preventScroll: true }); if (p) { p.classList.remove("flash"); void p.offsetWidth; p.classList.add("flash"); } try { s.showPicker?.(); } catch {} }; // r46: город — в шапке
   $("#citySel").onchange = (e) => { S.inp.city = cityId(e.target.value); S.cityPicked = true; try { localStorage.setItem(CITY_KEY, S.inp.city); } catch {} if (S.flat.length && (S.flatEdit || (S.photo && S.flat.some((f) => f.id === S.roomId))) && !S.shared) { S.flat.forEach((f) => (f.inp.city = S.inp.city)); saveFlat(); } syncForm(); recalc(); }; // r45 logic №4: отдельное фото (не в квартире) сохранённую квартиру не переносит
   $("#condSeg").onclick = (e) => {
     const b = e.target.closest("button"); if (!b) return;
@@ -4154,32 +4195,7 @@ function bind() {
     waEstimate();
   };
   $("#noPhotoBtn").onclick = () => { if (!keepLast()) return; startManual(); focusHead(); };
-  // «Проверить ответ ChatGPT»: прошлый расчёт или смета без фото → открытая сверка по строчкам, курсор в поле
-  if ($("#vsCheck")) $("#vsCheck").onclick = async () => { // старая страница из кэша — без кнопки, скрипт не падает
-    if (S.vsBusy) return; S.vsBusy = true;
-    try {
-      track("vs_check");
-      const lb = $("#lastBack"); let had = false;
-      if (lb && !lb.hidden) { lb.hidden = true; had = await restore(); }
-      if (!had) startManual(false, true);
-      const g0 = S.gen, m0 = S.manualMode;
-      for (let i = 0; i < 300 && !S.results; i++) await new Promise((r) => setTimeout(r, 100)); // цены ещё грузятся (медленная сеть — до 30 с)
-      if (S.gen !== g0 || S.manualMode !== m0 || S.analyzing || $("#work").hidden || document.querySelector("dialog[open]")) return;
-      for (let d = $("#quoteBox"); d; d = d.parentElement?.closest("details")) d.open = true; // сверка лежит внутри «Ещё»
-      await Promise.race([Promise.all(["#imgBefore", "#imgAfter"].map((s) => $(s)?.src && $(s).decode ? $(s).decode().catch(() => {}) : null)), new Promise((r) => setTimeout(r, 1500))]);
-      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-      const ql = $("#ql"), off = () => Math.abs(ql.getBoundingClientRect().top - (parseFloat(getComputedStyle(ql).scrollMarginTop) || 0)) > 24;
-      ql.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
-      $("#qlIn").focus({ preventScroll: true });
-      if ($("#qlHint")) $("#qlHint").hidden = had; // смета без фото: размеры по умолчанию — подсказываем поправить (тост закрыл бы кнопки на маленьком экране)
-      let moved = false; const stop = () => { moved = true; }; addEventListener("wheel", stop, { once: true, passive: true }); addEventListener("touchstart", stop, { once: true, passive: true });
-      // плавная прокрутка не догоняет, если выше ещё дорастают блоки сметы: докручиваем без анимации
-      for (let i = 0; i < 4; i++) { await new Promise((r) => setTimeout(r, 450)); if (moved || !off()) break; ql.scrollIntoView({ block: "start" }); }
-      removeEventListener("wheel", stop); removeEventListener("touchstart", stop);
-    } finally { S.vsBusy = false; }
-  };
-  // «Чем лучше ChatGPT?» с первого экрана — к блоку сравнения
-  if ($("#vsBtn")) $("#vsBtn").onclick = () => { track("vs_open"); const h = $("#vsTitle"); h.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }); h.tabIndex = -1; h.focus({ preventScroll: true }); };
+  // r46: блок «Чем лучше ChatGPT» и кнопка «Проверить ответ ChatGPT» убраны с главной; сверка сметы по строчкам — в «Ещё» → «Проверить смету мастера»
   // старая страница из кэша сервис-воркера с новым app.js: этих блоков нет — привязки пропускаем, а не валим всё приложение
   if ($("#have") && $("#viewSeg") && $("#haveImpBtn") && $("#haveDesign")) {
   if ($("#gradeBtn")) $("#gradeBtn").onclick = () => { S.gradeFocus = true; track("grade_btn"); $("#file").click(); };
@@ -4203,7 +4219,7 @@ function bind() {
     const go = (n) => { const h = $("#have"); if (h && !h.hidden) { h.scrollIntoView({ block: "start" }); $("#haveTabCmp")?.focus({ preventScroll: true }); } else if (n < 60) setTimeout(() => go(n + 1), 100); };
     requestAnimationFrame(() => go(0));
   };
-  $("#haveOff").onclick = () => { setHave(false); $("#condSeg button[aria-checked=true]")?.focus(); };
+  $("#haveOff").onclick = () => { setHave(false); openCheck(); $("#condSeg button[aria-checked=true]")?.focus(); };
   $("#haveOnLink").onclick = () => { setHave(true); $("#have")?.scrollIntoView({ behavior: SM(), block: "start" }); $(S.haveTab === "compare" ? "#haveTabCmp" : "#haveTabImp")?.focus({ preventScroll: true }); };
   $("#have").querySelector(".have-tabs").onclick = (e) => {
     const b = e.target.closest("button"); if (!b) return;
@@ -4317,6 +4333,13 @@ function bind() {
   }
   $("#brandOff").onclick = () => { S.brand = null; try { localStorage.removeItem(BRAND_KEY); } catch {} renderBrand(); if (S.results) renderBudget(); };
   $("#payClose").onclick = () => $("#pay").close();
+  if ($("#fbk")) { // r46: отзыв; старая страница из кэша без окна — пропускаем
+    document.addEventListener("click", (e) => { if (e.target.closest?.(".fbk-link")) openFeedback(); });
+    $("#fbkClose").onclick = () => $("#fbk").close();
+    $("#fbkForm").addEventListener("submit", sendFeedback);
+    $("#fbkText").addEventListener("input", () => { $("#fbkErr").hidden = true; });
+    $("#fbk").addEventListener("click", (e) => { const d = $("#fbk"); if (e.target !== d || !e.isTrusted) return; const r = d.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close(); });
+  }
   // тап мимо окна (по затемнению) — закрыть, как крестик и Escape (круг 44)
   $("#pay").addEventListener("click", (e) => { const d = $("#pay"); if (e.target !== d || !e.isTrusted) return; const r = d.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close(); });
   $("#packs").onclick = (e) => { const b = e.target.closest("[data-pack]"); if (b) pickPack(b.dataset.pack); };
@@ -4476,6 +4499,7 @@ if (!openShared()) {
   if (!flatHash || (hp && !confirm(t().openConfirm))) { flatHash = null; if (wentHome) showLastBack(); else S.restoreP = restore(); } // restoreP: тост возврата с оплаты ждёт восстановления комнаты (иначе setPhoto его гасил, r41 pay №5)
 } // restore асинхронный — иначе старое фото перекрыло бы квартиру
 else if (S.linkCut) setTimeout(() => toast(t().linkCut), 400);
+Promise.resolve(S.restoreP).catch(() => {}).finally(() => requestAnimationFrame(() => document.documentElement.classList.remove("rs"))); // r46: снять крутилку — расчёт или главная уже на месте
 renderSaves();
 if (/^#(flat|zhk|fl)=/.test(location.hash) && (() => { try { localStorage.setItem("remont:t", "1"); localStorage.removeItem("remont:t"); return true; } catch { return false; } })()) history.replaceState(null, "", location.pathname + location.search);
 if (flatHash) try {
