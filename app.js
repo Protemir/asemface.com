@@ -2454,7 +2454,7 @@ function addRoom() {
     S.roomId = S.flatEdit = Date.now();
     S.flat.push({ id: S.roomId, inp });
     saveFlat(); save(); renderBudget(); toast(t().roomAddedEdit); track("flat_add"); // save: иначе F5 сразу после «добавить» правил прежнюю комнату (круг 44)
-    $("#flat").scrollIntoView({ behavior: SM(), block: "nearest" }); focusHead("#flat h2"); // фокус — туда, куда прокрутили (кнопка уехала за экран)
+    flatFlash(); focusHead("#flat h2"); // фокус — туда, куда прокрутили (кнопка уехала за экран)
     return;
   }
   const i = S.flat.findIndex((f) => f.id === S.roomId);
@@ -2480,7 +2480,14 @@ function addRoom() {
     if (hallInFlat() && ({ ...defaultScope(S.inp), ...(S.inp.scope || {}) }).doors) { S.inp.scope = { ...defaultScope(S.inp), ...(S.inp.scope || {}), doors: false }; buildScope(); saveFlat(); recalc(); }
   }
   saveFlat(); renderBudget();
-  $("#flat").scrollIntoView({ behavior: SM(), block: "nearest" });
+  flatFlash();
+}
+// 21.12 «нажал „Добавить комнату“ — ничего не заметил»: везём к блоку квартиры и подсвечиваем его
+function flatFlash() {
+  const f = $("#flat"); if (!f || f.hidden) return;
+  f.scrollIntoView({ behavior: SM(), block: "center" });
+  f.classList.remove("flash"); void f.offsetWidth; f.classList.add("flash");
+  clearTimeout(flatFlash.t); flatFlash.t = setTimeout(() => f.classList.remove("flash"), 1800);
 }
 function renderFlat() {
   const L = t();

@@ -1853,3 +1853,8 @@ body:has(#work:not([hidden])) .foot .fbk-link { display: none; } /* в расч�
 .end-links .fbk-link { font-weight: 600; }
 .end-links { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: -4px; }
 .end-links .restart, .end-links .fbk-link { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 44px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 12px; text-align: center; text-decoration: none; line-height: 1.25; font-size: 14px; }
+
+/* 21.12: блок квартиры подсвечивается после «＋ Добавить комнату» */
+#flat.flash { animation: flatFlash 1.6s ease-out; }
+@keyframes flatFlash { 0%, 35% { box-shadow: 0 0 0 3px var(--accent); } 100% { box-shadow: 0 0 0 0 transparent; } }
+@media (prefers-reduced-motion: reduce) { #flat.flash { animation: none; outline: 3px solid var(--accent); } }
