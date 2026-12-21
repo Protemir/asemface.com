@@ -1517,6 +1517,8 @@ function busyView(fresh = false) {
     [L.bzPrice, known && r.total > 0 ? "≈\u00a0" + fmt(r.total) : ""],
     [L.bzDraw, ""],
   ];
+  // 21.12: пока смотрю на фото, «Рисую ремонт» в списке не показываем — рисование начнётся только по кнопке «Нарисовать» (иначе кажется, что уже рисую)
+  if (mode === "analyzing") steps.pop();
   const cur = mode === "analyzing" ? 0 : 3;
   const ol = $("#bzSteps");
   ol.classList.toggle("fresh", fresh);
