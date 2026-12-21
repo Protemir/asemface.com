@@ -63,7 +63,7 @@ const beacon = (data) => { try { navigator.sendBeacon?.(API + "/api/event", new 
 
 const DEFAULT_PACKS = { p3: { n: 3, price: 490 }, p10: { n: 10, price: 990 } }; // наверху: цена в карточке «Нарисую так» берётся отсюда же (круг 45)
 const minPackPrice = () => Math.min(...Object.values(S.credit?.packs || DEFAULT_PACKS).map((p) => +p.price || Infinity));
-const STYLES = ["scandi", "neoclassic", "minimal", "kazakh"];
+const STYLES = ["scandi", "neoclassic", "minimal", "kazakh", "loft", "modern", "provence", "artdeco"]; // 21.12: +4 стиля
 const SCOPES = ["floor", "walls", "ceiling", "doors", "electric", "screed", "apron"];
 // наименьшая ширина/длина: отдельный туалет в панельке бывает 0,8–1 м (круг 48), остальные комнаты — от 1 м
 const minW = (room) => (room === "bathroom" ? 0.7 : 1);
@@ -1038,6 +1038,7 @@ function setStyle(st) {
   const was = S.inp.style;
   if (S.photo) S.inp.style = st; else delete S.inp.style;
   syncForm();
+  renderDesign(); // «Как в стиле «…»» — с названием нового стиля
   if (was !== S.inp.style && (was === "neoclassic" || S.inp.style === "neoclassic")) recalc();
 }
 // картинка, которую ждали для прежнего фото: фото сменили / «Начать заново» — забираем её без нового рисования (круг 47б)
@@ -1807,6 +1808,10 @@ const LOOK_STYLE = {
   scandi: { wood: "белый дуб", sofa: "светло-серый", rug: "светлый геометрия", chairs: "скандинавские", floor: "светлый дуб", paint: "белая матовая", curtains: "лен светлые", light: "светильник скандинавский", decor: "постер скандинавский", bedding: "лен", lamp: "скандинавский", extra: ["plants"] },
   neoclassic: { wood: "неоклассика белый", sofa: "велюровый", rug: "классический бежевый", chairs: "велюровые", floor: "светлый дуб", paint: "бежевая матовая", curtains: "бархатные", light: "люстра неоклассика латунь", decor: "зеркало в раме золото", bedding: "сатин", lamp: "латунь", extra: ["molding"] },
   minimal: { wood: "натуральное дерево", sofa: "бежевый", rug: "бежевый ворсовый", chairs: "дерево", floor: "дуб натуральный", paint: "теплый бежевый матовая", curtains: "бежевые блэкаут", light: "светодиодная лента", decor: "ваза керамика", bedding: "бежевый лен", lamp: "дерево", extra: ["plants"] },
+  loft: { wood: "лофт темное дерево металл", sofa: "коньячный экокожа", rug: "серый", chairs: "лофт металлические", floor: "темный дуб", paint: "графит матовая", curtains: "серые блэкаут", light: "светильник лофт черный", decor: "кашпо напольное большое", bedding: "серый сатин", lamp: "лофт черный", extra: ["plants"] },
+  modern: { wood: "орех", sofa: "серый", rug: "серый короткий ворс", chairs: "современные серые", floor: "светлый дуб широкий", paint: "светло-серая матовая", curtains: "серые", light: "светодиодный профиль", decor: "ваза современная", bedding: "серый", lamp: "черный современный", extra: ["plants"] },
+  provence: { wood: "прованс белый", sofa: "бежевый лен", rug: "бежевый хлопок", chairs: "прованс белые", floor: "беленый дуб", paint: "белая теплая матовая", curtains: "прованс лен", light: "люстра прованс", decor: "сухоцветы лаванда", bedding: "прованс хлопок", lamp: "прованс абажур", extra: [] },
+  artdeco: { wood: "арт деко", sofa: "изумрудный велюр", rug: "геометрия золото", chairs: "велюровые изумрудные", floor: "дуб елочка", paint: "кремовая матовая", curtains: "бархатные изумрудные", light: "люстра шар латунь", decor: "зеркало круглое латунь", bedding: "сатин изумрудный", lamp: "латунь", extra: [] },
   kazakh: { wood: "светлое дерево", sofa: "песочный", rug: "текемет", chairs: "дерево", floor: "светлый дуб", paint: "белая теплая матовая", curtains: "песочные", light: "светильник дерево", decor: "ваза керамика", bedding: "хлопок", lamp: "дерево", extra: ["ornament", "textile"] },
 };
 const LOOK_ROOM = {
@@ -2150,7 +2155,7 @@ function sanitizeInp(i) {
   if (o.reserve != null && ![0, 0.05, 0.1].includes(o.reserve)) delete o.reserve;
   if (o.laborOnly != null) o.laborOnly = o.laborOnly === true;
   if (o.whitebox != null) { if (o.whitebox === true) o.whitebox = true; else delete o.whitebox; }
-  if (o.style != null && !["scandi", "neoclassic", "kazakh", "minimal"].includes(o.style)) delete o.style;
+  if (o.style != null && !STYLES.includes(o.style)) delete o.style;
   return o;
 }
 // комнаты квартиры из хранилища: только с данными, id — число или строка
@@ -2492,6 +2497,7 @@ function flatFlash() {
 function renderFlat() {
   const L = t();
   $("#flat").hidden = !S.flat.length || !S.prices;
+  if ($("#addRoomNote")) $("#addRoomNote").hidden = S.flat.length > 0; // пояснение нужно, пока квартира пустая
   $("#flat").classList.toggle("no-print", !inFlat());
   if ($("#flatHint")) $("#flatHint").hidden = ["kitchen", "bathroom"].every((r) => S.flat.some((f) => f.inp?.room === r)); // круг 45: «добавляйте кухню и санузел» — только если их нет
   if ($("#flat").hidden) { $("#flatList").innerHTML = ""; $("#flatTotal").innerHTML = ""; return; }
@@ -3884,6 +3890,9 @@ function bind() {
   for (const l of [$('label[for="file"]'), $("#file").closest("label")]) l?.addEventListener("click", (e) => { if (e.target !== $("#file")) { S.haveIntent = 0; S.gradeFocus = false; } });
   $("#file2").closest("label")?.addEventListener("click", (e) => { if (e.target !== $("#file2") && !newPhotoOk()) e.preventDefault(); });
   $("#file2").onchange = (e) => { loadPhoto(e.target.files[0]); e.target.value = ""; };
+  // 21.12: «📷 Сфотографировать следующую комнату» в блоке квартиры — как «Другое фото»
+  $("#file3")?.closest("label")?.addEventListener("click", (e) => { if (e.target !== $("#file3") && !newPhotoOk()) e.preventDefault(); });
+  if ($("#file3")) $("#file3").onchange = (e) => { loadPhoto(e.target.files[0]); e.target.value = ""; };
   $("#file3").onchange = (e) => { loadPhoto(e.target.files[0]); e.target.value = ""; };
   $("#addRoom").onclick = addRoom;
   $("#flatList").onclick = (e) => {

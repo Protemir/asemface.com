@@ -1861,3 +1861,7 @@ body:has(#work:not([hidden])) .foot .fbk-link { display: none; } /* в расч�
 
 /* 21.12 «шторка не двигается» после возврата к стилю: на Android долгое нажатие брало саму картинку (перетаскивание/меню) */
 #compare img, #demo img { -webkit-user-drag: none; -webkit-touch-callout: none; user-select: none; }
+
+/* 21.12: пояснение к «Добавить комнату» и кнопка следующей комнаты в блоке квартиры */
+.add-room-note { margin: -4px 0 4px; text-align: center; }
+.flat-next { display: flex; justify-content: center; margin-top: 10px; }

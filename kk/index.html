@@ -131,13 +131,17 @@
     </details>
 
     <details class="gallery fold" id="galBox">
-      <summary><h2 id="galTitle" data-t="galTitle">Бір бөлме — төрт стиль</h2></summary>
-      <p class="muted" data-t="galSub">Әрлеусіз сол бөлме — төрт стильде.</p>
+      <summary><h2 id="galTitle" data-t="galTitle">Бір бөлме — сегіз стиль</h2></summary>
+      <p class="muted" data-t="galSub">Әрлеусіз сол бөлме — сегіз стильде.</p>
       <div class="gal-row">
         <figure><img src="/style-scandi.webp" width="600" height="800" loading="lazy" decoding="async" alt="Скандинав стиліндегі жатын бөлме" data-talt="altScandi"><figcaption data-style="scandi">Скандинав</figcaption></figure>
         <figure><img src="/style-neoclassic.webp" width="600" height="800" loading="lazy" decoding="async" alt="Неоклассика стиліндегі жатын бөлме" data-talt="altNeo"><figcaption data-style="neoclassic">Неоклассика</figcaption></figure>
         <figure><img src="/style-minimal.webp" width="600" height="800" loading="lazy" decoding="async" alt="Жылы минимализм стиліндегі жатын бөлме" data-talt="altMin"><figcaption data-style="minimal">Жылы минимализм</figcaption></figure>
         <figure><img src="/style-kazakh.webp" width="600" height="800" loading="lazy" decoding="async" alt="Қазақы модерн стиліндегі жатын бөлме: қошқар мүйіз өрнегі бар ойылған бас тақтай, сондай өрнекті кілем" data-talt="altKz"><figcaption data-style="kazakh">Қазақы модерн</figcaption></figure>
+        <figure><img src="/style-loft.webp" width="600" height="800" loading="lazy" decoding="async" alt="Лофт стиліндегі жатын бөлме: қою қабырға, қою емен, қара шамдар" data-talt="altLoft"><figcaption data-style="loft">Лофт</figcaption></figure>
+        <figure><img src="/style-modern.webp" width="600" height="800" loading="lazy" decoding="async" alt="Заманауи стильдегі жатын бөлме: ашық сұр қабырғалар, графит қабырға, жаңғақ ағашы" data-talt="altModern"><figcaption data-style="modern">Заманауи</figcaption></figure>
+        <figure><img src="/style-provence.webp" width="600" height="800" loading="lazy" decoding="async" alt="Прованс стиліндегі жатын бөлме: ақ жиһаз, гүлді зығыр, лаванда" data-talt="altProvence"><figcaption data-style="provence">Прованс</figcaption></figure>
+        <figure><img src="/style-artdeco.webp" width="600" height="800" loading="lazy" decoding="async" alt="Арт-деко стиліндегі жатын бөлме: зүмірет қабырға, велюр төсек, жез аспашам" data-talt="altArtdeco"><figcaption data-style="artdeco">Арт-деко</figcaption></figure>
       </div>
     </details>
 
@@ -286,6 +290,7 @@
             <div class="row-btns"><button type="button" class="ghost" id="planCopy" data-t="planCopy">Тізімді көшіру</button><button type="button" class="ghost" id="planReset" data-t="planReset">Белгілерді алу</button></div></div>
           </details>
           <button type="button" class="chip-btn add" id="addRoom" data-t="addRoom">＋ Пәтерге бөлме қосу</button>
+          <p class="muted small add-room-note" id="addRoomNote" data-t="addRoomNote">Бүкіл пәтерді есептейсіз бе? Осы бөлмені қосып, келесісін суретке түсіріңіз — сомалар «Бүкіл пәтер» блогында қосылады.</p>
           <details class="more" id="diyBox"><summary data-t="diyTitle">Өзіңіз не істей аласыз</summary>
             <p class="muted small" data-t="diyLead">Өз қолыңызбен істейтініңізді белгілеңіз — үнемді есептейміз. Электр, сылақ, стяжка, плитка мен төбені шеберлерге қалдырған дұрыс.</p>
             <p class="plan-left ok" id="diySum" role="status"></p>
@@ -350,11 +355,12 @@
 
       <section class="card" id="flat" hidden>
         <h2 data-t="flatTitle">Бүкіл пәтер</h2>
-        <p class="muted" id="flatHint" data-t="flatHint">Қосылған бөлмелердің жиыны. Жуынатын бөлме мен ас үйді бөлек бөлме етіп қосыңыз.</p>
+        <p class="muted" id="flatHint" data-t="flatHint">Мұнда барлық бөлменің сметасы қосылады. Келесі бөлмені суретке түсіріп, қайта «＋ Пәтерге бөлме қосу» батырмасын басыңыз. Ас үй мен жуынатын бөлме де — бөлек бөлме.</p>
         <ul class="flat-list" id="flatList"></ul>
         <div class="flat-total" id="flatTotal"></div>
         <p class="muted small" id="flatJoin"></p>
         <p class="tier-diff" id="flatTypical"></p>
+        <label class="ghost flat-next"><input id="file3" class="sr-only" type="file" accept="image/*"><span data-t="flatNext">📷 Келесі бөлмені суретке түсіру</span></label>
       </section>
 
       <details class="more shop-look" id="shopLook" hidden><summary data-t="lookTitle">Суреттегідей — Kaspi-ден табу</summary>
