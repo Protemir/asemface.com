@@ -221,8 +221,9 @@
         <p class="muted small grade-note" data-t="gradeNote">Оценка — по фото, на глаз ИИ. Скрытые дефекты (проводка в стенах, трубы, стяжка) по фото не видно.</p>
       </section>
       <section class="card have" id="have" hidden aria-labelledby="haveTitle">
-        <div class="have-head"><h2 id="haveTitle" data-t="haveTitle">У вас уже есть ремонт</h2><button type="button" class="link" id="haveOff" data-t="haveOff">Нет, нужен ремонт с нуля</button></div>
-        <p class="muted small" data-t="haveLead">Покажем, как обновить комнату без большой стройки, и сравним с ремонтом с нуля.</p>
+        <h2 id="haveTitle" data-t="haveTitle">Что делаем с комнатой?</h2>
+        <div class="seg have-mode" role="radiogroup" aria-labelledby="haveTitle"><button type="button" role="radio" aria-checked="true" id="haveKeep" data-t="haveKeep">Освежить, что есть</button><button type="button" role="radio" aria-checked="false" id="haveOff" data-t="haveOff">Ремонт с нуля</button></div>
+        <p class="muted small" data-t="haveLead">ИИ видит, что ремонт уже есть. Покажем, как обновить комнату без большой стройки.</p>
         <ul class="have-plus" id="havePlus" aria-label="Чем выгодно улучшение" hidden></ul>
         <div class="seg have-tabs" role="tablist" aria-label="Улучшить или сравнить" data-ta="haveTabs">
           <button type="button" role="tab" id="haveTabImp" aria-controls="haveImp" data-v="improve" data-t="haveImprove">Улучшить</button>

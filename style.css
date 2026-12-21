@@ -131,7 +131,7 @@ label.ghost:has(input:focus-visible) { outline: 3px solid var(--warm); outline-o
 .tag-r { left: auto; right: 10px; background: var(--accent); }
 /* 16.12: шторку тянут пальцем вбок (pointer-события на #compare, сдвиг от текущего места — без скачка); range — для клавиатуры; «Было | Стало» — кнопки */
 .compare input[type=range] { inset: auto 0 0 0; height: 1px; pointer-events: none; cursor: default; }
-.compare { touch-action: pan-y pinch-zoom; cursor: ew-resize; } .compare.single, .compare.spots-on { cursor: auto; }
+.compare { touch-action: pan-y pinch-zoom; cursor: ew-resize; } .compare.single { cursor: auto; }
 /* 17.12: без CSS-переходов — clip-path и left анимировались раздельно, на телефоне линия и край картинки расходились («двойная линия»); плавность — glideSlider() в JS */
 .compare.revealing .after-wrap, .compare.revealing .handle, .compare.dragging .after-wrap, .compare.dragging .handle { transition: none; }
 .compare.dragging { cursor: ew-resize; }
@@ -1088,6 +1088,7 @@ ul.plain li { padding: 3px 0; }
 
 /* ---------- ремонт уже есть: «Улучшить» и «Сравнить» ---------- */
 .have { border: 1.5px solid var(--accent); border: 1.5px solid color-mix(in srgb, var(--accent) 35%, transparent); }
+.have-mode { margin: 8px 0 10px; } /* 21.12: выбор «Освежить | С нуля» вместо ссылки */
 .have-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; }
 .have-head .link { padding: 8px 0; min-height: 44px; font-size: 14px; }
 .have-plus { list-style: none; margin: 10px 0 0; padding: 10px 12px; display: grid; gap: 6px; border-radius: 12px; background: var(--accent-soft); font-size: 14px; font-weight: 600; }
@@ -1155,6 +1156,7 @@ html.adm body { padding-top: 18px; } html.adm .top { top: 18px; }
 .zoom-bar .ghost { flex: 0 1 auto; min-width: 0; padding: 0 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* узкий экран / крупный масштаб: крестик не уезжает за край */
 
 /* круг 27: удобство */
+#spotLayer .spot.under { visibility: hidden; } /* 21.12: под открытой карточкой точек не видно */
 .spot-card { z-index: 8; } /* карточка поверх точек: точка не закрывает её текст */
 .spot-card a { color: var(--accent-text, var(--accent)); font-weight: 600; }
 .chips#styles button { white-space: nowrap; }

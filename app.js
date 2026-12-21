@@ -608,7 +608,7 @@ function renderDesign() {
   const L = t(), d = design(), ok = ADD_BY_ROOM[S.inp.room] || ADD_BY_ROOM.other;
   // в санузле стены — плитка, красить нечего
   $("#hdWall").hidden = $("#hdWallT").hidden = S.inp.room === "bathroom";
-  setHTML($("#hdWall"), WALLS.map((w) => `<button type="button" role="radio" data-wall="${w}" aria-checked="${d.wall === w}">${SWATCH[w] ? `<i class="sw" style="background:${SWATCH[w]}"></i>` : ""}${esc(L.walls[w])}</button>`).join(""));
+  setHTML($("#hdWall"), WALLS.map((w) => `<button type="button" role="radio" data-wall="${w}" aria-checked="${d.wall === w}">${SWATCH[w] ? `<i class="sw" style="background:${SWATCH[w]}"></i>` : ""}${esc(w === "auto" && L.wallAuto ? L.wallAuto(L.styles[S.style] || "") : L.walls[w])}</button>`).join("")); // 21.12: «Как в стиле» — непонятно в каком: называем стиль
   setHTML($("#hdAdd"), ok.map((k) => `<button type="button" data-add="${k}" aria-pressed="${d.add.includes(k)}">${esc(L.items[k])}</button>`).join(""));
   setHTML($("#hdLight"), ["day", "evening"].map((v) => `<button type="button" role="radio" data-light="${v}" aria-checked="${d.light === v}">${L.lights[v]}</button>`).join(""));
   $("#hdShop").hidden = !d.add.length;
@@ -1673,6 +1673,9 @@ function spotFit() {
   const out = open && box.width < 260 && innerWidth - box.right - 22 >= 240;
   c.classList.toggle("spot-out", out); card.classList.toggle("out", out);
   card.style.width = out ? Math.min(360, innerWidth - box.right - 22) + "px" : "";
+  // 21.12: точки, которые карточка закрывает наполовину, прячем — торчащие из-под края кружки с цифрами выглядят сломанными (их номера есть в «Другие точки»)
+  const cr = open && !out ? card.getBoundingClientRect() : null;
+  for (const d of document.querySelectorAll("#spotLayer .spot")) { const r = d.getBoundingClientRect(); d.classList.toggle("under", !!cr && r.right > cr.left - 4 && r.left < cr.right + 4 && r.bottom > cr.top - 4 && r.top < cr.bottom + 4); }
 }
 // шторка «было/стало» тянется пальцем или мышью вбок — на столько, на сколько протянули: тап её не переносит,
 // дрожь пальца (< 8 px) не двигает, вертикальное движение — прокрутка страницы, а не шторка
@@ -3925,8 +3928,9 @@ function bind() {
     glideSlider(b.classList.contains("tag-l") ? 100 : 0); track("ba_tap");
   });
   dragBA($("#compare"), {
-    can: (e) => { const c = $("#compare"); return !c.classList.contains("single") && !c.classList.contains("spots-on") && !e.target.closest("button, a, .spot-card, .busy") && !!curRender(); },
-    get: () => +$("#slider").value, set: setSlider, start: stopReveal, end: () => track("ba_drag"),
+    // 21.12: с включёнными точками шторка тоже тянется (раньше стояла — «шторка не двигается»): потянули — точки выключаются, они про «стало»
+    can: (e) => { const c = $("#compare"); return !c.classList.contains("single") && !e.target.closest("button, a, .spot-card, .busy") && !!curRender(); },
+    get: () => +$("#slider").value, set: setSlider, start: () => { stopReveal(); if ($("#compare").classList.contains("spots-on")) spotsOff(); }, end: () => track("ba_drag"),
   });
   $("#zoomBtn").onclick = openZoom;
   if ($("#spotsBtn")) {
