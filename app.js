@@ -3937,7 +3937,7 @@ function bind() {
   });
   dragBA($("#compare"), {
     // 21.12: с включёнными точками шторка тоже тянется (раньше стояла — «шторка не двигается»): потянули — точки выключаются, они про «стало»
-    can: (e) => { const c = $("#compare"); return !c.classList.contains("single") && !e.target.closest("button, a, .spot-card, .busy") && !!curRender(); },
+    can: (e) => { const c = $("#compare"); return !c.classList.contains("single") && !e.target.closest("button:not(.spot), a, .spot-card, .busy") && !!curRender(); }, // 21.12: палец на точке тоже тянет шторку (тап по точке — как раньше, карточка)
     get: () => +$("#slider").value, set: setSlider, start: () => { stopReveal(); if ($("#compare").classList.contains("spots-on")) spotsOff(); }, end: () => track("ba_drag"),
   });
   $("#zoomBtn").onclick = openZoom;

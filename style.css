@@ -1858,3 +1858,6 @@ body:has(#work:not([hidden])) .foot .fbk-link { display: none; } /* в расч�
 #flat.flash { animation: flatFlash 1.6s ease-out; }
 @keyframes flatFlash { 0%, 35% { box-shadow: 0 0 0 3px var(--accent); } 100% { box-shadow: 0 0 0 0 transparent; } }
 @media (prefers-reduced-motion: reduce) { #flat.flash { animation: none; outline: 3px solid var(--accent); } }
+
+/* 21.12 «шторка не двигается» после возврата к стилю: на Android долгое нажатие брало саму картинку (перетаскивание/меню) */
+#compare img, #demo img { -webkit-user-drag: none; -webkit-touch-callout: none; user-select: none; }
