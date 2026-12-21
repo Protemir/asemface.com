@@ -1,12 +1,13 @@
 {
-  "checked": "2026-12-04",
+  "checked": "2026-12-21",
   "currency": "KZT",
   "notes": {
     "materials_source": "Kaspi Магазин, город Астана (c=710000000). Цена = минимальная цена продавцов на карточке товара в выдаче Kaspi на 28.11.2026, пересверено 04.12.2026 (изменились 7 позиций). Ламинат, SPC и плитка на Kaspi продаются кратно упаковке, но цена указана за м² (price_unit = м²); pack_price = цена × м² в упаковке. Leroy Merlin KZ (leroymerlin.kz) недоступен — домен не резолвится.",
     "verified_meaning": "verified=true — цену видел сам на странице Kaspi (карточка в выдаче Астаны или страница товара). verified=false — оценка, источник в поле source.",
     "almaty_materials": "Цены материалов собраны для Астаны. Сверил только один товар: Kronospan Expert Choice в Алматы стоил 3500 ₸/м² против 3950 ₸/м² в Астане (−11%). Для Алматы можно брать те же цены или коэффициент ~0.9–1.0, но это не проверено по всем позициям.",
     "labor_note": "Работы — без материалов. econ = частные мастера (нижняя граница/медиана по profi.kz и объявлениям), mid = медиана прайсов компаний, premium = верх диапазона profi.kz / прайсы компаний «под ключ». Значения округлены до 50 ₸.",
-    "audit_2026_12_15": "Аудит 15.12.2026: Kaspi отдавал 429/капчу — цены Kaspi сверены по аналогам на satu.kz и др., сами карточки Kaspi не открывались. Изменены: waterproof.premium, wallpaper_glue.premium, paint.premium.url, labor.demolition.tile mid, labor.waterproof Алматы. Подробности — price-audit-15-12.md"
+    "audit_2026_12_15": "Аудит 15.12.2026: Kaspi отдавал 429/капчу — цены Kaspi сверены по аналогам на satu.kz и др., сами карточки Kaspi не открывались. Изменены: waterproof.premium, wallpaper_glue.premium, paint.premium.url, labor.demolition.tile mid, labor.waterproof Алматы. Подробности — price-audit-15-12.md",
+    "recheck_2026_12_21": "Пересверка 21.12.2026: все 55 карточек Kaspi открыты (Астана), изменились 8 цен (подложка ×2, плинтус premium 1750→3250, розетка, кабель ×3, люстра econ). Оценки заменены карточками Kaspi: светильник ванной econ/premium, гидроизоляция mid, краска premium, клей для обоев ×3, молдинг econ/mid. Без карточек остались: натяжной потолок (услуга), гидроизоляция econ, светильник ванной mid, молдинг premium. Скрипт: node tools/kaspi-check.mjs."
   },
   "materials": {
     "waterproof": {
@@ -32,24 +33,25 @@
         },
         "mid": {
           "product": "Ceresit CL 51, 15 кг",
-          "price": 31000,
+          "price": 28000,
           "price_unit": "ведро",
           "pack": {
             "kg": 15
           },
-          "url": "",
-          "verified": false
+          "url": "https://kaspi.kz/shop/p/mastika-ceresit-cl-51-gidroizoljatsija-ekspress-15-kg-103070305/?c=710000000",
+          "verified": true,
+          "source": "Kaspi, Астана, 21.12.2026"
         },
         "premium": {
           "product": "Ceresit CL 51, 15 кг + лента CL 152",
-          "price": 43000,
+          "price": 40000,
           "price_unit": "ведро",
           "pack": {
             "kg": 15
           },
           "url": "",
           "verified": false,
-          "source": "satu.kz 15.12.2026: CL 51 15 кг 26 130–36 150 (медиана ≈30 700, напр. https://satu.kz/p75270595-ceresit-elastichnaya-gidroizolyatsionnaya.html 30 715); лента CL 152 10 м 8 396–17 445 (https://satu.kz/p57712274-lenta-dlya-gidroizolyatsii.html 12 000, https://satu.kz/p56473226-ceresit-cl152-lenta.html 14 576) → в сумме ≈43 000"
+          "source": "21.12.2026: Ceresit CL 51 15 кг на Kaspi 28 000 ₸ + лента CL 152 (оценка ≈12 000 ₸, как раньше)"
         }
       },
       "sources": [
@@ -117,7 +119,7 @@
       "tiers": {
         "econ": {
           "product": "Теплорд подложка фольгированная 5 мм, рулон 35 м²",
-          "price": 6000,
+          "price": 5990,
           "price_unit": "рулон",
           "pack": {
             "m2": 35
@@ -127,7 +129,7 @@
         },
         "mid": {
           "product": "СОЛИД подложка-гармошка оранжевая 3 мм, 10.5 м²",
-          "price": 3900,
+          "price": 3750,
           "price_unit": "упаковка",
           "pack": {
             "m2": 10.5
@@ -183,7 +185,7 @@
         },
         "premium": {
           "product": "Плинтус Абспласт, дюрополимер, 2000×20×80 мм, белый",
-          "price": 1750,
+          "price": 3250,
           "price_unit": "шт (2 м)",
           "pack": {
             "m": 2
@@ -413,16 +415,16 @@
         },
         "premium": {
           "product": "Tikkurila Harmony, глубокоматовая, база A, 2.7 л",
-          "price": 34270,
+          "price": 28787,
           "price_unit": "банка",
           "pack": {
             "l": 2.7
           },
           "consumption_per_m2": 0.1,
           "consumption_unit": "л на 1 слой (8–12 м²/л по карточке)",
-          "url": "https://satu.kz/p133002273-akrilatnaya-interernaya-kraska.html",
-          "verified": false,
-          "source": "15.12.2026: прежняя ссылка OLX отдаёт 410 (объявление снято). satu.kz, ТОО «АРСА и К»: Tikkurila «Гармония» 2,7 л — 35 990 ₸; Harmony Care 2,7 л база A — 34 000 ₸ (https://satu.kz/p134306182-kraska-tikkurila-akrilovaya.html)"
+          "url": "https://kaspi.kz/shop/p/tikkurila-akrilovaja-harmony-2-7-l-belyi-tsvet-146317183/?c=710000000",
+          "verified": true,
+          "source": "Kaspi, Астана, 21.12.2026"
         }
       }
     },
@@ -490,37 +492,37 @@
       },
       "tiers": {
         "econ": {
-          "product": "Клей для флизелиновых обоев, 250 г",
-          "price": 1500,
+          "product": "Quelyd Мульти-флизелин, 250 г",
+          "price": 2000,
           "price_unit": "пачка",
           "pack": {
             "m2": 25
           },
-          "url": "",
-          "verified": false,
-          "source": "15.12.2026: Quelyd Спец-Флизелин 300 г 1 226–2 082 ₸, Metylan Экстра Комфорт 200 г 1 220 ₸, PUFAS 300 г 2 100 ₸ (satu.kz)"
+          "url": "https://kaspi.kz/shop/p/klei-oboinyi-quelyd-mul-ti-flizelin-250-g-144531487/?c=710000000",
+          "verified": true,
+          "source": "Kaspi, Астана, 21.12.2026"
         },
         "mid": {
-          "product": "Metylan Флизелин Экстра Комфорт, 300 г",
-          "price": 2500,
+          "product": "Quelyd Спец-флизелин, 300 г",
+          "price": 4000,
           "price_unit": "пачка",
           "pack": {
             "m2": 30
           },
-          "url": "",
-          "verified": false,
-          "source": "15.12.2026: Metylan Флизелин Экстра Комфорт 300 г — 2 550 ₸ (Строймаркет плюс, satu.kz https://satu.kz/almaty/Metylan.html); по техкарте 300 г хватает на 42–54 м² винила на флизелине — «30 м²» с запасом"
+          "url": "https://kaspi.kz/shop/p/klei-oboinyi-quelyd-spets-flizelin-300-g-114105076/?c=710000000",
+          "verified": true,
+          "source": "Kaspi, Астана, 21.12.2026"
         },
         "premium": {
-          "product": "Metylan Флизелин Ультра Премиум, 250 г",
-          "price": 3000,
+          "product": "Quelyd Спец-флизелин, 300 г",
+          "price": 4000,
           "price_unit": "пачка",
           "pack": {
             "m2": 30
           },
-          "url": "",
-          "verified": false,
-          "source": "15.12.2026: Metylan Флизелин Ультра Премиум — 3 000 ₸ (Золотые Ворота), ≈2 700 ₸ (satu.kz)"
+          "url": "https://kaspi.kz/shop/p/klei-oboinyi-quelyd-spets-flizelin-300-g-114105076/?c=710000000",
+          "verified": true,
+          "source": "Kaspi, Астана, 21.12.2026"
         }
       }
     },
@@ -601,7 +603,7 @@
       "tiers": {
         "econ": {
           "product": "Schneider Electric Asfora, розетка, белая",
-          "price": 849,
+          "price": 848,
           "price_unit": "шт",
           "url": "https://kaspi.kz/shop/p/schneider-electric-vstraivaemaja-asfora-elektricheskii-109658579/?c=710000000",
           "verified": true
@@ -636,9 +638,9 @@
       "tiers": {
         "econ": {
           "product": "Пром-Кабель ВВГ-Пнг(А)-LS 3×2.5, бухта 100 м",
-          "price": 440,
+          "price": 437,
           "price_unit": "м",
-          "pack_price": 43999,
+          "pack_price": 43700,
           "pack": {
             "m": 100
           },
@@ -647,9 +649,9 @@
         },
         "mid": {
           "product": "Энергокабель ВВГ/ВВГнг 3×2.5, бухта 100 м",
-          "price": 486,
+          "price": 446,
           "price_unit": "м",
-          "pack_price": 48584,
+          "pack_price": 44600,
           "pack": {
             "m": 100
           },
@@ -658,9 +660,9 @@
         },
         "premium": {
           "product": "НКЗ ВВГ-Пнг(А)-LS 3×2.5, бухта 100 м",
-          "price": 870,
+          "price": 877,
           "price_unit": "м",
-          "pack_price": 87000,
+          "pack_price": 87700,
           "pack": {
             "m": 100
           },
@@ -708,7 +710,7 @@
       "tiers": {
         "econ": {
           "product": "Империя света 5020-5, светодиодная потолочная люстра, 5 плафонов",
-          "price": 14500,
+          "price": 14700,
           "price_unit": "шт",
           "url": "https://kaspi.kz/shop/p/ljustra-imperija-sveta-ljustra-svetodiodnaja-imperija-sveta-5020-5-belaja-led-kol-vo-lamp-5-sht-104789873/?c=710000000",
           "verified": true
@@ -915,12 +917,12 @@
       "pack": null,
       "tiers": {
         "econ": {
-          "product": "Накладной светильник IP44, LED 12–18 Вт",
-          "price": 6500,
+          "product": "Estares LED 28 Вт IP44, настенно-потолочный",
+          "price": 4190,
           "price_unit": "шт",
-          "url": "https://kaspi.kz/shop/search/?text=%D1%81%D0%B2%D0%B5%D1%82%D0%B8%D0%BB%D1%8C%D0%BD%D0%B8%D0%BA%20%D0%BD%D0%B0%D0%BA%D0%BB%D0%B0%D0%B4%D0%BD%D0%BE%D0%B9%20IP44",
-          "verified": false,
-          "source": "оценка 15.12.2026 — Kaspi был недоступен; satu.kz: IP44-светильники 6–12 тыс. ₸"
+          "url": "https://kaspi.kz/shop/p/svetil-nik-estares-uuo00005388-black-white-220-ip44-led-chernyi-143559428/?c=710000000",
+          "verified": true,
+          "source": "Kaspi, Астана, 21.12.2026"
         },
         "mid": {
           "product": "Накладной светильник-цилиндр IP44, LED 20 Вт",
@@ -931,12 +933,12 @@
           "source": "satu.kz: Barrel 20W 4000K IP44 — 11 390 ₸"
         },
         "premium": {
-          "product": "Дизайнерский потолочный светильник IP44 для ванной",
-          "price": 24000,
+          "product": "EGLO 30762 LED 20.5 Вт IP44, настенно-потолочный",
+          "price": 24200,
           "price_unit": "шт",
-          "url": "https://kaspi.kz/shop/search/?text=%D1%81%D0%B2%D0%B5%D1%82%D0%B8%D0%BB%D1%8C%D0%BD%D0%B8%D0%BA%20%D0%BD%D0%B0%D0%BA%D0%BB%D0%B0%D0%B4%D0%BD%D0%BE%D0%B9%20IP44",
-          "verified": false,
-          "source": "оценка 15.12.2026 — брендовые IP44 (Maytoni, Eglo) 18–35 тыс. ₸"
+          "url": "https://kaspi.kz/shop/p/svetil-nik-eglo-30762-led-belyi-chernyi-188654629/?c=710000000",
+          "verified": true,
+          "source": "Kaspi, Астана, 21.12.2026"
         }
       }
     },
@@ -953,26 +955,28 @@
       "note": "Цены из каталога Satu.kz 17.12.2026, страница товара не открывалась — оценка",
       "tiers": {
         "econ": {
-          "product": "Eco Polimer M20.12, полиуретан, 20×12 мм, 2 м",
-          "price": 1000,
+          "product": "NMC Wallstyl WL7, дюрополимер, 25×13 мм, 2 м, под покраску",
+          "price": 400,
           "price_unit": "шт (2 м)",
           "pack": {
             "m": 2
           },
           "price_per_m": 500,
-          "url": "https://satu.kz/Polimer.html",
-          "verified": false
+          "url": "https://kaspi.kz/shop/p/nmc-molding-wallstyl-wl7-200h2-5h1-3-sm-djuropolimer-101381355/?c=710000000",
+          "verified": true,
+          "source": "Kaspi, Астана, 21.12.2026"
         },
         "mid": {
-          "product": "NMC WL2, дюрополимер, 2 м, под покраску",
-          "price": 1450,
+          "product": "NMC Wallstyl WL1, дюрополимер, 38×18 мм, 2 м, под покраску",
+          "price": 680,
           "price_unit": "шт (2 м)",
           "pack": {
             "m": 2
           },
           "price_per_m": 725,
-          "url": "https://satu.kz/Nmc.html",
-          "verified": false
+          "url": "https://kaspi.kz/shop/p/nmc-molding-wallstyl-wl1-200h3-8h1-8-sm-djuropolimer-101381348/?c=710000000",
+          "verified": true,
+          "source": "Kaspi, Астана, 21.12.2026"
         },
         "premium": {
           "product": "NMC WL6, дюрополимер, 75×20 мм, 2 м, под покраску",
