@@ -1833,3 +1833,23 @@ body:has(#work:not([hidden])) .foot .fbk-link { display: none; } /* в расч�
   .hero-top { align-items: start; }
   .hero-main { align-self: end; }
 }
+
+/* 21.12 «окно оплаты очень длинное»: пакеты рядом, плашка «выгоднее» на рамке, без кружков */
+.packs { grid-template-columns: 1fr 1fr; }
+.packs button { position: relative; text-align: center; padding: 16px 6px 10px; font-size: 16px; line-height: 1.25; }
+.packs button::before { display: none; }
+.packs button[aria-pressed="true"] { box-shadow: 0 0 0 1px var(--accent); }
+.packs .pack-best { position: absolute; top: -10px; left: 50%; transform: translateX(-50%); margin: 0; white-space: nowrap; }
+.packs { margin-top: 18px; }
+#pay .restore summary { font-size: 14px; }
+
+/* 21.12 «внизу все подряд тексты»: бесплатные/купить/пригласить — одна карточка; «Начать заново» и отзыв — одна строка мелким */
+.pic-more:has(> :not([hidden])) { border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; background: var(--surface); column-gap: 8px; row-gap: 6px; }
+.pic-more .buy, .pic-more .invite-link { min-height: 40px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); text-decoration: none; font-size: 15px; }
+.pic-more .buy { background: var(--accent); border-color: var(--accent); color: #fff; }
+.pic-more > .free-note { margin: 0 0 2px; }
+.end-links { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0 18px; margin-top: -6px; }
+.end-links .restart, .end-links .fbk-link { margin: 0; min-height: 40px; font-size: 14px; }
+.end-links .fbk-link { font-weight: 600; }
+.end-links { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: -4px; }
+.end-links .restart, .end-links .fbk-link { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 44px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 12px; text-align: center; text-decoration: none; line-height: 1.25; font-size: 14px; }

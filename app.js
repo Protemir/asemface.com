@@ -2913,9 +2913,10 @@ function renderPay() {
   const L = t(), packs = S.credit?.packs || DEFAULT_PACKS;
   renderPayLead();
   const pe = Object.entries(packs), best = pe.length > 1 ? pe.reduce((a, b) => (b[1].price / b[1].n < a[1].price / a[1].n ? b : a))[0] : "";
-  $("#packs").innerHTML = pe.map(([id, p]) => `<button type="button" data-pack="${esc(id)}" aria-pressed="${S.payPack === id}"${aiOutToday() ? " disabled" : ""}>${id === best ? `<span class="pack-best">${esc(L.packBest)}</span>` : ""}${esc(L.packLabel(p.n, p.price))}${p.n > 1 ? `<small class="pack-each">${esc(L.packEach(Math.round(p.price / p.n)))}</small>` : ""}</button>`).join("");
-  if ($("#payStub")) $("#payStub").hidden = aiOutToday();
-  if ($("#payContact")) $("#payContact").hidden = aiOutToday();
+  $("#packs").innerHTML = pe.map(([id, p]) => `<button type="button" data-pack="${esc(id)}" aria-pressed="${S.payPack === id}"${aiOutToday() ? " disabled" : ""}>${id === best ? `<span class="pack-best">${esc(L.packBest)}</span>` : ""}${esc(L.packLabel(p.n, p.price)).replace(" — ", "<br>")}${p.n > 1 ? `<small class="pack-each">${esc(L.packEach(Math.round(p.price / p.n)))}</small>` : ""}</button>`).join("");
+  // 21.12 «окно оплаты очень длинное»: поле для чека и кнопка оплаты — только когда пакет выбран
+  if ($("#payStub")) $("#payStub").hidden = aiOutToday() || !S.payPack;
+  if ($("#payContact")) $("#payContact").hidden = aiOutToday() || !S.payPack;
   payContactLoad(); payStubRender(); // круг 45: «Выберите пакет» на месте кнопки оплаты, пока пакет не выбран (прячет CSS, когда #payStep открыт)
   if (!S.payPack) { $("#payStep").hidden = true; $("#payStep").innerHTML = ""; }
   else if (S.payIntent && !$("#payStep").hidden && !$("#payStep").contains(document.activeElement)) {
