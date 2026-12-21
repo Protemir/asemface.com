@@ -5,30 +5,42 @@ import { laborRate, kaspiUrl } from "./cities.js";
 // В регулярках нет \b и \w: в JS они не понимают кириллицу — границы слова через L (буквы).
 
 const L = "а-яёәіңғүұқөһa-z";
-const NB = `(?<![${L}])`, NA = `(?![${L}])`;
+// <B> «перед словом не буква»: lookbehind Safari < 16.4 не понимает — весь модуль падал с SyntaxError, сайт на старых iPhone был мёртвый (r44 №1).
+// Здесь — с захватом символа: такие регулярки только для .test(); где важна позиция или замена — lb() ниже. tools/check-compat.mjs следит, чтобы lookbehind не вернулся
+const NB = `(?:^|[^${L}])`, NA = `(?![${L}])`;
 const W = `[${L}]*`;
 const re = (s, f = "i") => new RegExp(s.replaceAll("\\W*", W).replaceAll("<B>", NB).replaceAll("<E>", NA), f);
+// вместо lookbehind: bad(текст до находки) → находка не считается, ищем дальше со следующего символа — как сделал бы lookbehind
+const lb = (r, bad) => {
+  const g = new RegExp(r.source, r.flags.includes("g") ? r.flags : r.flags + "g");
+  const each = (s, f) => { for (let i = 0; i <= s.length;) { g.lastIndex = i; const m = g.exec(s); if (!m) return; if (bad(s.slice(0, m.index))) { i = m.index + 1; continue; } if (f(m) === false) return; i = m.index + (m[0].length || 1); } };
+  return { lb: true, test: (s) => { let ok = false; each(String(s), () => ((ok = true), false)); return ok; },
+    replace: (s, fn) => { let out = "", last = 0; each(s, (m) => { out += s.slice(last, m.index) + fn(m[0]); last = m.index + m[0].length; }); return out + s.slice(last); } };
+};
+const LET = new RegExp(`[${L}]$`, "i"), afterL = (b) => LET.test(b); // перед находкой буква
+const anyOf = (...rs) => ({ test: (s) => rs.some((r) => r.test(s)) });
+const afterNum = (b) => /[\d.,]$|\d[\u00A0\u202F ]$/.test(b); // перед находкой цифра/точка/запятая или «5 000»
 
 const NUM = /\d{1,3}(?:[   ]\d{3}(?!\d))+(?:[.,]\d+)?|\d{1,3}(?:\.\d{3})+(?![\d.,])|\d{1,3}(?:,\d{3})+(?![\d.,])|\d+(?:[.,]\d+)?/g;
 // размеры, характеристики, телефоны, даты, номера строк — не количество и не цена
 const NOISE = [
   /\d+(?:[.,]\d+)?\s*[x×х*]\s*\d+(?:[.,]\d+)?(?:\s*[x×х*]\s*\d+(?:[.,]\d+)?)?(?=\s*(?:мм|см)|\s+(?:мм|см))/gi,
   /мм[2²]/gi,
-  re("<B>(м|m)\\^?[2²](?!\\d)", "gi"),
-  re("<B>(м|m)\\^?[3³](?!\\d)", "gi"),
+  lb(re("(м|m)\\^?[2²](?!\\d)", "gi"), afterL),
+  lb(re("(м|m)\\^?[3³](?!\\d)", "gi"), afterL),
   re("\\d+(?:[.,]\\d+)?\\s*(?:мм|см|кг|л|литр\\W*|слоя|слоёв|слоев|слой|рет|қабат\\W*|класс\\W*|кл|мин|вт)<E>", "gi"),
-  re("<B>(?:в|на)\\s+\\d+\\s+(?:слоя|слоёв|слоев|слой|раза)<E>", "gi"),
+  lb(re("(?:в|на)\\s+\\d+\\s+(?:слоя|слоёв|слоев|слой|раза)<E>", "gi"), afterL),
   /\d{1,2}[./]\d{1,2}[./]\d{2,4}/g,
   /(?:\+7|8)[\s(-]*7\d{2}[\s)-]*\d{3}[\s-]*\d{2}[\s-]*\d{2}/g,
   /№\s*\d+/g,
   // артикул модели «Империя света 5020-5», «08140020-21»: второе число меньше и короче — не диапазон
-  /(?<![\d.,])(?<!\d[\u00A0\u202F ])\d{3,}-\d{1,2}(?![\d.,])/g, // но не «5 000-6 500» — это хвост числа и диапазон
+  lb(/\d{3,}-\d{1,2}(?![\d.,])/g, afterNum), // но не «5 000-6 500» — это хвост числа и диапазон
   // артикулы латиницей: «C046CL-03GG», «DL2001-L12W4K», «ATN000144», цоколь «E14»
-  /(?<![A-Za-z0-9])(?![xX]\d+(?![A-Za-z0-9-]))[A-Za-z]{1,4}\d{2,}[A-Za-z0-9]*(?:-[A-Za-z0-9]+)*/g,
+  lb(/(?![xX]\d+(?![A-Za-z0-9-]))[A-Za-z]{1,4}\d{2,}[A-Za-z0-9]*(?:-[A-Za-z0-9]+)*/g, (b) => /[A-Za-z0-9]$/.test(b)),
   /^\s*\d{1,2}\s*[.)]\s+/g,
   // характеристики в названии: «Розетка 220В», «Светильник 12W», «автомат 16А»
-  /(?<![\d.,])(?<!\d[  ])\d{1,4}(?:[.,]\d+)?(?:В|V|W|А|A|kW|кВт|Вт)(?![А-Яа-яЁёA-Za-z0-9])/g,
-  /(?<!\d[  ])\b(?:220|380)\s+(?:В|V)(?![А-Яа-яЁёA-Za-z])/g,
+  lb(/\d{1,4}(?:[.,]\d+)?(?:В|V|W|А|A|kW|кВт|Вт)(?![А-Яа-яЁёA-Za-z0-9])/g, (b) => /[\d.,]$|\d[ \u00A0]$/.test(b)),
+  lb(/\b(?:220|380)\s+(?:В|V)(?![А-Яа-яЁёA-Za-z])/g, (b) => /\d[ \u00A0]$/.test(b)),
 ];
 const UNIT = [
   ["m2", re("(?:<B>m\\^?[2²](?!\\d)|\\d\\s*кв<E>\\.?(?!\\s*м)|<B>sqm<E>|<B>sq\\.?\\s*met(?:er|re)s?<E>|<B>м\\^?[2²]|кв\\.?\\s*м<E>|квм<E>|кв\\.?\\s*метр\\W*|m2|sq\\.?\\s*m<E>)")],
@@ -47,7 +59,7 @@ const BRAND = re("(?:kronospan|knauf|кнауф|legrand|schneider|ceresit|tarket
 
 // работы: ключ из prices.json → слова
 const LABOR = [
-  ["demolition", re("(?:(?<!(?:debris|waste|garbage|rubbish|trash)\\s)<B>remov(?![a-z]*\\s+(?:of\\s+)?(?:debris|waste|garbage|rubbish|trash))|demoli|dismantl|<B>strip\\W*\\s+old|демонтаж|снятие|<B>сбив|ободр|очистк\\W* стен|<B>снять|бұзу|сөгу|<B>алу<E>)")],
+  ["demolition", anyOf(lb(re("remov(?![a-z]*\\s+(?:of\\s+)?(?:debris|waste|garbage|rubbish|trash))"), (b) => afterL(b) || /(?:debris|waste|garbage|rubbish|trash)\s$/i.test(b)), re("(?:demoli|dismantl|<B>strip\\W*\\s+old|демонтаж|снятие|<B>сбив|ободр|очистк\\W* стен|<B>снять|бұзу|сөгу|<B>алу<E>)"))],
   ["debris", re("(?:debris|garbage|waste|мусор|вывоз|вынос|қоқыс)")],
   ["screed", re("(?:screed|self-level|стяжк|наливн\\W* пол|выравнивани\\W* пол|еден\\S*\\s+тегісте)")],
   ["laminate_lay", re("(?:laminate|vinyl plank|parquet|linoleum|ламинат|кварцвинил|<B>spc<E>|линолеум|паркет)")],
@@ -71,7 +83,7 @@ const MATS = [
   ["floor_tile", re("(?:керамогранит)"), "m2"],
   ["tile", re("(?:<B>til(?:e|es)<E>|плитк|кафел)"), "m2"],
   ["door", re("(?:<B>doors?<E>|двер|<B>есік)"), "pcs"],
-  ["socket", re("(?:socket|outlet|(?<!под)розет|выключат)"), "pcs"],
+  ["socket", re("(?:socket|outlet|(?:^|^д|^од|[^д]|[^о]д|[^п]од)розет|выключат)"), "pcs"],
   ["spotlight", re("(?:точечн|<B>спот|нүктелік)"), "pcs"],
   ["bath_light", re("(?:IP\\s*44|влагозащ|влагостойк\\W*\\s+светильн|bathroom\\s+light|светильник\\W*\\s+(?:для\\s+|в\\s+)?(?:ванн|санузл|сан\\.?\\s*узл|душ)|жуынатын\\S*\\s+бөлме\\S*\\s+шам)"), "pcs"],
   ["lamp", re("(?:chandelier|<B>lamps?<E>|люстр|светильник|<B>шам)"), "pcs"],
@@ -93,7 +105,8 @@ const PACK = re("\\d\\s*(?:меш|ведр|вед|канистр|кан|руло
 
 function numbers(line) {
   let s = line.replace(/\d{16,}/g, " ");
-  for (const r of NOISE) s = s.replace(r, (m) => (/^[мm]/i.test(m) ? (/[3³]$/.test(m) ? " м³ " : " м² ") : " "));
+  const noise = (m) => (/^[мm]/i.test(m) ? (/[3³]$/.test(m) ? " м³ " : " м² ") : " ");
+  for (const r of NOISE) s = r.lb ? r.replace(s, noise) : s.replace(r, noise);
   s = s.replace(re("(\\d+(?:[.,]\\d+)?)(\\s*[–—-]\\s*|\\s+до\\s+)(\\d+(?:[.,]\\d+)?)\\s*(тыс\\.?|тысяч\\W*|млн\\.?|миллион\\W*|мың(?:нан|нен|ға|ге|ы|дан|ден)?<E>|к<E>)", "gi"), (m, a, sep, b, mul) => { const x = toNum(a), y = toNum(b), pcs = Number.isInteger(x) && x < 20 && /[.,]/.test(b) && !/^[мm]/i.test(mul); return y > x && !pcs && (y <= x * 2.5 || (y <= x * 4 && (/[.,]/.test(a) || x >= 20 || /^[мm]/i.test(mul)))) ? `${a} ${mul}${sep}${b} ${mul}` : m; }); // «50–70 тыс.» — диапазон; «3 - 45 тыс», «6 – 18 тыс» — штуки и сумма
   s = s.replace(re("(?:19|20)\\d{2}(?:\\s*[–—-]\\s*(?:19|20)?\\d{2})?\\s*(?:г\\.|гг\\.?|год\\W*|г<E>|жыл\\W*)", "gi"), " ");
   s = s.replace(re("(\\d+(?:[.,]\\d+)?)\\s*(?:млн\\.?|миллион\\W*)", "gi"), (m, n) => " " + String(Math.round(toNum(n) * 1e6)) + " ");
@@ -219,7 +232,7 @@ const PO_RATE = /(?:^|[\s(])по\s*\d|(?:шт|штук|дана|компл|то�
 // «Ламинат с укладкой», «покраска с материалом», «под ключ» — работа вместе с материалом: с вилкой одной работы не сравнить
 const COMBO = /(?:^|[\s(])(?:с|вместе\s+с|\+)\s*(?:укладк|установк|монтаж|материал(?!\S*\s+(?:заказчик|клиент)))|под\s+ключ|материал\S*\s*(?:и|\+)\s*работ|материал(?:ы)?мен|with\s+(?:install|material)|incl\S*\s+material/i;
 // одно число, и сразу за ним единица: «Ламинат 20 м2» — это объём, цены в строке нет
-const QTY1 = re("\\d\\s*(?:m\\^?[2²]|sq\\.?\\s*m|pcs?<E>|м\\^?[2²3³]|кв\\.?\\s*м|п\\.?\\s*м|пог|шт<E>|штук|дана<E>|компл|меш|рулон|<B>м<E>)");
+const QTY1 = re("\\d\\s*(?:m\\^?[2²]|sq\\.?\\s*m|pcs?<E>|м\\^?[2²3³]|кв\\.?\\s*м|п\\.?\\s*м|пог|шт<E>|штук|дана<E>|компл|меш|рулон|м<E>)"); // перед «м» тут цифра или пробел — граница слова и так есть (<B> захватывал бы символ: «1800/м2» стало бы количеством)
 const LAYERS = re("(\\d|два|две|три|екі|үш)\\s*(?:слоя|слоёв|слоев|слой|раза|рет|қабат\\W*)<E>");
 const LAYER_N = { два: 2, две: 2, три: 3, екі: 2, үш: 3 }, layerK = (m) => LAYER_N[m[1].toLowerCase()] ?? +m[1];
 const pop = (x) => { let c = 0; for (; x; x >>= 1) c += x & 1; return c; };
@@ -442,7 +455,7 @@ export function checkLines(text, ctx) {
       row = { line, kind, key, unit: unit || mu, qty: n.qty ?? null, rate: n.rate ?? null, sum: n.sum ?? null };
       { const lo = n.rateLo ?? loOf(row.rate); if (lo) Object.defineProperty(row, "rateLo", { value: lo, writable: true }); }
       if (n.bad && !layersOk(line, n) && !roughOk(line, n, ns)) row.mathErr = { expect: Math.round(n.qty * n.rate) };
-      if (T && row.rate && (!unit || unit === mu) && !(mu !== "bag" && PACK.test(line)) && ps.length) {
+      if (T && row.rate && (!unit || unit === mu) && !(mu !== "bag" && PACK.test(line)) && !COMBO.test(line) && ps.length) { // r44: «плитка с укладкой 12 000/м²» — не цена Kaspi за материал
         row.market = { lo: Math.min(...ps), hi: Math.max(...ps), url: kaspiUrl(T.mid?.url || T.econ?.url || "", city) }; // Kaspi своего города (r42)
         setVerdict(row);
       }

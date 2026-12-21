@@ -24,7 +24,7 @@ async function run() {
     catch { if (msg) msg.textContent = cfg.lang === "kk" ? "Бағаны жүктеу мүмкін болмады" : "Не удалось загрузить цены"; return false; }
   };
   const draw = () => {
-    const v = String(input.value).trim().replace(",", ".");
+    const v = String(input.value).trim().replace(",", ".").replace(/\s*(?:м\s*[2²]|m\s*[2²]|кв\.?\s*м\.?|м\.?\s*кв\.?)$/i, ""); // r44: «40 м2», «40м²», «40 кв.м»
     if (/^\d+\.$/.test(v)) return; // «15,» — человек ещё вводит дробную часть, это не ошибка
     const a = /^\d+(\.\d+)?$/.test(v) ? parseFloat(v) : NaN;
     if (!(a >= 2 && a <= 150)) {

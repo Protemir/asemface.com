@@ -1,0 +1,19 @@
+{
+  "id": "/kk/",
+  "name": "Фото бойынша жөндеу",
+  "short_name": "Жөндеу",
+  "description": "Бөлменің суреті → жөндеуден кейін қалай көрінетіні және бүкіл Қазақстан бойынша шеберлер мен Kaspi бағасымен смета",
+  "lang": "kk",
+  "dir": "ltr",
+  "start_url": "/kk/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f5f1ea",
+  "theme_color": "#f5f1ea",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
