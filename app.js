@@ -1321,7 +1321,7 @@ function renderAsk(scroll = false) {
   // круг 45: анализ сорвался из-за сети — одна карточка «Нет интернета» с повтором (было три сообщения и неверное «фото не получилось оценить»)
   if (netFail() && !S.roomOk && !S.ask?.again) {
     if (!toastEl().hidden && [L.offline, L.anNoNet].includes(toast.last?.s)) dropToast();
-    el.innerHTML = `<h3 id="askDrawH">${escA(L.askNetTitle)}</h3><p class="ask-note">${escA(L.askNetNote)}</p><div class="ask-btns"><button type="button" class="primary" data-a="retryAn">${escA(L.anRetry)}</button><button type="button" class="ghost" data-a="dims">${escA(L.askNetManual)}</button></div>`;
+    el.innerHTML = `<h3 id="askDrawH">${escA(navigator.onLine ? L.askSrvTitle : L.askNetTitle)}</h3><p class="ask-note">${escA(navigator.onLine ? L.askSrvNote : L.askNetNote)}</p><div class="ask-btns"><button type="button" class="primary" data-a="retryAn">${escA(L.anRetry)}</button><button type="button" class="ghost" data-a="dims">${escA(L.askNetManual)}</button></div>`;
     refocus();
     if (scroll) requestAnimationFrame(() => { const r = el.getBoundingClientRect(); if (r.bottom > innerHeight - 90 || r.top < 60) el.scrollIntoView({ behavior: SM(), block: "nearest" }); }); // круг 51: карточка оставалась под краем экрана
     return;
@@ -3121,13 +3121,13 @@ async function choosePack(pack) {
   let r = { mode: "error" }; // сбой сети или 429/502 — это не «оплата скоро», а «попробуйте позже»
   // r42 №4: после отказа на странице оплаты (?paid=0) — новый счёт, а не прежний отказанный
   let fresh = 0; try { fresh = Date.now() - (+localStorage.getItem("remont:payFresh") || 0) < 3 * 3600e3 ? 1 : 0; } catch {}
-  try { const res = await fetch(API + "/api/pay/intent", { method: "POST", headers: { "content-type": "application/json", ...fpH() }, body: JSON.stringify({ device: deviceId(), pack, lang: S.lang, contact, ...(fresh ? { fresh: 1 } : {}) }), signal: AbortSignal.timeout?.(20000) }); const j = await res.json(); if (res.ok) r = j; else if (j?.error === "contact") r = { mode: "contact" }; /* круг 45: воркер не принял контакт */ else if (j?.error === "limit" || j?.error === "limit_all") r = { mode: "error", why: j.error }; else if (j?.error === "storage") r = { mode: "error", why: "storage" }; /* суточные лимиты счетов — честный текст, не «через минуту» (r41 pay №1) */ else if (j?.error === "ai_out") { S.noAI = new Date().toISOString().slice(0, 10); if (S.payBusy === pack) S.payBusy = null; S.payPack = null; renderPay(); renderBuy(); return; } } catch {}
+  try { const res = await fetch(API + "/api/pay/intent", { method: "POST", headers: { "content-type": "application/json", ...fpH() }, body: JSON.stringify({ device: deviceId(), pack, lang: S.lang, contact, ...(fresh ? { fresh: 1 } : {}) }), signal: AbortSignal.timeout?.(28000) }); const j = await res.json(); if (res.ok) r = j; else if (j?.error === "contact") r = { mode: "contact" }; /* круг 45: воркер не принял контакт */ else if (j?.error === "limit" || j?.error === "limit_all") r = { mode: "error", why: j.error }; else if (j?.error === "storage") r = { mode: "error", why: "storage" }; else if (j?.error === "provider") r = { mode: "error", why: "provider" }; /* суточные лимиты счетов — честный текст, не «через минуту» (r41 pay №1) */ else if (j?.error === "ai_out") { S.noAI = new Date().toISOString().slice(0, 10); if (S.payBusy === pack) S.payBusy = null; S.payPack = null; renderPay(); renderBuy(); return; } } catch {}
   if (S.payBusy === pack) S.payBusy = null;
   if (S.payPack !== pack) return; // пока ждали — выбрали другой пакет
   if (r.mode === "contact") { S.payIntent = null; step.hidden = true; step.innerHTML = ""; payStubRender(); payMailErr(true); return; }
   S.payIntent = r; r.contact = contact;
   if (r.mode === "card" && fresh) try { localStorage.removeItem("remont:payFresh"); } catch {}
-  if (r.mode === "card") renderCard(r); else if (r.mode === "soon") renderSoon(pack); else { step.textContent = r.why === "limit" ? t().payLimitIp : r.why === "limit_all" ? t().payLimitAll : r.why === "storage" ? t().svcDown : t().payErr; S.payIntent = null; }
+  if (r.mode === "card") renderCard(r); else if (r.mode === "soon") renderSoon(pack); else { step.textContent = r.why === "limit" ? t().payLimitIp : r.why === "limit_all" ? t().payLimitAll : r.why === "storage" ? t().svcDown : r.why === "provider" ? t().payProv : t().payErr; S.payIntent = null; }
   step.scrollIntoView({ block: "nearest", behavior: SM() });
 }
 // оплата ещё не включена
