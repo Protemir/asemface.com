@@ -3,7 +3,9 @@
 // Модули одной вкладки — одной версии: см. pick (r44 №4).
 const CACHE = "remont-v4";
 // основное кладём сразу при установке: иначе после первого захода без сети не открыться
-const CORE = ["/", "/kk/", "/app.js", "/i18n.js", "/estimate.js", "/cities.js", "/price-table.js", "/quote-lines.js", "/qr.js", "/calc.js", "/checklist.js", "/style.css", "/prices.json", "/manifest.webmanifest", "/manifest-kk.webmanifest", "/icon-192.png", "/favicon.svg"];
+const CORE = ["/", "/kk/", "/app.js", "/i18n.js", "/estimate.js", "/cities.js", "/price-table.js", "/quote-lines.js", "/qr.js", "/calc.js", "/checklist.js", "/style.css", "/prices.json", "/manifest.webmanifest", "/manifest-kk.webmanifest", "/icon-192.png", "/favicon.svg",
+  // круг 54: без inter.css второй заход при молчащей сети стоял белым 20+ с (стиль блокирует страницу); пример на главной — тоже из копии
+  "/fonts/inter.css", "/fonts/inter-cyrillic.woff2", "/fonts/inter-latin.woff2", "/fonts/inter-cyrillic-ext.woff2", "/demo-before.webp", "/demo-after.webp"];
 self.addEventListener("install", (e) => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then((c) => Promise.all(CORE.map((u) => c.add(new Request(u, { cache: "no-cache" })).catch(() => {}))))); });
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
@@ -50,7 +52,7 @@ self.addEventListener("fetch", (e) => {
     const slow = setTimeout(async () => {
       if (mod && mode() === "net") return;
       const c = await cached(); if (c && (mod || nav || /\.css$/.test(u.pathname))) mark(cid, "cache");
-      finish(c);
+      finish(c || (/^\/fonts\/.*\.css$/.test(u.pathname) ? new Response("", { headers: { "content-type": "text/css" } }) : undefined)); // шрифта нет — страница системным, а не белая
     }, nav ? 6000 : 4000);
     // сбой хостинга (5xx) — лучше сохранённая копия, чем страница ошибки
     net.then(async (res) => { clearTimeout(slow); finish(res.status >= 500 ? (await cached()) || res : res); }, async () => { clearTimeout(slow); finish(await offline()); });

@@ -41,6 +41,10 @@
   } catch (e) {} })();
 </script>
 <script>
+  // круг 54: нажали кнопку или выбрали город до загрузки app.js — запоминаем последнее, app.js повторит
+  (function () { var q = window.__early = { at: 0 }; function f(e) { var x = window.__early, b = e.target && e.target.closest && e.target.closest(e.type === "click" ? "button" : "select"); if (!x || !b) return; x.at = Date.now(); if (e.type === "click") x.btn = b; else { x.sel = b; x.val = b.value; } } addEventListener("click", f, true); addEventListener("change", f, true); })();
+</script>
+<script>
   // ошибки JavaScript у посетителей — счётчиком в админку (до 3 за заход; адрес API как в app.js)
   (function () {
     var n = 0, api = /(\.workers\.dev|^localhost|^127\.0\.0\.1)$/.test(location.hostname) ? "" : "https://remont-ai.protemir.workers.dev";

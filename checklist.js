@@ -7,13 +7,18 @@ if (box) {
   const out = document.getElementById("ckProgress");
   const fmt = box.dataset.progress || "{n} / {m}";
   let saved = {};
-  try { saved = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch {}
+  try { saved = JSON.parse(sessionStorage.getItem(KEY) || localStorage.getItem(KEY) || "{}") || {}; } catch {}
   if (typeof saved !== "object" || Array.isArray(saved)) saved = {};
-  const read = () => { try { const x = JSON.parse(localStorage.getItem(KEY) || "{}"); return x && typeof x === "object" && !Array.isArray(x) ? x : {}; } catch { return {}; } };
-  const store = () => { try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch {} };
+  const read = () => { try { const x = JSON.parse(sessionStorage.getItem(KEY) || localStorage.getItem(KEY) || "{}"); return x && typeof x === "object" && !Array.isArray(x) ? x : {}; } catch { return {}; } };
+  // память браузера заполнена: держим отметки в этой вкладке и говорим об этом (круг 54)
+  let full = false;
+  const store = () => {
+    try { localStorage.setItem(KEY, JSON.stringify(saved)); full = false; try { sessionStorage.removeItem(KEY); } catch {} }
+    catch { full = true; try { sessionStorage.setItem(KEY, JSON.stringify(saved)); } catch {} }
+  };
   const draw = () => {
     const n = items.filter((i) => i.checked).length;
-    if (out) out.textContent = fmt.replace("{n}", n).replace("{m}", items.length);
+    if (out) out.textContent = fmt.replace("{n}", n).replace("{m}", items.length) + (full ? (document.documentElement.lang === "kk" ? " · Браузер жады толы: белгілер осы қойынды жабылғанша ғана сақталады" : " · Память браузера заполнена: отметки хранятся, пока открыта эта вкладка") : "");
     for (const i of items) i.closest("label")?.classList.toggle("done", i.checked);
   };
   for (const i of items) i.checked = saved[i.dataset.k] === 1;

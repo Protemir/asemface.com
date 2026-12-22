@@ -265,7 +265,7 @@ function readForm() {
   // «340» — это сантиметры (было: молча 15 м и смета в 8 раз больше): 100…1500 делим на 100; в поле метры покажет уход из поля (focusout → syncForm).
   // Поле на каждой клавише не переписываем: «150» → «1,5», и следующий «0» дописывался к «1,5» (круг 48)
   // «27» → 2,7 — только потолок (забыли запятую, круг 44); ширина и длина больше 15 — это 15 м («15,5» было 1,55 м, круг 48)
-  const n = (id, lo, hi, d, tens) => { let v = parseFloat(String($(id).value).replace(",", ".")); if (!(v > 0)) v = NaN; if (Number.isFinite(v) && v >= 100 && v <= hi * 100) v = Math.round(v) / 100; else if (tens && v > hi && v < 100 && v / 10 >= lo) v = v / 10; return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; };
+  const n = (id, lo, hi, d, tens) => { let v = parseFloat(String($(id).value).replace(",", ".")); if (!(v > 0)) v = NaN; if (Number.isFinite(v) && v >= 100 && v <= hi * 100) v = Math.round(v) / 100; else if (v > hi * 100 && v / 1000 >= lo && v / 1000 <= hi) v = Math.round(v / 10) / 100; /* миллиметры с чертежа: «3200» → 3,2 (было 15 м, круг 54) */ else if (tens && v > hi && v < 100 && v / 10 >= lo) v = v / 10; return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; };
   S.inp.room = $("#room").value;
   S.inp.width = n("#width", minW(S.inp.room), 15, S.inp.width);
   S.inp.length = n("#length", minW(S.inp.room), 15, S.inp.length);
@@ -799,8 +799,8 @@ function brighten(c) {
 }
 async function loadPhoto(file, { next = false } = {}) {
   if (!file) return;
+  if (file.type && !/^image\//.test(file.type)) return toast(t().tooBig); // до S.pick: не картинка не отменяет фото, которое уже открывается (круг 54)
   const pick = (S.pick = (S.pick || 0) + 1);
-  if (file.type && !/^image\//.test(file.type)) return toast(t().tooBig);
   let bmp;
   // r45 №7: фото 48–108 Мп целиком в памяти — 190–430 МБ, на телефоне с 2 ГБ вкладку выгружает. Сначала узнаём размер
   // (Image без отрисовки не раскладывает пиксели), потом раскладываем сразу уменьшенным до 2048 по длинной стороне.
@@ -836,10 +836,10 @@ async function loadPhoto(file, { next = false } = {}) {
   flushSaves();
   S.handKeep = !next && S.manualMode && S.handDims ? { width: S.inp.width, length: S.inp.length, height: S.inp.height } : null; S.handDims = false; S.nextPhoto = next;
   const wasFlat = next ? null : S.flatEdit; // «Сфотографировать следующую комнату» — это новая комната, а не замена той, что правили (круг 49)
-  const keepHave = !!S.inp.have; // уже в режиме «ремонт есть» — новое фото, скорее всего, той же комнаты
+  const keepHave = !next && !!S.inp.have; // уже в режиме «ремонт есть» — новое фото, скорее всего, той же комнаты
   setPhoto({ blob, w, h });
   // новое фото: старые картинки и очередь рендера больше не относятся к нему
-  orphanGo(); S.gen++; S.resumeKey = null; S.busyTry = 0; S.renders = {}; S.layout = ""; S.issues = []; S.grade = null; S.photoQ = ""; S.photoLocal = localQ || ""; S.ask = null; S.badKey = null; S.notRoomMsg = false; S.askAny = false; S.pending = null; S.noAI = false; S.manual = false; S.roomId = null; S.flatSync = null; S.flatAsk = false;
+  orphanGo(); S.gen++; S.resumeKey = null; S.busyTry = 0; S.renders = {}; S.layout = ""; S.issues = []; S.grade = null; S.photoQ = ""; S.photoLocal = localQ || ""; S.ask = null; S.badKey = null; S.notRoomMsg = false; S.askAny = false; S.roomOk = false; S.dimsGuess = false; S.gradeSkip = false; S.pending = null; S.noAI = false; S.manual = false; S.roomId = null; S.flatSync = null; S.flatAsk = false;
   if (wasFlat && S.flat.some((f) => f.id === wasFlat)) S.roomId = wasFlat; else S.saveId = null; // фото поверх комнаты квартиры — запись, отметки и дата остаются (круг 51)
   S.haveNow = !!S.haveIntent && Date.now() - S.haveIntent < 3 * 60e3; S.haveIntent = 0;
   S.inp.have = S.haveNow || keepHave; S.inp.haveView = "improve"; S.inp.haveDesign = null; S.inp.havePick = null; S.inp.haveImp = null; S.inp.haveCos = null; S.inp.haveScreed = null; // дизайн и выбор прошлого фото к новому не относятся
@@ -858,7 +858,7 @@ async function runAnalyze() {
   // пока идёт анализ, выбор стиля только запоминается: рендер до анализа ушёл бы с неверной комнатой и потратил лимит
   S.analyzing = true; S.anNet = false;
   // фото пишем сразу: F5 посреди анализа не должна терять его (после перезагрузки анализ повторится)
-  { const ph = S.photo; (ph.data ? Promise.resolve(ph.data) : blobToData(ph.blob)).then((dt) => { ph.data ||= dt; if (S.photo === ph && S.analyzing) try { localStorage.setItem(SAVE_KEY, lsJSON({ v: 1, kv: 25, at: Date.now(), photo: dt, w: ph.w, h: ph.h, inp: S.inp, tier: S.tier, style: S.style, anPending: true, roomId: S.roomId, saveId: S.saveId || null, an: { hk: S.handKeep || null, have: !!S.haveNow, next: !!S.nextPhoto } })); } catch {} }).catch(() => {}); } // an: размеры рулеткой, «ремонт есть» и комната квартиры после F5 терялись (круг 51)
+  { const ph = S.photo; (ph.data ? Promise.resolve(ph.data) : blobToData(ph.blob)).then((dt) => { ph.data ||= dt; if (S.photo === ph && S.analyzing) try { localStorage.setItem(SAVE_KEY, lsJSON({ v: 1, kv: 26, at: Date.now(), photo: dt, w: ph.w, h: ph.h, inp: S.inp, tier: S.tier, style: S.style, anPending: true, roomId: S.roomId, saveId: S.saveId || null, an: { hk: S.handKeep || null, have: !!S.haveNow, next: !!S.nextPhoto } })); } catch {} }).catch(() => {}); } // an: размеры рулеткой, «ремонт есть» и комната квартиры после F5 терялись (круг 51)
   // форму на время анализа выключаем: ответ модели перезаписал бы то, что человек успел ввести сам
   setFormWait(true);
   await analyze();
@@ -950,6 +950,7 @@ async function analyze() {
     { const w = gradeWeak(); if (w.length && ["good", "needs_cosmetic"].includes(S.inp.condition)) S.inp.scope = weakScope(w); }
     // «Отличный ремонт — делать ничего не нужно»: галочки не отмечены, смета 0 и подсказка «хотите освежить — отметьте» (круг 48: было 148 000 ₸ и «Перекрасить стены»)
     if (gradeTop()) for (const k of SCOPES) S.inp.scope[k] = false;
+    if (hallInFlat()) S.inp.scope.doors = false; // новое фото прихожей квартиры: её двери уже в комнатах (круг 54: +228 000 ₸)
     if (a.no_door) S.inp.scope.doors = false; // балкон, лоджия: межкомнатной двери нет (круг 48)
     // предчистовая по фото: «голые стены», а стены на 3+ — они уже оштукатурены: как white box ЖК, без штукатурки по маякам; пол на 3+ — и без стяжки (круг 48)
     if (S.inp.condition === "bare" && S.grade?.walls?.r >= 3) { S.inp.whitebox = true; if (S.grade.floor?.r >= 3) S.inp.scope.screed = false; } else delete S.inp.whitebox;
@@ -965,8 +966,10 @@ async function analyze() {
     S.anNet = /TypeError|TimeoutError|AbortError/.test(e?.name || "") || !navigator.onLine;
     // без анализа смета всё равно считается — по размерам, которые введёт человек
     S.inp.style = S.style;
+    if (S.nextPhoto && !S.haveNow) S.inp.condition = "needs_full"; // состояние прошлой комнаты к следующей не относится (круг 54)
     if (S.haveNow && !["good", "needs_cosmetic"].includes(S.inp.condition)) S.inp.condition = "good";
     S.inp.scope = haveFill(defaultScope(S.inp));
+    if (hallInFlat()) S.inp.scope.doors = false;
     S.manual = true; S.roomOk = false; S.dimsGuess = false; S.gradeSkip = false;
     if (S.nextPhoto) Object.assign(S.inp, { width: 3.2, length: 4.2, height: 2.7, windows: 1, doors: 1 }), S.nextPhoto = false; // и только один раз: «Повторить» стирал уже введённое (круг 51); следующая комната без анализа: размеры прошлой к ней не относятся (круг 50)
     showIssues();
@@ -1026,7 +1029,9 @@ function fullWorksOf(sc) {
 }
 const fullWorks = () => fullWorksOf(fullScope());
 const sigOf = (a) => a.w.map((k) => k + (k === "walls" ? "-" + a.wf : k === "ceiling" ? "-" + a.ct : k === "floor" ? "-" + a.ft : "")).join("+") || "none";
-const fullSig = () => { const cur = sigOf(fullWorks()), def = sigOf(fullWorksOf({ ...defaultScope({ ...S.inp, condition: S.inp.have ? "needs_full" : S.inp.condition }), wallFinish: "paint", ceilingType: "stretch", floorType: "laminate" })); return cur === def ? "" : cur; };
+// умолчание — всегда «старый ремонт»: от нынешнего состояния картинка «освежить» (пол и стены) выдавалась за полный ремонт (круг 54)
+const fullDef = (condition = "needs_full") => sigOf(fullWorksOf({ ...defaultScope({ ...S.inp, condition }), wallFinish: "paint", ceilingType: "stretch", floorType: "laminate" }));
+const fullSig = () => { const cur = sigOf(fullWorks()); return cur === fullDef() ? "" : cur; };
 const keyFor = (style, view) => `${style}:${S.inp.room}${view === "improve" ? ":i" + (designSig() ? ":" + designSig() : "") : fullSig() ? ":f=" + fullSig() : ""}`;
 const renderKey = (style = S.style) => keyFor(style, improveView() ? "improve" : "full");
 const curRender = () => S.renders[renderKey()];
@@ -1050,8 +1055,8 @@ function setStyle(st) {
 }
 // картинка, которую ждали для прежнего фото: фото сменили / «Начать заново» — забираем её без нового рисования (круг 47б)
 let orphan = null;
-function orphanGo() {
-  const o = orphan; orphan = null; if (!o || o.gen !== S.gen) return;
+function orphanGo(late = null) { // late — ответ оборвался, когда фото уже сменили (круг 54)
+  const o = late || orphan; if (!late) orphan = null; if (!o || (!late && o.gen !== S.gen)) return;
   o.fd.set("resume", "1"); o.fd.set("peek", "1"); o.fd.delete("again");
   let n = 0;
   const tick = async () => {
@@ -1073,7 +1078,7 @@ function lastOrphan() {
   if (S.photo) return;
   let d = null; try { d = JSON.parse(localStorage.getItem(SAVE_KEY) || sessionStorage.getItem(SAVE_KEY) || "null"); } catch {}
   const p = d?.pend;
-  if (!d?.photo || !(d.drawing || d.drawAgain) || !p || typeof p.f !== "object") return;
+  if (!d?.photo || !p || typeof p.f !== "object") return;
   try {
     const u = String(d.photo), i = u.indexOf(","), b = atob(u.slice(i + 1)), a = new Uint8Array(b.length);
     for (let k = 0; k < b.length; k++) a[k] = b.charCodeAt(k);
@@ -1132,7 +1137,9 @@ async function render(style, again = false, from, ok = false, peek = false) {
   S.ask = null;
   // бесплатная на сегодня потрачена и купленных нет — не делаем вид, что рисуем (было: картинка пропадала, «Рисую…», потом окно оплаты)
   if (!ADM && !peek && !S.rendering && S.resumeKey !== key && (again || !drawnHas(key)) && noMoney(S.credit)) { // «Ещё вариант» без денег — тоже сразу окно оплаты
-    await refreshCredits(); // баланс мог прийти в другой вкладке (оплата) — не просим платить второй раз
+    const g0 = S.gen;
+    await Promise.race([refreshCredits(), new Promise((ok) => setTimeout(ok, 2500))]); // баланс мог прийти в другой вкладке (оплата) — не просим платить второй раз; сервер молчит — не дольше 2,5 с (круг 54)
+    if (g0 !== S.gen) return; // за это время взяли другое фото — его никто рисовать не просил (круг 54)
     if (S.style !== style || (!again && S.renders[key])) return; // пока узнавали баланс, человек выбрал другое
     if (noMoney(S.credit)) {
       const cr = S.credit;
@@ -1197,7 +1204,7 @@ async function render(style, again = false, from, ok = false, peek = false) {
       if (j0.error === "rate" && !peek && !(S.busyTry > 0)) { if (gen === S.gen) toast(t().renderRate, { ms: 12000 }); return; } }
     if (S.resumeKey === key && [402, 429, 503].includes(r.status)) S.resumeKey = null; // готовой нет и рисовать сейчас нельзя — «без списания» больше не обещаем (r41 pay №4, №2)
     if (r.status === 429) { if (gen === S.gen) { S.noAI = new Date().toISOString().slice(0, 10); toast((S.credit?.credits || 0) > 0 ? t().limitPaid : t().limit, { label: t().remindShort, ms: 12000, fn: remind }); renderBuy(); if ($("#pay").open) renderPay(); } return; }
-    if (r.status === 402) { if (gen === S.gen) { S.pending = null; S.payWant = { style, gen, again, key }; } refreshCredits(); const j = await r.json().catch(() => ({})); if (gen === S.gen && !$("#pay").open) openPay(j.reason === "site" ? "site" : "limit"); return; } // бесплатные кончились, купленных нет
+    if (r.status === 402) { if (gen === S.gen) { S.pending = null; S.payWant = { style, gen, again, key }; } refreshCredits(); const j = await r.json().catch(() => ({})); if (gen === S.gen && renderKey() === key && !$("#pay").open) openPay(j.reason === "site" ? "site" : "limit"); return; } // бесплатные кончились, купленных нет
     if (r.status === 409) { // прошлая картинка ещё рисуется (другая вкладка или до F5)
       if (gen === S.gen) {
         S.resumeKey = key; orphan = { fd, metaAt, gen, key }; save(); // другая вкладка рисует — когда допишет, повтор с resume заберёт готовую, а не встанет
@@ -1210,7 +1217,7 @@ async function render(style, again = false, from, ok = false, peek = false) {
             else if (S.waitKey === key) { S.waitKey = null; if (gen === S.gen && !S.rendering) { busy(null); renderAsk(); } } // выбрали другой стиль — ждать нечего, «без списания» останется
           }, 5000);
         } else toast(t().renderCut, { label: t().renderCutBtn, ms: 20000, fn: () => { S.busyTry = 0; render(style, again, from, true, peek); } });
-      }
+      } else orphanGo({ fd, metaAt });
       return;
     }
     const sawLock = (S.busyTry || 0) > 0; // до этого был 409 — вариант точно дошёл до сервера и уже закончил
@@ -1257,7 +1264,8 @@ async function render(style, again = false, from, ok = false, peek = false) {
     save();
   } catch (e) {
     const cut = /TypeError|TimeoutError|AbortError/.test(e?.name || "");
-    if (cut) { S.resumeKey = key; orphan = { fd, metaAt, gen, key }; save(); } // ответ не дошёл — картинка могла дорисоваться
+    if (cut && gen !== S.gen) orphanGo({ fd, metaAt }); // фото уже другое: забираем картинку прежнего, а новое не помечаем оборванным (круг 54)
+    else if (cut) { S.resumeKey = key; orphan = { fd, metaAt, gen, key }; save(); } // ответ не дошёл — картинка могла дорисоваться
     else if (S.resumeKey === key) S.resumeKey = null; // сбой модели: картинки нет — следующий выбор этого стиля снова через карточку (r41 №2)
     // обрыв: даём забрать её без нового списания (иначе «Ещё вариант» списывал вторую, а оплаченная не показывалась)
     if (gen === S.gen) toast(cut ? t().renderCut : t().renderFail, cut ? { label: t().renderCutBtn, ms: 20000, fn: () => render(style, again, from, true, peek) } : undefined);
@@ -1274,8 +1282,11 @@ async function render(style, again = false, from, ok = false, peek = false) {
     const p = S.pending; S.pending = null;
     if (p) {
       const cur = S.style, moved = gen === S.gen && cur !== p.style; // пока ждали очереди, человек смотрит уже третий стиль — рисуем заказанный, но экран не переключаем (круг 51)
-      render(p.style, p.again, p.prev, true, !!p.peek);
-      if (moved && S.rendering) { setStyle(cur); if (curRender()) showAfter(curRender()); else showNone(); renderAsk(true); save(); }
+      render(p.style, p.again, moved ? cur : p.prev, true, !!p.peek);
+      if (moved) { // и когда рисовать не стали (картинки кончились): на экране остаётся то, что человек смотрит, без внезапной оплаты (круг 54)
+        setStyle(cur); if (curRender()) showAfter(curRender()); else showNone();
+        if (!S.rendering) { busy(null); renderView(); renderDesign(); }
+        renderAsk(true); save(); }
     }
     else if (gen === S.gen) { busy(drawingNow() ? "rendering" : null); renderView(); renderDesign(); renderAsk(); save(); } // у нового фото свой оверлей «смотрю на комнату» — не трогаем
     else if (!S.analyzing && S.busyMode) { busy(null); renderAsk(); } // дорисовалась картинка прошлого фото, а анализ нового уже кончился — плашку не оставляем
@@ -1679,7 +1690,7 @@ function showSpot(k) {
   if (spotOpen === k) { card.hidden = true; spotOpen = ""; spotFit(); return; }
   spotOpen = k;
   const i = spotInfo(k);
-  const others = [...document.querySelectorAll("#spotLayer .spot")].map((b, j) => [b.dataset.spot, j + 1]).filter(([x]) => x !== k);
+  const others = [...document.querySelectorAll("#spotLayer .spot:not([hidden])")].map((b) => [b.dataset.spot, b.textContent]).filter(([x]) => x !== k);
   const nav = others.length ? `<p class="sc-nav">${esc(t().spot.others)} ${others.map(([x, n]) => `<button type="button" data-goto="${esc(x)}" aria-label="${esc(spotInfo(x).name)}">${n}</button>`).join("")}</p>` : "";
   setHTML(card, `<button type="button" class="sc-x" aria-label="${esc(t().spot.close)}">×</button><h3>${esc(i.name)}</h3><p class="sc-sum">${esc(i.price)}</p>${i.why ? `<p>${esc(i.why)}</p>` : ""}${i.shop ? `<p>${i.shop}</p>` : ""}${nav}`);
   // карточка — на другой половине картинки от точки: не закрывает ни её, ни соседние
@@ -1876,7 +1887,7 @@ function renderVideoBtn() {
 }
 async function makeVideo() {
   if (S.videoBusy || !S.photo || !curRender() || !S.results) { renderVideoBtn(); return; }
-  const type = videoType(), L = t();
+  const type = videoType(), L = t(), nameAt = { room: S.inp.room, style: S.style }; // имя файла — стиль, который записываем, а не выбранный через 8 с
   if (!type) { toast(L.videoNo); return; }
   const btn = $("#videoBtn"), hadFocus = document.activeElement === btn, gen = S.gen;
   S.videoBusy = true; btn.disabled = true; $("#videoBtnT").textContent = L.videoMaking;
@@ -1947,7 +1958,7 @@ async function makeVideo() {
     rec.stop(); await stopped; stream.getTracks().forEach((tr) => tr.stop());
     const blob = new Blob(chunks, { type: type.split(";")[0] });
     if (!blob.size) throw new Error("empty video");
-    const file = new File([blob], picName("do-posle", type.startsWith("video/mp4") ? "mp4" : "webm"), { type: blob.type });
+    const file = new File([blob], picName("do-posle", type.startsWith("video/mp4") ? "mp4" : "webm", nameAt), { type: blob.type });
     if (gen !== S.gen) return; // пока писали — выбрали другое фото: ролик прошлой комнаты не нужен
     S.video = file;
     if (matchMedia("(pointer: coarse)").matches && navigator.canShare?.({ files: [file] })) toast(L.videoReady, { label: L.videoShare, ms: 30000, fn: shareVideo });
@@ -2133,10 +2144,11 @@ function save() {
       // фото перекодируем один раз на снимок, а не на каждое изменение размеров
       const ph = S.photo; const photo = ph.data ||= await blobToData(ph.blob);
       if (S.analyzing || S.noSave || ph !== S.photo) return; // пока кодировали — сменили фото
-      const base = { v: 1, kv: 25, at: Date.now(), photo, w: ph.w, h: ph.h, inp: S.inp, tier: S.tier, style: S.style, layout: S.layout, issues: S.issues, grade: S.grade, manual: !!S.manual, anNet: !!(S.manual && S.anNet), roomOk: !!S.roomOk, roomId: S.roomId, flatEdit: S.flatEdit || null, flatSync: S.flatSync || null, saveId: S.saveId || null, drawing: (!!S.rendering || !!S.resumeKey) && !curRender(), drawAgain: ((!!S.rendering && S.renderingKey === renderKey()) || S.resumeKey === renderKey()) && !!curRender(),
+      const going = [S.rendering && S.renderGen === S.gen ? S.renderingKey : null, S.resumeKey].filter(Boolean), here = going.includes(renderKey());
+      const base = { v: 1, kv: 26, at: Date.now(), photo, w: ph.w, h: ph.h, inp: S.inp, tier: S.tier, style: S.style, layout: S.layout, issues: S.issues, grade: S.grade, manual: !!S.manual, anNet: !!(S.manual && S.anNet), roomOk: !!S.roomOk, roomId: S.roomId, flatEdit: S.flatEdit || null, flatSync: S.flatSync || null, saveId: S.saveId || null, drawing: here && !curRender(), drawAgain: here && !!curRender(),
         fl: { notRoom: !!S.notRoomMsg, askAny: !!S.askAny, cond: !!S.condHand, dims: !!S.dimsGuess, skip: !!S.gradeSkip, q: S.photoQ || "", lq: S.photoLocal || "" } }; // круг 49: предупреждения о фото и ручной выбор не теряются после F5
       // r41: запрос недорисованной картинки — забрать её после «Начать заново» → новое фото (lastOrphan); «Плохо получилось» — переживает F5; текущая нарисована — после F5 забрать с сервера, если не влезла сюда
-      base.pend = (base.drawing || base.drawAgain) && S.pendFd && [S.renderingKey, S.resumeKey].includes(S.pendFd.key) ? S.pendFd : null;
+      base.pend = S.pendFd && going.includes(S.pendFd.key) ? S.pendFd : null; // и когда на экране уже другой стиль: после F5 оплаченная картинка пропадала (круг 54)
       if (S.badKey && Date.now() - (S.badAt || 0) < 2 * 3600e3) { base.badKey = S.badKey; base.badAt = S.badAt; }
       base.curDrawn = !!curRender();
       const warnPics = () => { const el = toastEl(); let seen = S.picsWarned; try { seen ||= !!sessionStorage.getItem("remont:picsWarned"); } catch {} if (!seen && (el.hidden || !el.querySelector("button"))) { S.picsWarned = true; try { sessionStorage.setItem("remont:picsWarned", "1"); } catch {} toast(t().storagePics, { ms: 12000 }); } }; // r41 №8: картинки молча не сохранялись; раз на вкладку, не на каждый F5
@@ -2220,6 +2232,16 @@ async function restore() {
     if (d.anPending) { setTimeout(() => runAnalyze(), 0); return true; } // F5 посреди «Смотрю на комнату…»
     // картинки «улучшения» до круга 25 — без работ в ключе: относим их к нынешним галочкам сметы
     if (!(d.kv >= 25)) { const ws = worksSig(); if (ws) for (const k of Object.keys(S.renders)) if (/:i(?::|$)/.test(k) && !k.includes("w=")) { const nk = k + (k.endsWith(":i") ? ":" : "|") + ws; S.renders[nk] ??= S.renders[k]; } }
+    // до круга 54 ключ «с нуля» считался от состояния комнаты: переносим, чтобы готовые картинки не пропали
+    if (!(d.kv >= 26) && !S.inp.have) { const old = fullDef(S.inp.condition), def = fullDef();
+      const mg = (k) => { if (typeof k !== "string" || k.includes(":i") || k.split(":")[1] !== S.inp.room) return k; const [a, f] = k.split(":f="), g = f || old; return g === def ? a : a + ":f=" + g; };
+      if (old !== def) { S.renders = Object.fromEntries(Object.entries(S.renders).map(([k, v]) => [mg(k), v])); if (d.badKey) d.badKey = mg(d.badKey); if (d.pend?.key) d.pend.key = mg(d.pend.key); } }
+    // рисовался один стиль, а смотрели другой: забираем тот, экран не переключаем (круг 54)
+    { const pk = typeof d.pend?.key === "string" ? d.pend.key : "", st = pk.split(":")[0];
+      if (pk && pk !== renderKey() && STYLES.includes(st)) { S.resumeKey = pk;
+        if (renderKey(st) === pk && !S.renders[pk]) { S.peekWhy = pk; S.peekMsg = "peekFail"; const g0 = S.gen;
+          setTimeout(() => { if (g0 !== S.gen || S.resumeKey !== pk || S.rendering || !S.photo) { if (S.peekWhy === pk) S.peekWhy = null; return; }
+            const cur = S.style; render(st, false, cur, true, true); if (cur !== st) { setStyle(cur); if (curRender()) showAfter(curRender()); else showNone(); renderAsk(true); save(); } }, 300); } } }
     if (curRender()) {
       showAfter(curRender());
       // F5 посреди платного «Ещё вариант»: новый вариант списан — даём забрать его без второго списания
@@ -2361,7 +2383,7 @@ function openSave(id) {
   S.inp = JSON.parse(JSON.stringify(x.inp)); S.tier = TIERS.includes(x.tier) ? x.tier : "mid";
   S.saveId = x.id; S.roomId = null; S.flatEdit = null;
   if (x.flat && x.flat.length) { S.flat = JSON.parse(JSON.stringify(x.flat)); saveFlat(); S.flatEdit = S.roomId = x.flatEdit && S.flat.some((f) => f.id === x.flatEdit) ? x.flatEdit : null; }
-  $("#areaIn").value = "";
+  resetRoomExtras();
   startManual(true);
   renderSaves(); // отметка «текущая» — на открытой смете
   window.scrollTo({ top: 0 });
@@ -2440,13 +2462,13 @@ async function startZhk(slug, k, fin) {
   let z = null;
   try { z = (await loadZhk()).find((x) => x.slug === slug); } catch {}
   const a = z?.areas?.[k];
-  if (!z) { toast(t().zhkFail); return startFlat(k, null); }
+  if (!z) return startFlat(k, null, null, t().zhkFail);
   const f = fin === "w" ? "whitebox" : fin === "b" ? "bare" : z.finish;
   if (!Array.isArray(a)) { if (startFlat(k, z.city, { h: z.ceil, wb: f === "whitebox", name: z.name, fin: f, noK: true }) !== false) track("zhk_open"); return; }
   const total = Math.round(((+a[0] + +a[1]) / 2) * 10) / 10;
   if (startFlat(k, z.city, { area: total * 0.9, total, h: z.ceil, wb: f === "whitebox", name: z.name, fin: f }) !== false) track("zhk_open");
 }
-function startFlat(k, c, o = null) {
+function startFlat(k, c, o = null, say = "") {
   const own = k && typeof k === "object" ? k : null; // квартира из ссылки #fl=
   const tpl = own ? own.rooms : FLAT_TPL[k]; if (!tpl || !tpl.length) return false;
   if (S.photo ? !confirm(t().openConfirm) : !keepLast()) return false;
@@ -2476,6 +2498,7 @@ function startFlat(k, c, o = null) {
     if (o?.wb) { inp.whitebox = true; inp.scope.screed = false; } // предчистовая: стяжка и штукатурка уже есть
     return { id: t0 + j, inp };
   });
+  resetRoomExtras();
   if (own) S.tier = own.tier;
   S.linkMaster = !!own?.brand; S.linkPrices = {}; // чьи цены: в присланной квартире — мастера, а не «ваша цена» (круг 51)
   if (own) for (const r of own.rooms) for (const [k, v] of Object.entries(r.prices || {})) (S.linkPrices[k] ||= []).push(v);
@@ -2488,7 +2511,7 @@ function startFlat(k, c, o = null) {
   window.scrollTo({ top: 0 });
   track(own ? (own.ask ? "flat_ask_open" : "flat_link_open") : "flat_tpl");
   const L = t();
-  const msg = own ? (own.cut ? L.flatCut(own.rooms.length, own.cut) : own.ask ? L.flatAskOpened : L.flatLinkOpened) : o?.noK ? L.zhkNoK(o.name, k) : o?.name ? L.zhkOpened(o.name, k, fmtNum(flatArea()), String(o.h).replace(".", ","), L.zhkFin[o.fin] || "", o.total ? fmtNum(o.total) : "") : L.flatReplaced;
+  const msg = say ? say : own ? (own.cut ? L.flatCut(own.rooms.length, own.cut) : own.ask ? L.flatAskOpened : L.flatLinkOpened) : o?.noK ? L.zhkNoK(o.name, k) : o?.name ? L.zhkOpened(o.name, k, fmtNum(flatArea()), String(o.h).replace(".", ","), L.zhkFin[o.fin] || "", o.total ? fmtNum(o.total) : "") : L.flatReplaced;
   if (prev.length) toast(msg, { label: L.undo, fn: () => {
     clearTimeout(savesTimer); savesTimer = 0;
     const nid = S.saveId; if (nid && nid !== ps.saveId) { storeSaves(loadSaves().filter((x) => x.id !== nid)); renderSaves(); }
@@ -2794,7 +2817,7 @@ function startManual(restored = false, quiet = false) {
   S.inp.scope = S.inp.scope || defaultScope(S.inp);
   $("#hero").hidden = true; $("#work").hidden = false;
   $(".visual").classList.add("no-photo");
-  if (!restored) S.saveId = null;
+  if (!restored) { S.saveId = null; S.wbWas = null; }
   buildScope(); syncForm(); setHint();
   if (S.prices) recalc();
   if (restored) return; // после перезагрузки не считаем заново как новый заход и не прыгаем наверх
@@ -2979,7 +3002,7 @@ function invite() {
 }
 async function refreshCredits() {
   try {
-    const r = await fetch(API + "/api/credits", { headers: { "x-device": deviceId(), ...admH(), ...fpH() } }); const j = await r.json(); if (r.ok && Number.isFinite(j?.credits)) S.credit = j;
+    const r = await fetch(API + "/api/credits", { headers: { "x-device": deviceId(), ...admH(), ...fpH() }, signal: AbortSignal.timeout?.(8000) }); const j = await r.json(); if (r.ok && Number.isFinite(j?.credits)) S.credit = j;
     if (ADM && j?.adm === false) { try { localStorage.removeItem("remont:admin"); } catch {} location.reload(); return; } // ключ устарел: «без лимитов» было бы враньём
   } catch {}
   // друг пришёл по ссылке — говорим пригласившему
@@ -3124,20 +3147,22 @@ function pickPack(pack) {
 async function choosePack(pack) {
   const contact = payContact(); if (!contact) { S.payPack = pack; renderPay(); payMailErr(true); return; }
   payMailErr(false); payContactSave(contact);
-  if (S.payBusy === pack || aiOutToday()) return; // счёт на этот пакет уже создаётся / картинок сегодня нет
+  if (S.payBusy === pack) { S.payPack = pack; renderPay(); const st = $("#payStep"); st.hidden = false; st.textContent = "…"; return; } // счёт уже создаётся: окно закрыли и открыли — нажатие не пропадает (круг 54)
+  if (aiOutToday()) return; // картинок сегодня нет
   S.payPack = pack; S.payBusy = pack; renderPay();
   $(`#packs [data-pack="${pack}"]`)?.focus();
-  const step = $("#payStep"); step.hidden = false; step.textContent = "…";
+  const step = $("#payStep"); step.classList.remove("err"); step.hidden = false; step.textContent = "…";
   let r = { mode: "error" }; // сбой сети или 429/502 — это не «оплата скоро», а «попробуйте позже»
   // r42 №4: после отказа на странице оплаты (?paid=0) — новый счёт, а не прежний отказанный
   let fresh = 0; try { fresh = Date.now() - (+localStorage.getItem("remont:payFresh") || 0) < 3 * 3600e3 ? 1 : 0; } catch {}
   try { const res = await fetch(API + "/api/pay/intent", { method: "POST", headers: { "content-type": "application/json", ...fpH() }, body: JSON.stringify({ device: deviceId(), pack, lang: S.lang, contact, ...(fresh ? { fresh: 1 } : {}) }), signal: AbortSignal.timeout?.(28000) }); const j = await res.json(); if (res.ok) r = j; else if (j?.error === "contact") r = { mode: "contact" }; /* круг 45: воркер не принял контакт */ else if (j?.error === "limit" || j?.error === "limit_all") r = { mode: "error", why: j.error }; else if (j?.error === "storage") r = { mode: "error", why: "storage" }; else if (j?.error === "provider") r = { mode: "error", why: "provider" }; /* суточные лимиты счетов — честный текст, не «через минуту» (r41 pay №1) */ else if (j?.error === "ai_out") { S.noAI = new Date().toISOString().slice(0, 10); if (S.payBusy === pack) S.payBusy = null; S.payPack = null; renderPay(); renderBuy(); return; } } catch {}
   if (S.payBusy === pack) S.payBusy = null;
   if (S.payPack !== pack) return; // пока ждали — выбрали другой пакет
+  if (payContact() !== contact) { S.payIntent = null; step.hidden = true; step.innerHTML = ""; renderPay(); payStubRender(); return; } // почту поправили, пока создавался счёт: чек ушёл бы на старую (круг 54)
   if (r.mode === "contact") { S.payIntent = null; step.hidden = true; step.innerHTML = ""; payStubRender(); payMailErr(true); return; }
   S.payIntent = r; r.contact = contact;
   if (r.mode === "card" && fresh) try { localStorage.removeItem("remont:payFresh"); } catch {}
-  if (r.mode === "card") renderCard(r); else if (r.mode === "soon") renderSoon(pack); else { step.textContent = r.why === "limit" ? t().payLimitIp : r.why === "limit_all" ? t().payLimitAll : r.why === "storage" ? t().svcDown : r.why === "provider" ? t().payProv : t().payErr; S.payIntent = null; }
+  if (r.mode === "card") renderCard(r); else if (r.mode === "soon") renderSoon(pack); else { step.textContent = r.why === "limit" ? t().payLimitIp : r.why === "limit_all" ? t().payLimitAll : r.why === "storage" ? t().svcDown : r.why === "provider" ? t().payProv : t().payErr; S.payIntent = null; step.classList.add("err"); payStubRender(); } // после сбоя «Оплатить» остаётся на месте (круг 54)
   step.scrollIntoView({ block: "nearest", behavior: SM() });
 }
 // оплата ещё не включена
@@ -3158,11 +3183,13 @@ function renderCard(r) {
 }
 function waitPaid() {
   clearInterval(S.payPoll);
-  let start = S.credit?.credits || 0; const pays0 = S.credit?.pays, t0 = Date.now();
+  let start = S.credit ? S.credit.credits || 0 : null; const pays0 = S.credit?.pays, t0 = Date.now();
   S.payPoll = setInterval(async () => {
     if (!$("#pay").open || Date.now() - t0 > 15 * 60e3) { clearInterval(S.payPoll); return; }
     await refreshCredits();
-    const now = S.credit?.credits || 0;
+    if (!S.credit) return;
+    const now = S.credit.credits || 0;
+    if (start === null) { start = now; return; } // баланс до оплаты не загрузился: первый ответ — не «начислили» (круг 54)
     if (now > start && paidNew(pays0) === false) start = now; // баланс вырос не от оплаты: вернулась картинка оборванного рисования, приглашение (круг 50)
     else if (now > start || paidNew(pays0) === true) {
       clearInterval(S.payPoll); track("pay_card_back");
@@ -3237,9 +3264,9 @@ function toast(s, action) {
     b.onclick = () => { el.hidden = true; action.fn(); if (back && back.isConnected && document.activeElement === document.body) back.focus?.(); };
     el.append(b);
   }
-  const hide = (ms) => { clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), ms); };
-  el.onfocusin = () => clearTimeout(toast.t);
-  el.onfocusout = () => hide(4000);
+  const hide = (ms) => { clearTimeout(toast.t); toast.till = Date.now() + ms; toast.t = setTimeout(() => (el.hidden = true), ms); };
+  // onfocusin/onfocusout в браузерах нет — тост гас под фокусом (круг 54); уход фокуса срок не укорачивает
+  if (!el.fx) { el.fx = 1; el.addEventListener("focusin", () => clearTimeout(toast.t)); el.addEventListener("focusout", () => { if (el.hidden) return; clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), Math.max(4000, (toast.till || 0) - Date.now())); }); }
   el.onpointerenter = (e) => { if (e.pointerType === "mouse") clearTimeout(toast.t); };
   el.onpointerleave = (e) => { if (e.pointerType === "mouse") hide(4000); };
   hide(Math.max(action?.ms || (action?.label ? 6000 : 3200), kbMode && action?.label ? 30000 : 0));
@@ -3284,6 +3311,8 @@ function demoSlider() {
 function resetRoomExtras() {
   $("#areaIn").value = "";
   $("#quoteIn").value = ""; $("#quoteOut").hidden = true;
+  S.wbWas = null; S.voted = null; // «предчистовая» и голос — прошлой сметы (круг 54)
+  if (!S.photo) { S.grade = null; S.issues = []; } // оценка прошлого фото роняла чужую смету: 868 000 → 160 000 ₸
 }
 // в ссылках и на карточке — боевой адрес, даже если страница открыта локально
 const isLocal = () => /^(localhost|127\.0\.0\.1)(:|$)/.test(location.host);
@@ -3369,7 +3398,7 @@ const isBought = (m) => !!(bought[boughtKey(m)] ?? (markOld() ? bought[boughtOld
 const unmark = (o, k) => { if (markOld()) o[k] = 0; else delete o[k]; };
 function saveBought() {
   const keys = Object.keys(bought);
-  if (keys.length > 300) for (const k of keys.slice(0, keys.length - 300)) delete bought[k];
+  if (keys.length > 1500) for (const k of keys.slice(0, keys.length - 1500)) delete bought[k];
   try { localStorage.setItem(BOUGHT_KEY, lsJSON(bought)); } catch {}
 }
 const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -3479,7 +3508,7 @@ const doneKey = (s) => markPre() + doneOld(s); // r44: с номером сме�
 const isDone = (done, s) => !!(done[doneKey(s)] ?? (markOld() ? done[doneOld(s)] ?? done[`${S.inp.city}|${doneOld(s)}`] : 0));
 function saveDone() {
   const keys = Object.keys(done);
-  if (keys.length > 300) for (const k of keys.slice(0, keys.length - 300)) delete done[k];
+  if (keys.length > 1500) for (const k of keys.slice(0, keys.length - 1500)) delete done[k];
   try { localStorage.setItem(DONE_KEY, lsJSON(done)); } catch {}
 }
 // номер рабочего дня ремонта на сегодня (0 — ещё не начали)
@@ -3706,7 +3735,7 @@ function bindPlan() {
     for (const m of r.materials) unmark(bought, boughtKey(m));
     for (const s of plan(r).stages) unmark(done, doneKey(s));
     saveBought(); saveDone(); renderPlan();
-    toast(t().planResetDone, { label: t().undo, fn: () => { bought = was[0]; done = was[1]; saveBought(); saveDone(); renderPlan(); } });
+    toast(t().planResetDone, { label: t().undo, fn: () => { bought = { ...was[0], ...bought }; done = { ...was[1], ...done }; saveBought(); saveDone(); renderPlan(); } });
   };
 }
 
@@ -3726,6 +3755,8 @@ function noCount(s) {
   return out + s.slice(last);
 }
 function parseSum(v) {
+  // «1 500 000 - 10%» давало 10 ₸, «миллион» — 0 (круг 54)
+  { const x = String(v || ""), d = x.match(/^(.*\d.*?)\s*(?:[-–—−]|минус|скидка|жеңілдік)\s*(\d{1,2}(?:[.,]\d)?)\s*%\s*$/i); if (d) return Math.round(parseSum(d[1]) * (1 - parseFloat(d[2].replace(",", ".")) / 100)); if (/^\s*(?:один\s+|бір\s+)?(?:миллион|млн)\.?\s*(?:тенге|теңге|тг|₸)?\.?\s*$/i.test(x)) return 1e6; }
   const s0 = noCount(String(v || "").toLowerCase()).replace(/\s|\u00a0/g, "");
   // «₸», «тг.», точка после «тыс.»/«млн.» мешали найти диапазон: «от 500 тыс. до 700 тыс.», «1 500 000 ₸ – 2 000 000 ₸»;
   // kk: «500 мыңнан 700 мыңға дейін» → «500мың-700мың»
@@ -4197,19 +4228,21 @@ function bind() {
     const id = b.dataset.own, pt = b.dataset.pt || S.tier, inp = document.createElement("input");
     inp.className = "own-in"; inp.inputMode = "numeric"; inp.value = b.textContent.replace(/\D/g, "");
     inp.setAttribute("aria-label", b.getAttribute("aria-label"));
+    const v0 = inp.value, i0 = S.inp;
     b.replaceWith(inp); inp.focus(); inp.select();
     let done = false;
     const commit = (ok, next) => {
       if (done) return; done = true;
       const v = ownPrice(inp.value);
-      if (ok && v > 0 && v < 1e8) { S.inp.prices = { ...(S.inp.prices || {}), [`${id}@${pt}`]: v }; track("own_price"); }
+      // посмотрели и ушли — цена остаётся ценой Kaspi, а не «вашей»; открылась другая смета — не в неё (круг 54)
+      if (ok && v > 0 && v < 1e8 && String(v) !== v0 && S.inp === i0) { S.inp.prices = { ...(S.inp.prices || {}), [`${id}@${pt}`]: v }; track("own_price"); }
       recalc();
       // нажали на другую цену или уровень, пока было открыто поле: пересчёт пересобрал смету, и нажатие ушло в пустоту — повторяем его
-      if (next && !next.isConnected) { const sel = next.dataset?.own ? `#details [data-own="${CSS.escape(next.dataset.own)}"]` : next.dataset?.tier ? `[data-tier="${CSS.escape(next.dataset.tier)}"]` : ""; const el = sel && document.querySelector(sel); if (el) { el.click(); return; } }
+      if (next && !next.isConnected) { const sel = next.dataset?.own ? `#details [data-own="${CSS.escape(next.dataset.own)}"]` : next.dataset?.tier ? `[data-tier="${CSS.escape(next.dataset.tier)}"]` : next.dataset?.ftier ? `[data-ftier="${CSS.escape(next.dataset.ftier)}"]` : next.dataset?.edit ? `#flatList [data-edit="${CSS.escape(next.dataset.edit)}"]` : next.matches?.("#flatList .rm, .rm") && next.dataset?.id ? `#flatList .rm[data-id="${CSS.escape(next.dataset.id)}"]` : ""; const el = sel && document.querySelector(sel); if (el) { el.click(); return; } }
       if (!next && (inp.matches(":focus") || document.activeElement === document.body)) $(`#details [data-own="${id}"]`)?.focus();
     };
     inp.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); commit(true); } if (ev.key === "Escape") { ev.preventDefault(); commit(false); } });
-    inp.addEventListener("blur", (ev) => commit(true, ev.relatedTarget?.closest?.("[data-own], [data-tier]") || null));
+    inp.addEventListener("blur", (ev) => commit(true, ev.relatedTarget?.closest?.("[data-own], [data-tier], [data-ftier], [data-edit], .rm[data-id]") || null));
   });
   // таблица цен на главной: Астана / Алматы
   $("#priceTable").addEventListener("click", (e) => { const b = e.target.closest("[data-city]"); if (b && S.prices) { S.ptCity = b.dataset.city; renderDemo(); /* город сметы таблица не меняет: посмотрели цены Алматы — смета остаётся в своём городе (r42) */ $(`#priceTable [data-city="${S.ptCity}"]`)?.focus(); } });
@@ -4311,7 +4344,7 @@ function bind() {
       else if (inFlat && prev === "hallway" && !sc.doors) sc.doors = now.doors;
       S.inp.scope = haveFill(sc);
       // r44 №7, №15: оценка по фото та же, а части другие (фартук на 2 — только у кухни): состояние и «только слабые места» — по частям новой комнаты, если состояние не выбирали руками
-      if (S.grade && !S.condHand && !S.manual && !S.notRoom && S.inp.condition !== "bare") {
+      if (S.photo && S.grade && !S.condHand && !S.manual && !S.notRoom && S.inp.condition !== "bare") {
         const fit = Object.fromEntries(Object.entries(S.grade).filter(([k]) => (k !== "apron" || S.inp.room === "kitchen") && (k !== "plumbing" || ["bathroom", "kitchen"].includes(S.inp.room))));
         const c2 = gradeCond(fit, S.inp.condition);
         if (c2 !== S.inp.condition) { S.inp.condition = c2; S.inp.scope = haveFill(defaultScope(S.inp)); }
@@ -4339,7 +4372,7 @@ function bind() {
     syncForm(); recalc(); liveSay(`${t()[id]}: ${nv}`);
   };
   $("#boxTotal")?.addEventListener("click", () => (inFlat() ? $("#flat") : $("#budget"))?.scrollIntoView({ behavior: SM(), block: "start" }));
-  $("#flatTotal").onclick = (e) => { const b = e.target.closest("[data-ftier]"); if (b && b.dataset.ftier !== S.tier) { S.tier = b.dataset.ftier; renderBudget(); autoSave(); save(); $(`#flatTotal [data-ftier="${S.tier}"]`)?.focus(); } };
+  $("#flatTotal").onclick = (e) => { const b = e.target.closest("[data-ftier]"); if (b && b.dataset.ftier !== S.tier) { S.tier = b.dataset.ftier; renderBudget(); refreshSpotCard(); autoSave(); save(); $(`#flatTotal [data-ftier="${S.tier}"]`)?.focus(); } };
   $("#tiers").onclick = (e) => { const b = e.target.closest(".tier"); if (b) { S.tier = b.dataset.tier; renderBudget(); refreshSpotCard(); autoSave(); save(); syncOwnHash(); $(`#tiers [data-tier="${S.tier}"]`)?.focus(); } };
   $("#sendEstimate").onclick = sendEstimate;
   $("#askBtn").onclick = askAdvice;
@@ -4528,6 +4561,8 @@ function bind() {
 
 bind();
 bindPlan();
+// медленный интернет: главную видно раньше, чем готовы кнопки, — нажатие и выбранный город не пропадают (круг 54)
+setTimeout(() => { const q = window.__early; window.__early = null; if (!q || Date.now() - q.at > 30000) return; if (q.sel?.isConnected && q.sel.value !== q.val) q.sel.value = q.val; if (q.sel?.isConnected) q.sel.dispatchEvent(new Event("change", { bubbles: true })); if (q.btn?.isConnected && !q.btn.disabled && q.btn.offsetParent) q.btn.click(); }, 0);
 watchActions();
 demoSlider();
 applyLang();
@@ -4736,13 +4771,14 @@ if ("serviceWorker" in navigator && location.protocol === "https:") navigator.se
 // r44: после выкладки открытая вкладка так и живёт на старом коде (новый app.js приходит только с перезагрузкой) —
 // сверяем /app.js с сервером при возврате на вкладку, при появлении сети и раз в 30 мин; изменился — «Сайт обновился · Обновить страницу»
 // первая сверка — GET через service worker: он отдаёт ту копию, на которой открыта вкладка (из кэша, если сеть молчала); дальше — HEAD к серверу
-const verSig = async (head) => {
+const verSig = async (head, body = false) => { // body — по содержимому: ETag у GitHub Pages разный на разных серверах, и «Сайт обновился» появлялось без выкладки (круг 54)
   const url = new URL("app.js", import.meta.url).href;
   try {
-    const r = await fetch(url, head ? { method: "HEAD", cache: "no-cache" } : {}); // HEAD мимо service worker и без тела: хватает ETag/Last-Modified
+    const r = await fetch(url, head ? { method: "HEAD", cache: "no-cache" } : body ? { cache: "no-cache" } : {}); // HEAD мимо service worker и без тела: хватает ETag/Last-Modified
     if (!r.ok) return null;
     const tag = r.headers.get("etag") || r.headers.get("last-modified");
-    if (tag) return tag;
+    if (tag && head) return tag;
+    if (tag && !body) checkVer.tag = tag;
     const g = head ? await fetch(url, { cache: "no-cache" }) : r; if (!g.ok) return null; // нет заголовков (локальный стенд) — по содержимому
     return [...new Uint8Array(await crypto.subtle.digest("SHA-256", await g.arrayBuffer())).slice(0, 8)].map((x) => x.toString(16).padStart(2, "0")).join("");
   } catch { return null; }
@@ -4750,7 +4786,7 @@ const verSig = async (head) => {
 async function checkVer(force) {
   if (checkVer.busy || $("#siteNew") || (!force && Date.now() - (checkVer.at || 0) < 5 * 60e3)) return;
   checkVer.busy = true; checkVer.at = Date.now();
-  try { const v = await verSig(!!checkVer.v); if (!v) return; if (!checkVer.v) checkVer.v = v; else if (v !== checkVer.v) siteNew(); } finally { checkVer.busy = false; }
+  try { const v = await verSig(!!checkVer.v); if (!v) return; if (!checkVer.v) checkVer.v = v; else if (v !== checkVer.v && v !== checkVer.tag) { const h = await verSig(false, true); if (h && h !== checkVer.v) siteNew(); } } finally { checkVer.busy = false; }
 }
 function siteNew() {
   if ($("#siteNew")) return;
@@ -4786,7 +4822,7 @@ window.addEventListener("offline", () => { const el = toastEl(); if (!el.hidden 
 window.addEventListener("online", () => { if (!toastEl().hidden && toast.last?.s === t().offline) dropToast(); });
 
 // 4) на компьютере: перетащить фото или вставить из буфера (Ctrl+V)
-const pickImage = (list) => [...(list || [])].find((x) => (x.type || "").startsWith("image/"));
+const pickImage = (list) => [...(list || [])].find((x) => (x.type ? x.type.startsWith("image/") : /\.(jpe?g|png|webp|hei[cf]|avif|gif|bmp)$/i.test(x.name || ""))); // Windows отдаёт .heic без типа (круг 54)
 document.addEventListener("dragover", (e) => { if ([...(e.dataTransfer?.types || [])].includes("Files")) { e.preventDefault(); document.body.classList.add("dragging"); } });
 document.addEventListener("dragleave", (e) => { if (!e.relatedTarget) document.body.classList.remove("dragging"); });
 document.addEventListener("drop", (e) => {
@@ -4838,6 +4874,7 @@ window.addEventListener("popstate", () => { if (!S.shared && S.sharedFromHero &&
 window.addEventListener("hashchange", () => {
   tidyHash();
   const fk = location.hash.match(FLAT_HASH); if (fk) { history.replaceState(null, "", location.pathname + location.search); goFlatHash(fk); return; }
+  if (/^#(fl|flat|zhk)=/.test(location.hash)) { history.replaceState(null, "", location.pathname + location.search); toast(t().linkBroken, { ms: 9000 }); return; } // как при входе (круг 54)
   const fromHero = $("#work").hidden;
   if (openShared()) { if (fromHero && !S.sharedFromHero) S.sharedFromHero = true; if (S.prices) recalc(); if (S.linkCut) toast(t().linkCut); openPlanIfAsked(); requestAnimationFrame(() => focusHead()); return; }
   if (S.shared && !/^#e=/.test(location.hash)) { if (S.sharedFromHero) location.replace(location.pathname + "?home"); else location.reload(); } // вернулись «Назад» со сметы по ссылке
@@ -4849,9 +4886,12 @@ function pricesToast() { toast(t().pricesFail, { ms: 60000, label: t().anRetry, 
 document.addEventListener("click", (e) => { if (!S.prices && e.target.closest?.("#printEstimate, #leadBtn, #shareBtn, #askBtn, #toggleDetails")) { e.preventDefault(); e.stopImmediatePropagation(); pricesToast(); } }, true);
 async function loadPrices(attempt = 0, quiet = false) {
   try {
-    const r = await fetch("/prices.json");
+    // сеть соединилась, но молчит: 30 с висела пустая смета без объяснений (круг 54)
+    if (!attempt && !quiet) setTimeout(() => { if (!S.prices && !$("#work").hidden && toastEl().hidden) toast(t().pricesWait, { ms: 9000 }); }, 5000);
+    const r = await fetch("/prices.json", { signal: AbortSignal.timeout?.(12000) });
     if (!r.ok) throw new Error(r.status);
     S.prices = await r.json();
+    if (toast.last?.s === t().pricesWait) dropToast();
     renderDemo();
     if (S.photo || S.shared || S.manualMode) recalc(); // все режимы, где виден экран сметы
     const sfl = typeof S.scrollFlat === "string" ? S.scrollFlat : "#flat";
