@@ -111,6 +111,7 @@ function numbers(line) {
   s = s.replace(re("(?:19|20)\\d{2}(?:\\s*[–—-]\\s*(?:19|20)?\\d{2})?\\s*(?:г\\.|гг\\.?|год\\W*|г<E>|жыл\\W*)", "gi"), " ");
   s = s.replace(re("(\\d+(?:[.,]\\d+)?)\\s*(?:млн\\.?|миллион\\W*)", "gi"), (m, n) => " " + String(Math.round(toNum(n) * 1e6)) + " ");
   s = s.replace(re("(\\d+(?:[.,]\\d+)?)\\s*(?:тыс\\.?|тысяч\\W*|мың(?:нан|нен|ға|ге|ы|дан|ден)?<E>|к<E>(?!\\s*(?:кв|комн))|т\\.\\s*(?:тг|т|р)<E>\\.?)", "gi"), (m, n) => " " + String(Math.round(toNum(n) * 1000)) + " ");
+  if (!/песок|щеб|цемент|мусор|груз|тонн|смес|құм|қоқыс/i.test(line)) s = s.replace(re("(\\d+(?:[.,]\\d+)?)т<E>", "gi"), (m, n, at, all) => { const v = toNum(n), was = String(all).slice(0, at); return v >= 10 && v < 1000 && !/[\d.,]$/.test(was) && !(/^\d{3}$/.test(n) && /\d[ \u00a0]$/.test(was)) ? ` ${Math.round(v * 1000)} ` : m; }); // «95т» — тысячи; «51 000т», «1200т» — тенге (круг 50)
   const out = [], alts = []; let prevEnd = -1, prevSimple = false, lastGap = "";
   const dashOf = (g) => (g.match(/(\s*)([–—-])(\s*)$/) || []).slice(1).map((x) => (/\s/.test(x) ? " " : x)).join("");
   for (const m of s.matchAll(NUM)) {
@@ -296,6 +297,12 @@ export function checkLines(text, ctx) {
     isHead[i] = false;
     for (let k = i + 1; k < j; k++) raw[k] = "";
   }
+  // «Штукатурка стен» на одной строке, «38 м2 x 2500 = 95 000» на следующей — одна позиция (круг 50)
+  const known = (x) => LABOR.some(([, r]) => r.test(x)) || MATS.some(([, r]) => r.test(x));
+  for (let i = 0; i < raw.length - 1; i++) {
+    const head = raw[i].replace(/^\d{1,3}\s*[.)]\s+/, ""), nx = raw[i + 1];
+    if (head && !/\d/.test(head) && head.length <= 120 && !isHead[i] && known(head) && /^\d/.test(nx) && !/^\d{1,3}\s*[.)]\s/.test(nx) && !known(nx) && !TOTAL.test(nx) && !PREPAY.test(nx) && !TOTAL.test(head)) { raw[i + 1] = raw[i].replace(/[:\s–—-]+$/, "") + " " + nx; raw[i] = ""; }
+  }
   for (let i = 0; i < raw.length - 1; i++) {
     const head = raw[i].replace(/^\d{1,3}\s*[.)]\s+/, "");
     if (head && (!/\d/.test(head) || /^[^\d]+ \d{1,2}$/.test(head)) && head.length <= 120 && new RegExp(`^[${L}]`).test(raw[i + 1]) && raw[i + 1][0] === raw[i + 1][0].toLowerCase() && raw[i + 1][0] !== raw[i + 1][0].toUpperCase()) { raw[i + 1] = raw[i] + " " + raw[i + 1]; raw[i] = ""; }
@@ -446,6 +453,8 @@ export function checkLines(text, ctx) {
       if (n.x != null) {
         if (ps.length && n.qty) alt = pick(n, Math.min(...ps), Math.max(...ps));
         else if (ps.length && !n.qty && n.x > Math.max(...ps) * 3) { n.sum = n.x; const pair = MAT_WORK[key]; if (pair && !verb) seen.add(pair); } // раздел «под ключ»: работа в нём тоже есть
+        // «Ламинат 25 200» — ни количества, ни «за м²»: дороже рынка — значит, это сумма за всё; в рынке — цена, но «Итого» может выбрать и сумму (круг 50)
+        else if (ps.length && !unit && mu !== "pcs" && !/\/|(?:^|[^а-яё])(?:за|по)\s*\d|бірл|үшін/i.test(line)) { if (n.x > Math.max(...ps) * 1.15) n.sum = n.x; else { n.rate = n.x; alt = { sum: n.x, rate: 0 }; } }
         else n.rate = n.x;
       }
       if (n.rate == null && n.sum != null && n.qty) n.rate = Math.round(n.sum / n.qty);
@@ -505,7 +514,7 @@ export function checkLines(text, ctx) {
     const masks = Array.from({ length: (1 << amb.length) - 1 }, (_, i) => i + 1).sort((a, b) => pop(a) - pop(b));
     const hit = masks.find((m) => near(total, lsOf(amb.reduce((it, r, i) => (m >> i & 1 ? it + r.alt.sum - (r.sum || 0) : it), items)), 0.01));
     if (hit) {
-      amb.forEach((r, i) => { if (hit >> i & 1) { r.sum = r.alt.sum; if (r.alt.rate != null) { r.rate = r.alt.rate; setVerdict(r); } } });
+      amb.forEach((r, i) => { if (hit >> i & 1) { r.sum = r.alt.sum; if (r.alt.rate != null) { r.rate = r.alt.rate || null; if (r.rate) setVerdict(r); else { delete r.verdict; delete r.market; } } } });
       items = sumOf(); linesSum = lsOf(items);
     }
   }

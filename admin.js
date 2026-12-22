@@ -35,7 +35,7 @@ async function load() {
   $("#msg").className = "muted"; $("#msg").textContent = "Загружаю…";
   try {
     const r = await fetch(API + "/api/admin", { headers: { "x-admin-key": key } });
-    if (r.status === 403) { keyDel(); throw new Error("Неверный ключ (или с этого адреса сегодня было 20 неверных — тогда завтра или с другой сети)"); } // старый ключ не держим: сайт иначе показывал бы «без лимитов»
+    if (r.status === 403) { keyDel(); if ($("#out")) $("#out").innerHTML = ""; throw new Error("Неверный ключ (или с этого адреса сегодня было 20 неверных — тогда завтра или с другой сети)"); } // старый ключ не держим: сайт иначе показывал бы «без лимитов»
     if (!r.ok) throw new Error("Ошибка сервера " + r.status);
     const d = await r.json();
     keySave(key);
