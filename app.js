@@ -1808,10 +1808,10 @@ const LOOK_STYLE = {
   scandi: { wood: "белый дуб", sofa: "светло-серый", rug: "светлый геометрия", chairs: "скандинавские", floor: "светлый дуб", paint: "белая матовая", curtains: "лен светлые", light: "светильник скандинавский", decor: "постер скандинавский", bedding: "лен", lamp: "скандинавский", extra: ["plants"] },
   neoclassic: { wood: "неоклассика белый", sofa: "велюровый", rug: "классический бежевый", chairs: "велюровые", floor: "светлый дуб", paint: "бежевая матовая", curtains: "бархатные", light: "люстра неоклассика латунь", decor: "зеркало в раме золото", bedding: "сатин", lamp: "латунь", extra: ["molding"] },
   minimal: { wood: "натуральное дерево", sofa: "бежевый", rug: "бежевый ворсовый", chairs: "дерево", floor: "дуб натуральный", paint: "теплый бежевый матовая", curtains: "бежевые блэкаут", light: "светодиодная лента", decor: "ваза керамика", bedding: "бежевый лен", lamp: "дерево", extra: ["plants"] },
-  loft: { wood: "лофт темное дерево металл", sofa: "коньячный экокожа", rug: "серый", chairs: "лофт металлические", floor: "темный дуб", paint: "графит матовая", curtains: "серые блэкаут", light: "светильник лофт черный", decor: "кашпо напольное большое", bedding: "серый сатин", lamp: "лофт черный", extra: ["plants"] },
+  loft: { wood: "лофт темное дерево металл", sofa: "коньячный экокожа", rug: "серый", chairs: "лофт металлические", floor: "темный дуб", paint: "светло-серая матовая", curtains: "серые блэкаут", light: "светильник лофт черный", decor: "кашпо напольное большое", bedding: "серый сатин", lamp: "лофт черный", extra: ["plants"] },
   modern: { wood: "орех", sofa: "серый", rug: "серый короткий ворс", chairs: "современные серые", floor: "светлый дуб широкий", paint: "светло-серая матовая", curtains: "серые", light: "светодиодный профиль", decor: "ваза современная", bedding: "серый", lamp: "черный современный", extra: ["plants"] },
   provence: { wood: "прованс белый", sofa: "бежевый лен", rug: "бежевый хлопок", chairs: "прованс белые", floor: "беленый дуб", paint: "белая теплая матовая", curtains: "прованс лен", light: "люстра прованс", decor: "сухоцветы лаванда", bedding: "прованс хлопок", lamp: "прованс абажур", extra: [] },
-  artdeco: { wood: "арт деко", sofa: "изумрудный велюр", rug: "геометрия золото", chairs: "велюровые изумрудные", floor: "дуб елочка", paint: "кремовая матовая", curtains: "бархатные изумрудные", light: "люстра шар латунь", decor: "зеркало круглое латунь", bedding: "сатин изумрудный", lamp: "латунь", extra: [] },
+  artdeco: { wood: "арт деко", sofa: "изумрудный велюр", rug: "геометрия золото", chairs: "велюровые изумрудные", floor: "дуб натуральный", paint: "кремовая матовая", curtains: "бархатные изумрудные", light: "люстра шар латунь", decor: "зеркало круглое латунь", bedding: "сатин изумрудный", lamp: "латунь", extra: [] },
   kazakh: { wood: "светлое дерево", sofa: "песочный", rug: "текемет", chairs: "дерево", floor: "светлый дуб", paint: "белая теплая матовая", curtains: "песочные", light: "светильник дерево", decor: "ваза керамика", bedding: "хлопок", lamp: "дерево", extra: ["ornament", "textile"] },
 };
 const LOOK_ROOM = {
@@ -1826,12 +1826,14 @@ const LOOK_ROOM = {
 };
 const LOOK_COMMON = { floor: (s) => "ламинат " + s.floor, paint: (s) => "краска интерьерная " + s.paint, light: (s) => s.light, plants: () => "кашпо напольное", decor: (s) => s.decor, molding: () => "молдинги для стен", ornament: () => "панно казахский орнамент", textile: () => "сырмак" };
 const LOOK_WALL = { warm_white: "теплая белая", beige: "бежевая", greige: "серо-бежевая", sage: "зеленая шалфей", blue_grey: "серо-голубая", terracotta: "терракотовая", graphite: "графит темно-серая" };
+// «Как в стиле»: в «Улучшении» стены рисуются этим цветом (STYLE_WALL_IMP в воркере) — и краску ищем такую же, а не акцентную
+const LOOK_WALL_AUTO = { scandi: "светло-серая теплая", neoclassic: "серо-бежевая", kazakh: "песочная", minimal: "светло-бежевая", loft: "светло-серая", modern: "светло-серая", provence: "теплая белая", artdeco: "кремовая" };
 function renderShopLook(show) {
   const box = $("#shopLook"); if (!box || !$("#lookList")) return;
   box.hidden = !show;
   if (!show) return;
   const L = t(), base = LOOK_STYLE[S.style] || LOOK_STYLE.scandi, room = LOOK_ROOM[S.inp.room] ? S.inp.room : "other";
-  const wall = improveView() ? LOOK_WALL[design().wall] : null, s = wall ? { ...base, paint: wall + " матовая" } : base;
+  const wall = improveView() ? LOOK_WALL[design().wall] || LOOK_WALL_AUTO[S.style] : null, s = wall ? { ...base, paint: wall + " матовая" } : base;
   const improve = improveView(); // как на картинке: в виде «Улучшение» пол прежний (не по варианту в смете)
   const fw = improve ? haveWorks() : fullWorks(), on = new Set(fw.w); // пол и стены — как на картинке: что выбрано и чем (плитка/ламинат, обои/краска)
   const floorIt = room === "bathroom" || !on.has("floor") ? [] : fw.ft === "tile" ? [["tileFloor", "керамогранит для пола матовый"]] : [["floor", LOOK_COMMON.floor(s)]];
@@ -2475,7 +2477,7 @@ function addRoom() {
     S.flat.push({ id: S.roomId, inp });
     // без фото комната сразу «правится сейчас»: правки формы идут в неё, следующая — снова «＋ Добавить» (круг 45)
     if (!S.photo && S.manualMode && !S.shared) { S.flatEdit = S.roomId; save(); toast(t().roomAddedManual); }
-    else toast(t().roomAdded);
+    else toast(t().roomAdded, { ms: 2200 }); // коротко: плашка внизу закрывала кнопку «Сфотографировать следующую»
     track("flat_add");
   }
   if (S.photo) S.flatSync = S.roomId;
@@ -2498,8 +2500,13 @@ function renderFlat() {
   const L = t();
   $("#flat").hidden = !S.flat.length || !S.prices;
   if ($("#addRoomNote")) $("#addRoomNote").hidden = S.flat.length > 0; // пояснение нужно, пока квартира пустая
+  { const ask = !!S.flatAsk || !!(S.shared && S.askLink), nx = $(".flat-next"), a2 = $("#addRoom2");
+    // сняли следующую комнату, а в квартире её ещё нет — кнопка «＋ Добавить» прямо здесь, а не в свёрнутом «Ещё»
+    const add = !ask && !!S.photo && !!S.results && !S.analyzing && S.flat.length < 20 && !S.flat.some((f) => f.id === S.roomId);
+    if (a2) { a2.hidden = !add; if (add) a2.textContent = L.addRoomThis(L.rooms[S.inp.room] || "", fmtNum(geometry(S.inp).floor)); }
+    if (nx) nx.hidden = ask || add; } // чужую квартиру прислали «посоветуй» — снимать комнаты тут незачем
   $("#flat").classList.toggle("no-print", !inFlat());
-  if ($("#flatHint")) $("#flatHint").hidden = ["kitchen", "bathroom"].every((r) => S.flat.some((f) => f.inp?.room === r)); // круг 45: «добавляйте кухню и санузел» — только если их нет
+  if ($("#flatHint")) $("#flatHint").hidden = ["kitchen", "bathroom"].every((r) => S.flat.some((f) => f.inp?.room === r)) || !!S.flatAsk; // круг 45: «добавляйте кухню и санузел» — только если их нет
   if ($("#flat").hidden) { $("#flatList").innerHTML = ""; $("#flatTotal").innerHTML = ""; return; }
   $("#flatList").innerHTML = S.flat.map((f) => {
     const g = geometry(f.inp);
@@ -3891,10 +3898,11 @@ function bind() {
   $("#file2").closest("label")?.addEventListener("click", (e) => { if (e.target !== $("#file2") && !newPhotoOk()) e.preventDefault(); });
   $("#file2").onchange = (e) => { loadPhoto(e.target.files[0]); e.target.value = ""; };
   // 21.12: «📷 Сфотографировать следующую комнату» в блоке квартиры — как «Другое фото»
-  $("#file3")?.closest("label")?.addEventListener("click", (e) => { if (e.target !== $("#file3") && !newPhotoOk()) e.preventDefault(); });
-  if ($("#file3")) $("#file3").onchange = (e) => { loadPhoto(e.target.files[0]); e.target.value = ""; };
+  $("#file4")?.closest("label")?.addEventListener("click", (e) => { if (e.target !== $("#file4") && !newPhotoOk()) e.preventDefault(); });
+  if ($("#file4")) $("#file4").onchange = (e) => { loadPhoto(e.target.files[0]); e.target.value = ""; };
   $("#file3").onchange = (e) => { loadPhoto(e.target.files[0]); e.target.value = ""; };
   $("#addRoom").onclick = addRoom;
+  if ($("#addRoom2")) $("#addRoom2").onclick = () => { addRoom(); focusHead("#flat h2"); }; // кнопка прячется — фокус не теряем
   $("#flatList").onclick = (e) => {
     if (!e.target.closest("button, a, input")) { const b = e.target.closest("li")?.querySelector(".fl-edit"); if (b) return b.click(); }
     const ed = e.target.closest(".fl-edit");

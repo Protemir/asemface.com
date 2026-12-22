@@ -1865,3 +1865,9 @@ body:has(#work:not([hidden])) .foot .fbk-link { display: none; } /* в расч�
 /* 21.12: пояснение к «Добавить комнату» и кнопка следующей комнаты в блоке квартиры */
 .add-room-note { margin: -4px 0 4px; text-align: center; }
 .flat-next { display: flex; justify-content: center; margin-top: 10px; }
+@media print { .add-room-note, .flat-next { display: none !important; } }
+.flat-next[hidden] { display: none; }
+@media print { #addRoom2 { display: none !important; } }
+#addRoom2 { display: block; width: 100%; margin-top: 10px; }
+#addRoom2[hidden] { display: none; }
+details.more-all > .add-room-note, .add-room-note { margin: 8px 0 6px; }
