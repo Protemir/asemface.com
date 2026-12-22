@@ -2486,7 +2486,7 @@ function addRoom() {
     for (const f of S.flat) if (f.inp.room === "hallway") f.inp.scope = { ...defaultScope(f.inp), ...(f.inp.scope || {}), doors: false };
     if (hallInFlat() && ({ ...defaultScope(S.inp), ...(S.inp.scope || {}) }).doors) { S.inp.scope = { ...defaultScope(S.inp), ...(S.inp.scope || {}), doors: false }; buildScope(); saveFlat(); recalc(); }
   }
-  saveFlat(); renderBudget();
+  saveFlat(); save(); renderBudget(); // save: иначе F5 сразу после «Добавить» забывал, что эта комната уже в квартире, и предлагал её второй раз
   flatFlash();
 }
 // 21.12 «нажал „Добавить комнату“ — ничего не заметил»: везём к блоку квартиры и подсвечиваем его
