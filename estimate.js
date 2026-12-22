@@ -168,12 +168,12 @@ export function estimate(inp, tier, P) {
     const plasterArea = g.walls * plasterShare;
     if (plasterArea > 0) {
       mat("plaster", plasterArea * cons("plaster", "plaster_kg_m2"), { per: "kg" });
-      work("plaster_walls", plasterArea, plasterShare < 1 ? { share: plasterShare } : undefined); // share: объём — допущение «часть стен», сверка сметы бригады сравнит с полной площадью
+      work("plaster_walls", plasterArea, plasterShare < 1 ? { share: plasterShare, full: r1(g.walls) } : undefined); // share: объём — допущение «часть стен», сверка сметы бригады сравнит с полной площадью
     }
     if (finishWalls > 0) {
       const puttyShare = inp.whitebox ? 0.5 : c === "good" ? 0.3 : (c === "needs_cosmetic" && tier === "econ") ? 0.5 : 1;
       puttyArea += finishWalls * puttyShare;
-      work("putty_walls", finishWalls * puttyShare, puttyShare < 1 ? { share: puttyShare } : undefined);
+      work("putty_walls", finishWalls * puttyShare, puttyShare < 1 ? { share: puttyShare, full: r1(finishWalls) } : undefined);
       primerArea += finishWalls * 2;
       if (s.wallFinish === "wallpaper") {
         const wp = P.materials?.wallpaper, wpk = wp?.tiers?.[tier]?.pack || wp?.pack || {};

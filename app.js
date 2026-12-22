@@ -344,7 +344,7 @@ function renderBudget() {
     const dt = fmtDate(new Date(), S.lang);
     const b = activeBrand(), g0 = geometry(S.inp);
     const fo = flatOn(); // r44: квартира — на бумаге шапка квартиры и ссылка #fl= на всю квартиру, а не одна комната и #e=
-    const what = fo ? `${L.flatLead(L.flatRooms(S.flat.length), fmt(flatTotals()[S.tier]))} · ${fmtNum(flatArea())}\u00a0м² · ${L[S.inp.city]} · ${L.tiers[S.tier]} · ${L.flatRoomDetail}: ${L.rooms[S.inp.room]} ${fmtNum(g0.floor)}\u00a0м²`
+    const what = fo ? `${L.flatLead(L.flatRooms(S.flat.length), fmt(flatTotals()[S.tier]))} · ${fmtNum(flatArea())}\u00a0м² · ${L[S.inp.city]} · ${L.tiers[S.tier]}${roomGone() ? "" : ` · ${L.flatRoomDetail}: ${L.rooms[S.inp.room]} ${fmtNum(g0.floor)}\u00a0м²`}`
       : `${L.rooms[S.inp.room]} ${fmtNum(g0.floor)} м² · ${L[S.inp.city]} · ${condLabel(S.inp.condition)} · ${L.tiers[S.tier]}`;
     $("#printHead").textContent = (b ? `${brandLine(b)} · ` : "") + what + " · " + L.printHead(dt, (() => { const u = fo ? flatLink() : shareLink(); try { return decodeURIComponent(u); } catch { return humanUrl(u); } })()) + (matNote() ? " " + matNote() : ""); // регион: откуда цены материалов — и на бумаге (r42) // имя мастера в ссылке — буквами, а не «%D0%91%D1%80…» (круг 41)
   }
@@ -628,8 +628,10 @@ function setDesign(ch) {
     else if (d.add.length >= 3) { toast(t().addMax); return; }
     else d.add = [...d.add, ch.add];
   }
+  const wasView = S.inp.haveView;
   S.inp.haveDesign = d;
   S.inp.haveView = "improve";
+  if (wasView === "full" && S.inp.style === "neoclassic" && S.prices) recalc(); // как в setView: в «Улучшении» молдингов нет
   // выбрали цвет стен — значит стены перекрашиваем: смета это учитывает (обои и плитку санузла не трогаем)
   if (ch.wall && ch.wall !== "auto" && S.inp.room !== "bathroom") {
     const sc = { ...defaultScope(S.inp), ...(S.inp.scope || {}) };
@@ -795,7 +797,7 @@ function brighten(c) {
     x.putImageData(im, 0, 0);
   } catch {}
 }
-async function loadPhoto(file) {
+async function loadPhoto(file, { next = false } = {}) {
   if (!file) return;
   const pick = (S.pick = (S.pick || 0) + 1);
   if (file.type && !/^image\//.test(file.type)) return toast(t().tooBig);
@@ -831,12 +833,12 @@ async function loadPhoto(file) {
   try { localStorage.removeItem(SAVE_KEY); sessionStorage.removeItem(SAVE_KEY); } catch {}
   if (curRender()) showPrevPic(curRender()); // картинку прошлого фото (может, купленную) можно сохранить
   // размеры, введённые рулеткой без фото, не затираем оценкой ИИ; комнату квартиры, которую правили, фото заменяет, а не добавляет вторую
-  S.handKeep = S.manualMode && S.handDims ? { width: S.inp.width, length: S.inp.length, height: S.inp.height } : null; S.handDims = false;
-  const wasFlat = S.flatEdit;
+  S.handKeep = !next && S.manualMode && S.handDims ? { width: S.inp.width, length: S.inp.length, height: S.inp.height } : null; S.handDims = false;
+  const wasFlat = next ? null : S.flatEdit; // «Сфотографировать следующую комнату» — это новая комната, а не замена той, что правили (круг 49)
   const keepHave = !!S.inp.have; // уже в режиме «ремонт есть» — новое фото, скорее всего, той же комнаты
   setPhoto({ blob, w, h });
   // новое фото: старые картинки и очередь рендера больше не относятся к нему
-  orphanGo(); S.gen++; S.resumeKey = null; S.busyTry = 0; S.renders = {}; S.layout = ""; S.issues = []; S.grade = null; S.photoQ = ""; S.photoLocal = localQ || ""; S.ask = null; S.badKey = null; S.notRoomMsg = false; S.pending = null; S.noAI = false; S.manual = false; S.roomId = null; S.saveId = null; S.flatSync = null; S.flatAsk = false;
+  orphanGo(); S.gen++; S.resumeKey = null; S.busyTry = 0; S.renders = {}; S.layout = ""; S.issues = []; S.grade = null; S.photoQ = ""; S.photoLocal = localQ || ""; S.ask = null; S.badKey = null; S.notRoomMsg = false; S.askAny = false; S.pending = null; S.noAI = false; S.manual = false; S.roomId = null; S.saveId = null; S.flatSync = null; S.flatAsk = false;
   if (wasFlat && S.flat.some((f) => f.id === wasFlat)) S.roomId = wasFlat;
   S.haveNow = !!S.haveIntent && Date.now() - S.haveIntent < 3 * 60e3; S.haveIntent = 0;
   S.inp.have = S.haveNow || keepHave; S.inp.haveView = "improve"; S.inp.haveDesign = null; S.inp.havePick = null; S.inp.haveImp = null; S.inp.haveCos = null; S.inp.haveScreed = null; // дизайн и выбор прошлого фото к новому не относятся
@@ -924,7 +926,7 @@ async function analyze() {
   try {
     fd.append("device", deviceId()); // с купленными картинками лимит анализов по устройству, а не по IP
     const r = await fetch(API + "/api/analyze", { method: "POST", body: fd, headers: admH(), signal: AbortSignal.timeout?.(90000) });
-    if (r.status === 429) { const why = (await r.json().catch(() => ({}))).error; if (gen === S.gen && why === "busy") toast(t().anBusy); else if (gen === S.gen && why === "limit") { S.anLimit = true; toast(t().anLimit, { ms: 9000 }); } throw new Error("limit"); }
+    if (r.status === 429) { const why = (await r.json().catch(() => ({}))).error; if (gen === S.gen && why === "busy") toast(t().anBusy); else if (gen === S.gen && (why === "limit" || why === "limit_all")) { S.anLimit = true; toast(why === "limit" ? t().anLimit : t().anLimitAll, { ms: 9000 }); } throw new Error("limit"); }
     const a = await r.json().catch(() => null);
     if (gen !== S.gen) return;
     if (r.status === 503 && a?.error === "storage") toast(t().svcDown, { ms: 12000 }); // r44 №2: сбой хранилища — не «лимит до 05:00»
@@ -959,6 +961,7 @@ async function analyze() {
     if (gen !== S.gen) return;
     S.anNet = /TypeError|TimeoutError|AbortError/.test(e?.name || "") || !navigator.onLine;
     // без анализа смета всё равно считается — по размерам, которые введёт человек
+    S.inp.style = S.style;
     if (S.haveNow && !["good", "needs_cosmetic"].includes(S.inp.condition)) S.inp.condition = "good";
     S.inp.scope = haveFill(defaultScope(S.inp));
     S.manual = true; S.roomOk = false; S.dimsGuess = false; S.gradeSkip = false;
@@ -1104,6 +1107,7 @@ async function readRender(r, gen, ac) {
 }
 async function render(style, again = false, from, ok = false, peek = false) {
   if (!S.photo) return;
+  S.askAny = true;
   S.askErr = null; // круг 45: прежняя строка сбоя в карточке больше не актуальна
   const metaAt = { room: S.inp?.room, style }; // для имени файла, если картинка придёт уже для прежнего фото
   const prev = from ?? S.style;
@@ -1168,7 +1172,7 @@ async function render(style, again = false, from, ok = false, peek = false) {
   try {
     // r45 №3: 150 с ждём ответа сервера (рисует ИИ); когда картинка уже качается — обрываем, только если сеть встала на 30 с (readRender)
     const ac = new AbortController(), acT = setTimeout(() => ac.abort(), 150000);
-    let r; try { r = await fetch(API + "/api/render" + (peek ? "?peek=1" : ""), { method: "POST", body: fd, headers: admH(), signal: ac.signal }); r.headAt = Date.now(); } finally { clearTimeout(acT); }
+    let r; try { r = await fetch(API + "/api/render" + (peek ? "?peek=1" : S.busyTry > 0 ? "?wait=1" : ""), { method: "POST", body: fd, headers: admH(), signal: ac.signal }); r.headAt = Date.now(); } finally { clearTimeout(acT); }
     if (r.status === 404 && peek) { // готовой нет (не дорисовалась или хранилась дольше 3 суток) — карточка «Да, нарисовать» с честной ценой
       (S.gone ||= new Set()).add(goneKey(key));
       if (S.resumeKey === key) S.resumeKey = null;
@@ -1185,7 +1189,7 @@ async function render(style, again = false, from, ok = false, peek = false) {
     // r44 №11: с этого адреса слишком много рисований за минуту — ничего не рисуется (а не «картинка ещё рисуется»)
     if (r.status === 503 || r.status === 409) { const j0 = await r.clone().json().catch(() => ({}));
       if (j0.error === "storage") { if (gen === S.gen) toast(t().svcDown, { ms: 12000 }); refreshCredits(); return; }
-      if (j0.error === "rate") { if (gen === S.gen) toast(t().renderRate, { ms: 12000 }); return; } }
+      if (j0.error === "rate" && !peek && !(S.busyTry > 0)) { if (gen === S.gen) toast(t().renderRate, { ms: 12000 }); return; } }
     if (S.resumeKey === key && [402, 429, 503].includes(r.status)) S.resumeKey = null; // готовой нет и рисовать сейчас нельзя — «без списания» больше не обещаем (r41 pay №4, №2)
     if (r.status === 429) { if (gen === S.gen) { S.noAI = new Date().toISOString().slice(0, 10); toast((S.credit?.credits || 0) > 0 ? t().limitPaid : t().limit, { label: t().remindShort, ms: 12000, fn: remind }); renderBuy(); if ($("#pay").open) renderPay(); } return; }
     if (r.status === 402) { if (gen === S.gen) { S.pending = null; S.payWant = { style, gen, again, key }; } refreshCredits(); const j = await r.json().catch(() => ({})); if (gen === S.gen && !$("#pay").open) openPay(j.reason === "site" ? "site" : "limit"); return; } // бесплатные кончились, купленных нет
@@ -1301,7 +1305,7 @@ function renderAsk(scroll = false) {
   const refocus = () => { const b = keepA ? el.querySelector(`[data-a="${keepA}"]${ae.dataset.v ? `[data-v="${ae.dataset.v}"]` : ""}`) : (wasHidden && (!ae || ae === document.body || ae.id === "compare")) ? el.querySelector('[data-a="go"], [data-a="retryAn"], [data-a="room"]') : null; if (b && !el.hidden) b.focus({ preventScroll: true }); };
   if ($("#retry")) $("#retry").hidden = !curRender();
   const pendHere = S.pending && renderKey(S.pending.style) === renderKey();
-  const show = !!S.photo && !S.analyzing && !S.notRoom && !drawingNow() && !pendHere && S.peekWhy !== renderKey() /* после F5 сначала спрашиваем сервер о готовой */ && (S.ask?.again ? S.ask.key === renderKey() : !curRender());
+  const show = !!S.photo && !S.analyzing && !S.notRoom && !(S.notRoomMsg && !S.askAny && !S.roomOk) /* не комната — карточку покажем, когда человек сам нажмёт стиль */ && !drawingNow() && !pendHere && S.peekWhy !== renderKey() /* после F5 сначала спрашиваем сервер о готовой */ && (S.ask?.again ? S.ask.key === renderKey() : !curRender());
   el.hidden = !show; renderBad(); updateDock();
   $("#hdGo")?.classList.toggle("by-ask", show); // карточка «Нарисую так» уже даёт «Да, нарисовать» — вторая кнопка не нужна
   if (!show) { if (S.ask && !S.ask.again) S.ask = null; return; }
@@ -1807,9 +1811,9 @@ function videoType() {
 const LOOK_STYLE = {
   scandi: { wood: "белый дуб", sofa: "светло-серый", rug: "светлый геометрия", chairs: "скандинавские", floor: "светлый дуб", paint: "белая матовая", curtains: "лен светлые", light: "светильник скандинавский", decor: "постер скандинавский", bedding: "лен", lamp: "скандинавский", extra: ["plants"] },
   neoclassic: { wood: "неоклассика белый", sofa: "велюровый", rug: "классический бежевый", chairs: "велюровые", floor: "светлый дуб", paint: "бежевая матовая", curtains: "бархатные", light: "люстра неоклассика латунь", decor: "зеркало в раме золото", bedding: "сатин", lamp: "латунь", extra: ["molding"] },
-  minimal: { wood: "натуральное дерево", sofa: "бежевый", rug: "бежевый ворсовый", chairs: "дерево", floor: "дуб натуральный", paint: "теплый бежевый матовая", curtains: "бежевые блэкаут", light: "светодиодная лента", decor: "ваза керамика", bedding: "бежевый лен", lamp: "дерево", extra: ["plants"] },
+  minimal: { wood: "натуральное дерево", sofa: "бежевый", rug: "бежевый ворсовый", chairs: "дерево", floor: "дуб натуральный", paint: "теплый бежевый матовая", curtains: "бежевые блэкаут", light: "светильник потолочный дерево", decor: "ваза керамика", bedding: "бежевый лен", lamp: "дерево", extra: ["plants"] },
   loft: { wood: "лофт темное дерево металл", sofa: "коньячный экокожа", rug: "серый", chairs: "лофт металлические", floor: "темный дуб", paint: "светло-серая матовая", curtains: "серые блэкаут", light: "светильник лофт черный", decor: "кашпо напольное большое", bedding: "серый сатин", lamp: "лофт черный", extra: ["plants"] },
-  modern: { wood: "орех", sofa: "серый", rug: "серый короткий ворс", chairs: "современные серые", floor: "светлый дуб широкий", paint: "светло-серая матовая", curtains: "серые", light: "светодиодный профиль", decor: "ваза современная", bedding: "серый", lamp: "черный современный", extra: ["plants"] },
+  modern: { wood: "орех", sofa: "серый", rug: "серый короткий ворс", chairs: "современные серые", floor: "светлый дуб широкий", paint: "светло-серая матовая", curtains: "серые", light: "светильник потолочный современный черный", decor: "ваза современная", bedding: "серый", lamp: "черный современный", extra: ["plants"] },
   provence: { wood: "прованс белый", sofa: "бежевый лен", rug: "бежевый хлопок", chairs: "прованс белые", floor: "беленый дуб", paint: "белая теплая матовая", curtains: "прованс лен", light: "люстра прованс", decor: "сухоцветы лаванда", bedding: "прованс хлопок", lamp: "прованс абажур", extra: [] },
   artdeco: { wood: "арт деко", sofa: "изумрудный велюр", rug: "геометрия золото", chairs: "велюровые изумрудные", floor: "дуб натуральный", paint: "кремовая матовая", curtains: "бархатные изумрудные", light: "люстра шар латунь", decor: "зеркало круглое латунь", bedding: "сатин изумрудный", lamp: "латунь", extra: [] },
   kazakh: { wood: "светлое дерево", sofa: "песочный", rug: "текемет", chairs: "дерево", floor: "светлый дуб", paint: "белая теплая матовая", curtains: "песочные", light: "светильник дерево", decor: "ваза керамика", bedding: "хлопок", lamp: "дерево", extra: ["ornament", "textile"] },
@@ -1837,9 +1841,9 @@ function renderShopLook(show) {
   const improve = improveView(); // как на картинке: в виде «Улучшение» пол прежний (не по варианту в смете)
   const fw = improve ? haveWorks() : fullWorks(), on = new Set(fw.w); // пол и стены — как на картинке: что выбрано и чем (плитка/ламинат, обои/краска)
   const floorIt = room === "bathroom" || !on.has("floor") ? [] : fw.ft === "tile" ? [["tileFloor", "керамогранит для пола матовый"]] : [["floor", LOOK_COMMON.floor(s)]];
-  const wallIt = room === "bathroom" || (!improve && !on.has("walls")) ? [] : on.has("walls") && fw.wf === "wallpaper" ? [["wallpaper", "обои флизелиновые " + (wall || "светлые")]] : [["paint", LOOK_COMMON.paint(s)]];
+  const wallIt = room === "bathroom" || !(on.has("walls") || (improve && design().wall !== "auto")) ? [] : on.has("walls") && fw.wf === "wallpaper" ? [["wallpaper", "обои флизелиновые " + (wall || "светлые")]] : [["paint", LOOK_COMMON.paint(s)]];
   const items = [...LOOK_ROOM[room].map(([k, q]) => [k, q(s)]), ...floorIt, ...wallIt,
-    ["light", LOOK_COMMON.light(s)], ...s.extra.filter((k) => !(k === "molding" && improve)).map((k) => [k, LOOK_COMMON[k](s)]), ["decor", LOOK_COMMON.decor(s)]];
+    ["light", room === "bathroom" ? "светильник для ванной влагозащищенный" : LOOK_COMMON.light(s)], ...s.extra.filter((k) => (k !== "molding" || (!improve && on.has("walls"))) && !(room === "bathroom" && ["molding", "textile"].includes(k))).map((k) => [k, LOOK_COMMON[k](s)]), ["decor", LOOK_COMMON.decor(s)]];
   const seen = new Set();
   const html = items.filter(([k]) => !seen.has(k) && seen.add(k)).map(([k, q]) => `<li><a href="${kaspiSearch(q)}" target="_blank" rel="noopener nofollow" data-look="${k}">${esc(L.look[k] || k)}</a></li>`).join("");
   setHTML($("#lookList"), html);
@@ -1982,6 +1986,7 @@ function estimateText() {
   const L = t(), r = S.results[S.tier], g = r.geo;
   const line = (name, q, u, p, sum, url) => `• ${name} — ${fmtNum(q)} ${u} × ${fmt(p)} = ${fmt(sum)}${url ? `\n  ${url}` : ""}`;
   const fl = flatOn() ? [`${L.estimateHead}: ${L.flatLead(L.flatRooms(S.flat.length), fmt(flatTotals()[S.tier]))} · ${fmtNum(flatArea())} м² · ${L[S.inp.city]} · ${L.tiers[S.tier]}`, ...S.flat.map((f) => `• ${L.rooms[f.inp.room]} ${fmtNum(geometry(f.inp).floor)} м² — ${fmt(estimate(f.inp, S.tier, S.prices).total)}${f.inp.laborOnly ? ` (${L.workOnlyTag})` : ""}`), ...(flatTotals().save[S.tier] > 0 ? [L.flatJoin(fmt(flatTotals().save[S.tier]))] : []), "", `${L.openFlat} ${flatLink()}`, "", L.flatRoomDetail + ":"] : [];
+  if (fl.length && roomGone()) return fl.slice(0, -2).join("\n"); // подробности убранной комнаты к квартире не относятся
   // работы не выбраны — не «≈ 0 ₸ · ≈ 0 рабочих дней» и пустые разделы, а подсказка (r42)
   if (!(r.total > 0) && !fl.length) return [`${L.estimateHead}: ${L.rooms[S.inp.room]} ${fmtNum(g.floor)}\u00a0м² · ${L[S.inp.city]}`, ...(activeBrand() ? [brandLine(activeBrand())] : []), gradeTop() ? L.zeroTop : L.zeroHint, "", `${L.openLink} ${shareLink()}`].join("\n");
   return [
@@ -2102,13 +2107,14 @@ function save() {
     saveTimer = 0;
     if (S.analyzing || S.noSave) return;
     // смета без фото тоже переживает перезагрузку (только поля, без картинок)
-    if (!S.photo && S.manualMode) { try { localStorage.setItem(SAVE_KEY, lsJSON({ v: 1, at: Date.now(), manualMode: true, inp: S.inp, tier: S.tier, roomId: S.roomId, flatEdit: S.flatEdit || null, saveId: S.saveId || null, flatAsk: !!S.flatAsk })); } catch {} return; }
+    if (!S.photo && S.manualMode) { try { localStorage.setItem(SAVE_KEY, lsJSON({ v: 1, at: Date.now(), manualMode: true, inp: S.inp, tier: S.tier, roomId: S.roomId, flatEdit: S.flatEdit || null, saveId: S.saveId || null, flatAsk: !!S.flatAsk, handDims: !!S.handDims })); } catch {} return; }
     if (!S.photo) return;
     try {
       // фото перекодируем один раз на снимок, а не на каждое изменение размеров
       const ph = S.photo; const photo = ph.data ||= await blobToData(ph.blob);
       if (S.analyzing || S.noSave || ph !== S.photo) return; // пока кодировали — сменили фото
-      const base = { v: 1, kv: 25, at: Date.now(), photo, w: ph.w, h: ph.h, inp: S.inp, tier: S.tier, style: S.style, layout: S.layout, issues: S.issues, grade: S.grade, manual: !!S.manual, anNet: !!(S.manual && S.anNet), roomOk: !!S.roomOk, roomId: S.roomId, flatEdit: S.flatEdit || null, flatSync: S.flatSync || null, saveId: S.saveId || null, drawing: (!!S.rendering || !!S.resumeKey) && !curRender(), drawAgain: ((!!S.rendering && S.renderingKey === renderKey()) || S.resumeKey === renderKey()) && !!curRender() };
+      const base = { v: 1, kv: 25, at: Date.now(), photo, w: ph.w, h: ph.h, inp: S.inp, tier: S.tier, style: S.style, layout: S.layout, issues: S.issues, grade: S.grade, manual: !!S.manual, anNet: !!(S.manual && S.anNet), roomOk: !!S.roomOk, roomId: S.roomId, flatEdit: S.flatEdit || null, flatSync: S.flatSync || null, saveId: S.saveId || null, drawing: (!!S.rendering || !!S.resumeKey) && !curRender(), drawAgain: ((!!S.rendering && S.renderingKey === renderKey()) || S.resumeKey === renderKey()) && !!curRender(),
+        fl: { notRoom: !!S.notRoomMsg, askAny: !!S.askAny, cond: !!S.condHand, dims: !!S.dimsGuess, skip: !!S.gradeSkip, q: S.photoQ || "", lq: S.photoLocal || "" } }; // круг 49: предупреждения о фото и ручной выбор не теряются после F5
       // r41: запрос недорисованной картинки — забрать её после «Начать заново» → новое фото (lastOrphan); «Плохо получилось» — переживает F5; текущая нарисована — после F5 забрать с сервера, если не влезла сюда
       base.pend = (base.drawing || base.drawAgain) && S.pendFd && [S.renderingKey, S.resumeKey].includes(S.pendFd.key) ? S.pendFd : null;
       if (S.badKey && Date.now() - (S.badAt || 0) < 2 * 3600e3) { base.badKey = S.badKey; base.badAt = S.badAt; }
@@ -2172,7 +2178,8 @@ async function restore() {
   if (d.manualMode && d.inp) {
     Object.assign(S, { inp: sanitizeInp({ ...S.inp, ...d.inp }), tier: TIERS.includes(d.tier) ? d.tier : "mid", roomId: d.roomId || null });
     S.flatEdit = d.flatEdit && S.flat.some((f) => f.id === d.flatEdit) ? d.flatEdit : null;
-    S.flatAsk = !!d.flatAsk && !!S.flatEdit;
+    S.flatAsk = !!d.flatAsk && !!S.flatEdit; S.handDims = !!d.handDims;
+    S.cityPicked = true; // смета уже посчитана в своём городе — вход с адреса другого города её не меняет (круг 49)
     startManual(true);
     return true;
   }
@@ -2183,6 +2190,9 @@ async function restore() {
     Object.assign(S, { inp: sanitizeInp({ ...S.inp, ...d.inp }), tier: TIERS.includes(d.tier) ? d.tier : "mid", style: STYLES.includes(d.style) ? d.style : "scandi", layout: typeof d.layout === "string" ? d.layout : "", issues: Array.isArray(d.issues) ? d.issues.filter((x) => typeof x === "string" && x.trim() && !EMPTY_TXT.test(x)) : [], grade: cleanGrade(d.grade, "kitchen"), manual: !!d.manual, anNet: !!d.manual && !!d.anNet, roomOk: !!d.roomOk, renders: d.renders && typeof d.renders === "object" && !Array.isArray(d.renders) ? Object.fromEntries(Object.entries(d.renders).filter(([, v]) => typeof v === "string" && /^(data:image\/|https:)/.test(v))) : {}, roomId: d.roomId || null });
     S.flatSync = d.flatSync && S.flat.some((f) => f.id === d.flatSync) ? d.flatSync : null; // правки комнаты по фото после F5 тоже идут в квартиру (круг 45)
     S.spots = {}; if (d.spots && typeof d.spots === "object") for (const [g, v] of Object.entries(d.spots)) if (Array.isArray(v)) S.spots[g] = cleanSpots(v);
+    { const fl = d.fl && typeof d.fl === "object" ? d.fl : {}, q = (v) => (typeof v === "string" && /^[a-z]{1,12}$/.test(v) ? v : "");
+      S.notRoomMsg = !!fl.notRoom; S.askAny = !!fl.askAny; S.condHand = !!fl.cond; S.dimsGuess = !!fl.dims; S.gradeSkip = !!fl.skip; S.photoQ = q(fl.q); S.photoLocal = q(fl.lq); }
+    if (!d.anPending) S.cityPicked = true; // как у сметы без фото
     setPhoto({ blob, w: d.w, h: d.h }, true);
     S.anNetInp = S.anNet ? JSON.stringify(S.inp) : null; // после F5 кнопка «Повторить анализ» на месте, вернётся связь — повторим сами (r44 №2)
     buildScope(); syncForm(); showIssues(); setHint();
@@ -2213,7 +2223,14 @@ const FLAT_KEY = "remont:flat";
 function loadFlat() {
   try { const a = JSON.parse(localStorage.getItem(FLAT_KEY) || "[]"); return sanitizeFlat(a); } catch { return []; }
 }
-function saveFlat() { try { localStorage.setItem(FLAT_KEY, lsJSON(S.flat)); } catch {} if (S.flatEdit || S.photo) autoSave(); } // r45 logic №3: квартира из фото — «＋ Добавить» и «×» тоже в «Мои сметы»
+function saveFlat() {
+  S.flatLost = false;
+  try { localStorage.setItem(FLAT_KEY, lsJSON(S.flat)); }
+  catch { // место кончилось — жертвуем нарисованными картинками, как в «Моих сметах»; не помогло — говорим (круг 49)
+    try { const d = JSON.parse(localStorage.getItem(SAVE_KEY) || "null"); if (d?.renders) { d.renders = {}; localStorage.setItem(SAVE_KEY, lsJSON(d)); } localStorage.setItem(FLAT_KEY, lsJSON(S.flat)); }
+    catch { S.flatLost = true; if (!S.fullWarned) { S.fullWarned = true; toast(t().storageFull, { ms: 12000 }); } }
+  } if (S.flatEdit || S.photo) autoSave(); // r45 logic №3: квартира из фото — «＋ Добавить» и «×» тоже в «Мои сметы»
+}
 const flatArea = () => S.flat.reduce((a, f) => a + geometry(f.inp).floor, 0);
 function flatTotals() {
   const out = { econ: 0, mid: 0, premium: 0 }, save = { econ: 0, mid: 0, premium: 0 };
@@ -2313,12 +2330,13 @@ function openSave(id) {
   flushSaves();
   if (S.shared) { S.shared = false; history.replaceState(null, "", location.pathname); }
   S.flatAsk = false;
+  const hadPhoto = !!S.photo || $("#work").hidden; // было фото или пришли с главной: своей комнаты без фото, к которой вернуться, нет
   S.example = S.ownLink = S.askLink = S.ptLink = false; S.sharedStart = null; S.sharedNoStart = false; S.openPlan = false; dropToast(); 
   if (S.photo) { orphanGo(); URL.revokeObjectURL(S.photo.url); S.photo = null; S.renders = {}; S.gen++; renderBuy(); }
   S.resumeKey = null; S.busyTry = 0;
   if (S.analyzing) { S.analyzing = false; setFormWait(false); busy(null); } // анализ прошлого фото больше не нужен
   S.pending = null; if (S.busyMode) busy(null);
-  const prev = S.flat.slice();
+  const prev = S.flat.slice(), ps = { inp: S.inp, tier: S.tier, roomId: S.roomId, flatEdit: S.flatEdit, saveId: S.saveId };
   S.inp = JSON.parse(JSON.stringify(x.inp)); S.tier = TIERS.includes(x.tier) ? x.tier : "mid";
   S.saveId = x.id; S.roomId = null; S.flatEdit = null;
   if (x.flat && x.flat.length) { S.flat = JSON.parse(JSON.stringify(x.flat)); saveFlat(); S.flatEdit = S.roomId = x.flatEdit && S.flat.some((f) => f.id === x.flatEdit) ? x.flatEdit : null; }
@@ -2328,7 +2346,15 @@ function openSave(id) {
   window.scrollTo({ top: 0 });
   track("saves_open");
   { const h = $("#boxTitle"); if (h) { h.setAttribute("tabindex", "-1"); h.focus({ preventScroll: true }); } }
-  if (x.flat && prev.length && JSON.stringify(prev) !== JSON.stringify(x.flat)) toast(t().flatOpened, { label: t().undo, fn: () => { clearTimeout(savesTimer); savesTimer = 0; S.flat = prev; S.flatEdit = S.roomId = null; S.saveId = null; saveFlat(); renderBudget(); } });
+  if (x.flat && prev.length && JSON.stringify(prev) !== JSON.stringify(x.flat)) toast(t().flatOpened, { label: t().undo, fn: () => { clearTimeout(savesTimer); savesTimer = 0; Object.assign(S, ps, { flat: prev }); backFlat(hadPhoto); } });
+}
+// «Вернуть» после чужой/другой квартиры: фото уже нет — открываем свою квартиру с первой комнаты, а не отдельную комнату с фото (круг 49)
+function backFlat(hadPhoto) {
+  if (hadPhoto && !S.flatEdit && S.flat.length > 1) {
+    S.inp = JSON.parse(JSON.stringify(S.flat[0].inp)); S.roomId = S.flatEdit = S.flat[0].id;
+    const ids = S.flat.map((f) => f.id).join(); S.saveId = loadSaves().find((x) => x.flat && x.flat.map((f) => f.id).join() === ids)?.id || null;
+  }
+  saveFlat(); buildScope(); syncForm(); recalc(); save(); renderSaves();
 }
 const onSavesClick = (e) => {
   const L = t();
@@ -2404,6 +2430,7 @@ function startFlat(k, c, o = null) {
   const tpl = own ? own.rooms : FLAT_TPL[k]; if (!tpl || !tpl.length) return false;
   if (S.photo ? !confirm(t().openConfirm) : !keepLast()) return false;
   flushSaves();
+  const hadPhoto = !!S.photo || $("#work").hidden; // было фото или пришли с главной: своей комнаты без фото, к которой вернуться, нет
   if (S.photo) { orphanGo(); URL.revokeObjectURL(S.photo.url); S.photo = null; S.renders = {}; S.gen++; renderBuy(); }
   if (S.analyzing) { S.analyzing = false; setFormWait(false); busy(null); }
   const prev = S.flat.slice(), city = c || S.inp.city || "astana", t0 = Date.now();
@@ -2443,11 +2470,26 @@ function startFlat(k, c, o = null) {
     clearTimeout(savesTimer); savesTimer = 0;
     const nid = S.saveId; if (nid && nid !== ps.saveId) { storeSaves(loadSaves().filter((x) => x.id !== nid)); renderSaves(); }
     Object.assign(S, ps, { flat: prev });
-    saveFlat(); buildScope(); syncForm(); recalc();
+    backFlat(hadPhoto);
   } });
   else toast(msg);
   const sel = own?.ask ? "#askVote" : "#flat"; S.scrollFlat = sel;
   requestAnimationFrame(() => { const fl = $(sel); if (!fl || fl.hidden) return; S.scrollFlat = false; fl.scrollIntoView({ behavior: SM(), block: sel === "#flat" ? "start" : "center" }); fl.setAttribute("tabindex", "-1"); fl.focus({ preventScroll: true }); });
+}
+// комнату добавили или вернули: город у квартиры один, двери прихожей — это двери комнат (круг 49: и без фото; раньше сумма зависела от порядка комнат)
+function flatFix(added) {
+  if (S.flat.length < 2) return;
+  for (const f of S.flat) f.inp.city = S.inp.city;
+  if (S.flat.length > 2 && added.inp.room !== "hallway" && !S.photo) return; // прихожую поправили раньше; двери, отмеченные руками, не трогаем
+  for (const f of S.flat) if (f.inp.room === "hallway") f.inp.scope = { ...defaultScope(f.inp), ...(f.inp.scope || {}), doors: false };
+  if (hallInFlat() && ({ ...defaultScope(S.inp), ...(S.inp.scope || {}) }).doors) { S.inp.scope = { ...defaultScope(S.inp), ...(S.inp.scope || {}), doors: false }; buildScope(); saveFlat(); recalc(); }
+}
+// запись этой квартиры в «Моих сметах» (до новой комнаты): квартира из фото — одна запись, которая растёт, а не новая на каждое фото (круг 49)
+function flatRec(before) {
+  if (!before.length) return null;
+  flushSaves();
+  const ids = before.map((f) => f.id).join(), k = (i) => JSON.stringify([i.room, i.width, i.length, i.height, i.windows, i.doors, i.condition]);
+  return loadSaves().find((x) => x.id !== S.saveId && (before.length > 1 ? x.flat && x.flat.map((f) => f.id).join() === ids : !x.flat && !x.src && k(x.inp) === k(before[0].inp))) || null;
 }
 // одна и та же комната (то же фото) не задваивается — обновляется
 function addRoom() {
@@ -2459,8 +2501,8 @@ function addRoom() {
     if (dt >= 0 && dt < 800) return; // второй клик двойного
     S.lastAdd = Date.now();
     S.roomId = S.flatEdit = Date.now();
-    S.flat.push({ id: S.roomId, inp });
-    saveFlat(); save(); renderBudget(); toast(t().roomAddedEdit); track("flat_add"); // save: иначе F5 сразу после «добавить» правил прежнюю комнату (круг 44)
+    S.flat.push({ id: S.roomId, inp }); flatFix(S.flat[S.flat.length - 1]);
+    saveFlat(); save(); renderBudget(); toast(S.flatLost ? t().storageFull : t().roomAddedEdit); track("flat_add"); // save: иначе F5 сразу после «добавить» правил прежнюю комнату (круг 44)
     flatFlash(); focusHead("#flat h2"); // фокус — туда, куда прокрутили (кнопка уехала за экран)
     return;
   }
@@ -2472,21 +2514,24 @@ function addRoom() {
   if (same) { S.flat[i].inp = inp; toast(t().roomUpdated); }
   else {
     if (S.flat.length >= 20) return toast(t().flatMax);
+    const rec = S.photo || S.shared ? flatRec(S.flat) : null;
     S.roomId = Date.now();
     if (S.photo) S.flatEdit = null; // прихожая остаётся как была
     S.flat.push({ id: S.roomId, inp });
+    if (S.photo && rec) { storeSaves(loadSaves().filter((x) => x.id !== S.saveId || x.name)); S.saveId = rec.id; }
+    if (S.shared && !S.photo) { // чужая смета стала комнатой своей квартиры — дальше это своя квартира: в WhatsApp уходила одна комната (круг 49)
+      if (!S.ownLink && !S.example && S.sharedBrand && !S.brand) { S.via = { ...S.sharedBrand }; try { localStorage.setItem(VIA_KEY, lsJSON({ ...S.via, at: Date.now() })); } catch {} }
+      flushSaves(); S.shared = S.example = S.ownLink = S.askLink = S.ptLink = false; S.sharedStart = null; S.sharedNoStart = false; S.openPlan = false; S.saveId = rec?.id || null;
+      history.replaceState(null, "", location.pathname); S.flatEdit = S.roomId; startManual(true);
+    }
     // без фото комната сразу «правится сейчас»: правки формы идут в неё, следующая — снова «＋ Добавить» (круг 45)
     if (!S.photo && S.manualMode && !S.shared) { S.flatEdit = S.roomId; save(); toast(t().roomAddedManual); }
     else toast(t().roomAdded, { ms: 2200 }); // коротко: плашка внизу закрывала кнопку «Сфотографировать следующую»
     track("flat_add");
   }
   if (S.photo) S.flatSync = S.roomId;
-  // квартира из фото: двери прихожей — это двери комнат, как в шаблонах и ручной квартире (круг 48: дверь считалась дважды)
-  if (S.photo && S.flat.length > 1) {
-    for (const f of S.flat) if (f.inp.room === "hallway") f.inp.scope = { ...defaultScope(f.inp), ...(f.inp.scope || {}), doors: false };
-    if (hallInFlat() && ({ ...defaultScope(S.inp), ...(S.inp.scope || {}) }).doors) { S.inp.scope = { ...defaultScope(S.inp), ...(S.inp.scope || {}), doors: false }; buildScope(); saveFlat(); recalc(); }
-  }
-  saveFlat(); save(); renderBudget(); // save: иначе F5 сразу после «Добавить» забывал, что эта комната уже в квартире, и предлагал её второй раз
+  if (!same) flatFix(S.flat[S.flat.length - 1]);
+  saveFlat(); if (S.flatLost) toast(t().storageFull, { ms: 12000 }); save(); renderBudget(); // save: иначе F5 сразу после «Добавить» забывал, что эта комната уже в квартире, и предлагал её второй раз
   flatFlash();
 }
 // 21.12 «нажал „Добавить комнату“ — ничего не заметил»: везём к блоку квартиры и подсвечиваем его
@@ -2502,11 +2547,12 @@ function renderFlat() {
   if ($("#addRoomNote")) $("#addRoomNote").hidden = S.flat.length > 0; // пояснение нужно, пока квартира пустая
   { const ask = !!S.flatAsk || !!(S.shared && S.askLink), nx = $(".flat-next"), a2 = $("#addRoom2");
     // сняли следующую комнату, а в квартире её ещё нет — кнопка «＋ Добавить» прямо здесь, а не в свёрнутом «Ещё»
-    const add = !ask && !!S.photo && !!S.results && !S.analyzing && S.flat.length < 20 && !S.flat.some((f) => f.id === S.roomId);
+    const add = !ask && !!S.photo && !!S.results && !S.analyzing && S.flat.length < 20 && !S.notRoomMsg && !S.flat.some((f) => f.id === S.roomId);
     if (a2) { a2.hidden = !add; if (add) a2.textContent = L.addRoomThis(L.rooms[S.inp.room] || "", fmtNum(geometry(S.inp).floor)); }
-    if (nx) nx.hidden = ask || add; } // чужую квартиру прислали «посоветуй» — снимать комнаты тут незачем
-  $("#flat").classList.toggle("no-print", !inFlat());
-  if ($("#flatHint")) $("#flatHint").hidden = ["kitchen", "bathroom"].every((r) => S.flat.some((f) => f.inp?.room === r)) || !!S.flatAsk; // круг 45: «добавляйте кухню и санузел» — только если их нет
+    if (nx) nx.hidden = ask || add || S.flat.length >= 20; } // чужую квартиру прислали «посоветуй» — снимать комнаты тут незачем
+  $("#flat").classList.toggle("no-print", !flatOn()); // и квартира из фото (круг 49)
+  const full = S.flat.length >= 20; if ($("#flatHint")) $("#flatHint").textContent = full ? L.flatMax : L.flatHint;
+  if ($("#flatHint")) $("#flatHint").hidden = !full && ["kitchen", "bathroom"].every((r) => S.flat.some((f) => f.inp?.room === r)) || !!S.flatAsk; // круг 45: «добавляйте кухню и санузел» — только если их нет
   if ($("#flat").hidden) { $("#flatList").innerHTML = ""; $("#flatTotal").innerHTML = ""; return; }
   $("#flatList").innerHTML = S.flat.map((f) => {
     const g = geometry(f.inp);
@@ -2566,7 +2612,9 @@ function roomFromFields(p) {
   return inp;
 }
 // квартира в ссылке (#fl=уровень!комната!комната…, поля комнаты — как в #e=): получатель видит все комнаты и итог (круг 45)
-const flatOn = () => S.flat.length > 1 && !!S.prices && (inFlat() || (!!S.photo && S.flat.some((f) => f.id === S.roomId)));
+// комнату с фото убрали из квартиры (roomId есть, а в списке нет) — квартира из остальных комнат всё равно на экране: её и отправляем (круг 49)
+const flatOn = () => S.flat.length > 1 && !!S.prices && (inFlat() || (!!S.photo && !!S.roomId));
+const roomGone = () => !!S.photo && !!S.roomId && !S.flat.some((f) => f.id === S.roomId);
 // прихожая в квартире (ручной или из фото): её проёмы — двери комнат, они уже посчитаны в комнатах (круг 48: из фото дверь шла дважды)
 function hallInFlat(room = S.inp.room) {
   return room === "hallway" && S.flat.length > 1 && ((!!S.flatEdit && S.flat.some((f) => f.id === S.flatEdit)) || (!!S.photo && S.flat.some((f) => f.id === S.roomId)));
@@ -2685,7 +2733,7 @@ function openShared() {
 
 // ---------- смета без фото: квота картинок кончилась или фото нет под рукой ----------
 function startManual(restored = false, quiet = false) {
-  delete S.inp.style; // без фото стиль в смету не идёт
+  if (!restored) delete S.inp.style; // новая смета без фото — без стиля; сохранённая и по ссылке — со своим: молдинги неоклассики пропадали из суммы (круг 49)
   S.manualMode = true;
   if (!restored && !S.shared && S.flat.length > 1 && S.flat.every((f) => f.inp.city === S.flat[0].inp.city)) S.inp.city = S.flat[0].inp.city; // квартира в Алматы — и новая комната там же (круг 45)
   S.inp.scope = S.inp.scope || defaultScope(S.inp);
@@ -3026,13 +3074,13 @@ async function choosePack(pack) {
   let r = { mode: "error" }; // сбой сети или 429/502 — это не «оплата скоро», а «попробуйте позже»
   // r42 №4: после отказа на странице оплаты (?paid=0) — новый счёт, а не прежний отказанный
   let fresh = 0; try { fresh = Date.now() - (+localStorage.getItem("remont:payFresh") || 0) < 3 * 3600e3 ? 1 : 0; } catch {}
-  try { const res = await fetch(API + "/api/pay/intent", { method: "POST", headers: { "content-type": "application/json", ...fpH() }, body: JSON.stringify({ device: deviceId(), pack, lang: S.lang, contact, ...(fresh ? { fresh: 1 } : {}) }), signal: AbortSignal.timeout?.(20000) }); const j = await res.json(); if (res.ok) r = j; else if (j?.error === "contact") r = { mode: "contact" }; /* круг 45: воркер не принял контакт */ else if (j?.error === "limit" || j?.error === "limit_all") r = { mode: "error", why: j.error }; /* суточные лимиты счетов — честный текст, не «через минуту» (r41 pay №1) */ else if (j?.error === "ai_out") { S.noAI = new Date().toISOString().slice(0, 10); if (S.payBusy === pack) S.payBusy = null; S.payPack = null; renderPay(); renderBuy(); return; } } catch {}
+  try { const res = await fetch(API + "/api/pay/intent", { method: "POST", headers: { "content-type": "application/json", ...fpH() }, body: JSON.stringify({ device: deviceId(), pack, lang: S.lang, contact, ...(fresh ? { fresh: 1 } : {}) }), signal: AbortSignal.timeout?.(20000) }); const j = await res.json(); if (res.ok) r = j; else if (j?.error === "contact") r = { mode: "contact" }; /* круг 45: воркер не принял контакт */ else if (j?.error === "limit" || j?.error === "limit_all") r = { mode: "error", why: j.error }; else if (j?.error === "storage") r = { mode: "error", why: "storage" }; /* суточные лимиты счетов — честный текст, не «через минуту» (r41 pay №1) */ else if (j?.error === "ai_out") { S.noAI = new Date().toISOString().slice(0, 10); if (S.payBusy === pack) S.payBusy = null; S.payPack = null; renderPay(); renderBuy(); return; } } catch {}
   if (S.payBusy === pack) S.payBusy = null;
   if (S.payPack !== pack) return; // пока ждали — выбрали другой пакет
   if (r.mode === "contact") { S.payIntent = null; step.hidden = true; step.innerHTML = ""; payStubRender(); payMailErr(true); return; }
   S.payIntent = r; r.contact = contact;
   if (r.mode === "card" && fresh) try { localStorage.removeItem("remont:payFresh"); } catch {}
-  if (r.mode === "card") renderCard(r); else if (r.mode === "soon") renderSoon(pack); else { step.textContent = r.why === "limit" ? t().payLimitIp : r.why === "limit_all" ? t().payLimitAll : t().payErr; S.payIntent = null; }
+  if (r.mode === "card") renderCard(r); else if (r.mode === "soon") renderSoon(pack); else { step.textContent = r.why === "limit" ? t().payLimitIp : r.why === "limit_all" ? t().payLimitAll : r.why === "storage" ? t().svcDown : t().payErr; S.payIntent = null; }
   step.scrollIntoView({ block: "nearest", behavior: SM() });
 }
 // оплата ещё не включена
@@ -3335,6 +3383,7 @@ function renderPlan() {
   { const m = new Date(); m.setDate(m.getDate() - 120); $("#planStart").min = isoDay(m); }
   const day = (n, dative) => fmtDate(addWorkdays(n, start), S.lang, { year: false, short: true, dative });
   $("#planBtns").hidden = !p.stages.length; // на пустой смете отправлять и копировать нечего
+  if ($("#planNote")) $("#planNote").textContent = (p.stages.some((s) => s.key === "ceiling") ? L.planNoteCeil + " " : "") + L.planNote; // про натяжной — только если он в смете
   const payAll = r.labor.reduce((a, l) => a + l.sum, 0);
   if ($("#planPay")) $("#planPay").hidden = !(p.stages.length && payAll > 0);
   if (payAll > 0 && $("#planPay")) setHTML($("#planPay"), `${esc(L.planPayHead("≈ " + fmt(Math.round(payAll / payRound(payAll)) * payRound(payAll)), fmt(Math.max(payRound(payAll), Math.round(payAll * 0.3 / payRound(payAll)) * payRound(payAll)))))} <a href="${S.lang === "kk" ? "/kk" : ""}/remont/priemka-remonta/" target="_blank" rel="noopener">${esc(L.planChkAll)}</a>`);
@@ -3407,6 +3456,7 @@ function renderPlanLeft() {
   const items = plan(r).stages.flatMap((s) => s.buy);
   const rest = items.filter((m) => !isBought(m));
   const leftSum = rest.reduce((a, m) => a + m.sum, 0);
+  $("#planReset").hidden = rest.length === items.length && !plan(r).stages.some((s) => isDone(done, s)); // снимать нечего
   $("#planLeft").textContent = !items.length ? "" : rest.length ? L.planLeft(rest.length, items.length, fmt(leftSum)) : L.planAll;
   $("#planLeft").className = "plan-left" + (items.length && !rest.length ? " ok" : "");
 }
@@ -3525,7 +3575,7 @@ function bindPlan() {
       if (e.target.checked) done[dk] = 1; else unmark(done, dk);
       saveDone();
       e.target.closest(".pl-st")?.classList.toggle("done", e.target.checked);
-      const r = S.results?.[S.tier]; if (r) renderProgress(plan(r), planStart());
+      const r = S.results?.[S.tier]; if (r) { renderProgress(plan(r), planStart()); renderPlanLeft(); }
       if (e.target.checked) track("stage_done");
       return;
     }
@@ -3587,8 +3637,11 @@ function bindPlan() {
   $("#planReset").onclick = () => {
     const r = S.results?.[S.tier];
     if (!r) return;
+    const was = [{ ...bought }, { ...done }]; // снимаем и покупки, и «Сделано» — с возможностью вернуть
     for (const m of r.materials) unmark(bought, boughtKey(m));
-    saveBought(); renderPlan();
+    for (const s of plan(r).stages) unmark(done, doneKey(s));
+    saveBought(); saveDone(); renderPlan();
+    toast(t().planResetDone, { label: t().undo, fn: () => { bought = was[0]; done = was[1]; saveBought(); saveDone(); renderPlan(); } });
   };
 }
 
@@ -3809,7 +3862,7 @@ function downloadCsv() {
     [], ...r.extras.map((e) => [(e.id === "reserve" ? L.reserveName(e.pct ?? 10) : L.extrasNames[e.id]), "", "", "", e.sum]),
     [L.total, "", "", "", r.total]];
   // r44: квартира — все комнаты с итогами, экономия и итог квартиры, ссылка #fl=, потом каждая комната подробно (раньше — только текущая)
-  const fo = flatOn(), ft = fo && flatTotals(), cur = S.flatEdit || S.roomId;
+  const fo = flatOn(), ft = fo && flatTotals(), cur = S.flatEdit || (S.flatSync === S.roomId ? S.roomId : null);
   const fr = fo ? S.flat.map((f) => ({ f, x: f.id === cur ? r : estimate(f.inp, S.tier, S.prices) })) : [];
   const roomName = (f, x) => `${L.rooms[f.inp.room] || ""} ${fmtNum(x.geo.floor)} м²${f.inp.laborOnly ? ` (${L.workOnlyTag})` : ""}`;
   const rows = !fo ? [...head1, ...part(r), [], [shareLink()]]
@@ -3871,7 +3924,9 @@ function stickVisual() {
   // r45 ios №3: правка стиля прямо в колбэке наблюдателя давала «ResizeObserver loop…» на iPhone боком — пишем в следующем кадре и только при изменении
   if ("ResizeObserver" in window) { let raf = 0; new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(set); }).observe(v); }
   addEventListener("resize", set); set();
+  let pd = -1e4; v.addEventListener("pointerdown", () => { pd = performance.now(); }, true);
   v.addEventListener("focusin", (e) => {
+    if (performance.now() - pd < 600) return; // мышью или пальцем: прокрутка между нажатием и отпусканием съедала клик по стилю под шапкой (круг 49); подводим только с клавиатуры
     const r = e.target.getBoundingClientRect(); if (r.top >= 60 || getComputedStyle(v).position !== "sticky") return;
     scrollTo({ top: r.top - v.getBoundingClientRect().top + v.parentElement.getBoundingClientRect().top + scrollY - 80, behavior: "auto" });
   });
@@ -3899,7 +3954,7 @@ function bind() {
   $("#file2").onchange = (e) => { loadPhoto(e.target.files[0]); e.target.value = ""; };
   // 21.12: «📷 Сфотографировать следующую комнату» в блоке квартиры — как «Другое фото»
   $("#file4")?.closest("label")?.addEventListener("click", (e) => { if (e.target !== $("#file4") && !newPhotoOk()) e.preventDefault(); });
-  if ($("#file4")) $("#file4").onchange = (e) => { loadPhoto(e.target.files[0]); e.target.value = ""; };
+  if ($("#file4")) $("#file4").onchange = (e) => { loadPhoto(e.target.files[0], { next: true }); e.target.value = ""; };
   $("#file3").onchange = (e) => { loadPhoto(e.target.files[0]); e.target.value = ""; };
   $("#addRoom").onclick = addRoom;
   if ($("#addRoom2")) $("#addRoom2").onclick = () => { addRoom(); focusHead("#flat h2"); }; // кнопка прячется — фокус не теряем
@@ -3937,7 +3992,7 @@ function bind() {
       const tg = rms[Math.min(i, rms.length - 1)]; if (tg) tg.focus(); else if (!fl.hidden) focusHead("#flat h2"); else { const ad = $("#addRoom"); if (ad?.offsetParent) ad.focus(); else focusHead("#check h2"); } }
     toast(t().roomRemoved, { label: t().undo, fn: () => {
       if (S.flat.some((f) => f.id === gone.id)) return;
-      S.flat.splice(Math.min(i, S.flat.length), 0, gone);
+      S.flat.splice(Math.min(i, S.flat.length), 0, gone); gone.inp.city = S.inp.city; // город могли сменить, пока комнаты не было (круг 49)
       if (wasEdit) { S.roomId = gone.id; if (S.photo) S.flatSync = gone.id; else S.flatEdit = gone.id; if (!S.photo) { S.inp = JSON.parse(JSON.stringify(gone.inp)); buildScope(); syncForm(); } recalc(); } // круг 47б: правки формы снова идут в эту комнату
       saveFlat(); save(); renderBudget();
       $(`#flatList .fl-edit[data-edit="${gone.id}"]`)?.focus();
@@ -4472,7 +4527,9 @@ S.flat = loadFlat();
 window.addEventListener("storage", (e) => {
   try {
     if (e.key === FLAT_KEY) {
+      flushSaves(); // своё дописываем, пока квартира ещё наша
       S.flat = loadFlat(); if (S.flatEdit && !S.flat.some((f) => f.id === S.flatEdit)) S.flatEdit = null;
+      if (S.roomId && !S.flat.some((f) => f.id === S.roomId)) { S.roomId = S.flatSync = null; S.saveId = null; } // в другой вкладке открыли другую квартиру: запись нашей не перезаписываем одной комнатой (круг 49)
       const f = S.flatEdit && !S.photo && S.flat.find((x) => x.id === S.flatEdit);
       if (f && JSON.stringify(cleanInp(f.inp)) !== JSON.stringify(cleanInp(S.inp))) { S.inp = JSON.parse(JSON.stringify(f.inp)); buildScope(); syncForm(); recalc(); }
       else { renderFlat(); renderBudget(); }

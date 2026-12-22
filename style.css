@@ -1870,4 +1870,28 @@ body:has(#work:not([hidden])) .foot .fbk-link { display: none; } /* в расч�
 @media print { #addRoom2 { display: none !important; } }
 #addRoom2 { display: block; width: 100%; margin-top: 10px; }
 #addRoom2[hidden] { display: none; }
-details.more-all > .add-room-note, .add-room-note { margin: 8px 0 6px; }
+details.more-all > .add-room-note { margin: 8px 14px 6px; }
+.add-room-note { margin: 8px 0 6px; }
+
+/* 22.12, круг 49: мелочи вёрстки, найденные глазами */
+details.more > :last-child { margin-bottom: 0; }
+details.more[open] { padding-bottom: 14px; } /* последний блок бывает скрыт — отступ снизу даёт рамка, а не он */
+details.more.mini[open] { padding-bottom: 0; }
+details.more-all > details.more:last-child { border-bottom: 0; }
+details.more-all > details.more[open]:last-child { padding-bottom: 0; }
+details.more-all > summary small.muted { margin: 0; }
+@media print { details.more[open] { padding-bottom: 0; } }
+.chips#styles button:not(.drawn) .st-n { grid-row: 1 / span 2; }
+@media (min-width: 600px) {
+  .chips#styles button { align-content: start; } /* картинки в ряду на одной высоте */
+  .chips#styles button:not(.drawn) .st-n { grid-row: auto; }
+}
+@media (max-width: 480px) { .end-links .fbk-link { gap: 4px; padding-inline: 4px; font-size: 13.5px; } .end-links .fbk-link > span:last-child { white-space: nowrap; } }
+/* крупный текст на телефоне (настройка браузера): цена уровня уходит под название, а не ложится на него (круг 49) */
+@media (max-width: 719px) {
+  .tier { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
+  .tier .n { flex: 1 1 auto; }
+  .tier .p { flex: 0 1 auto; margin-left: auto; }
+  .tier .h, .tier .d, .tier .pm { flex: 1 0 100%; min-width: 0; }
+}
+.end-links { display: flex; flex-wrap: wrap; } .end-links .restart, .end-links .fbk-link { flex: 1 1 calc(50% - 4px); width: auto; } /* крупный текст: «Ваше пожелание» — на новую строку, а не за край (круг 49) */

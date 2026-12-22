@@ -434,7 +434,7 @@ export function checkLines(text, ctx) {
       for (const k of labs) seen.add(ceil && (k === "putty_walls" || k === "paint_walls") ? (k === "putty_walls" ? "putty_ceiling" : "paint_ceiling") : k);
       const o = ourLab[key];
       // наш объём — допущение «подшпаклевать 30% стен» (share): бригаде можно до всей площади стен, сверяем с ней
-      const oq = o && o.share > 0 && o.share < 1 ? Math.round((o.qty / o.share) * 10) / 10 : o?.qty;
+      const oq = o && o.share > 0 && o.share < 1 ? o.full || Math.round((o.qty / o.share) * 10) / 10 : o?.qty;
       if (o && row.qty && OUR_UNIT[o.unit] === u && u !== "lot" && row.qty > oq * 1.2 && row.qty - oq >= 2) row.qtyMore = { ours: oq, pct: Math.round((row.qty / oq - 1) * 100) };
       seen.add(key);
       if (key === "paint_walls" || key === "wallpaper_hang") { seen.add("paint_walls"); seen.add("wallpaper_hang"); }
