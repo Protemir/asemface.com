@@ -24,7 +24,7 @@
 <link rel="stylesheet" href="/fonts/inter.css">
 <script>
   // казахский язык (выбран раньше или язык браузера) — сразу на /kk/, до отрисовки: иначе тексты подменяются на глазах и вёрстка прыгает
-  (function () { try { if (!/^\/(index\.html)?$/.test(location.pathname) || /[?&]group=/.test(location.search)) return; var s = localStorage.getItem("lang"); if (s === "kk" || (!s && /^kk/i.test(navigator.language || ""))) location.replace("/kk/" + location.search + location.hash); } catch (e) {} })();
+  (function () { try { if (!/^\/(index\.html)?$/.test(location.pathname) || /[?&](group=|lang=ru)/.test(location.search)) return; var s = localStorage.getItem("lang"); if (s === "kk" || (!s && /^kk/i.test(navigator.language || ""))) location.replace("/kk/" + location.search + location.hash); } catch (e) {} })();
 </script>
 <script>
   // r46: откроется прошлый расчёт или ссылка — главную с примером не показываем (иначе пример 1–3 с виден и исчезает); снимает app.js, запас — 8 с
@@ -96,7 +96,7 @@
       </div>
       <div class="hero-more">
     <details class="shoot-tips" id="shootTips"><summary data-t="tipsTitle">Бөлмені қалай суретке түсіру керек</summary><ul><li data-t="tip1">Бұрышта немесе есік алдында тұрыңыз, телефон — кеуде тұсында, көлденең ұстаған дұрыс</li><li data-t="tip2">Кадрда — еден, екі-үш қабырға, терезе және төбе: неғұрлым кең болса, өлшем мен сурет соғұрлым дәл</li><li data-t="tip3">Күндіз, жарықты қосып, жарқылсыз түсіріңіз</li><li data-t="tip4">Кадрда адам болмасын; едендегі заттарды жинамасаңыз да болады — ЖИ оларды алып тастайды</li></ul></details>
-      <details class="more-ways" id="moreWays"><summary data-t="moreWays">Тағы: бүкіл пәтер, ЖК, өз жөндеуім</summary>
+      <details class="more-ways" id="moreWays"><summary data-t="moreWays">Тағы: бүкіл пәтер, ТҮК, өз жөндеуім</summary>
       <div class="flat-quick" id="flatQuick"><span data-t="flatQuick">Бүкіл пәтер бірден:</span>
         <button type="button" data-k="1" data-t="flatK1">1 бөлмелі</button><button type="button" data-k="2" data-t="flatK2">2 бөлмелі</button><button type="button" data-k="3" data-t="flatK3">3 бөлмелі</button><button type="button" id="zhkBtn" aria-expanded="false" aria-controls="zhkPick" data-t="zhkBtn">Менің ТҮК-ім</button>
       </div>
@@ -270,7 +270,7 @@
         <details class="more sum-box" id="sumBox"><summary data-t="stTitle">Сома неден құралады</summary>
         <div class="stages" id="stages"></div>
         <p class="tier-diff monthly" id="monthly"></p>
-        <div class="notes"><p class="muted small" id="checked"></p> <p class="muted small" data-t="notIncluded">Кірмейді: жиһаз, техника, сантехника, ескі жиһазды шығару.</p></div>
+        <div class="notes"><p class="muted small" id="checked"></p> <p class="muted small" data-t="notIncluded">Кірмейді: жиһаз, техника, сантехника, есік тұтқалары мен құлыптары, ескі жиһазды шығару.</p></div>
         <div class="fb" id="fb"><span data-t="fbQ">Смета нарыққа сай ма?</span><span class="fb-btns"><button type="button" class="chip-btn" data-v="yes" aria-label="Иә" data-ta="yes">👍</button><button type="button" class="chip-btn" data-v="no" aria-label="Жоқ" data-ta="no">👎</button></span></div>
         </details>
         <div class="install-card" id="installCard" hidden>
@@ -420,7 +420,7 @@
       <div class="pic-more" id="picMore">
       <button type="button" class="link buy" id="buyBtn" hidden></button>
       <p class="free-note" id="freeNote" hidden></p>
-      <button type="button" class="link invite-link" id="inviteLink" data-t="inviteBtn" hidden>Досыңызды шақырыңыз — +1 сурет</button>
+      <button type="button" class="link invite-link" id="inviteLink" data-t="inviteBtn" hidden>Досыңызды шақырыңыз — +1 сурет</button>
       </div>
       <div class="end-links">
       <button type="button" class="link restart" id="restart" data-t="restart">Басынан бастау</button>
@@ -460,7 +460,7 @@
     <div class="pay-step" id="payStep" role="status" aria-live="polite" hidden></div>
     <button type="button" class="primary pay-stub" id="payStub" data-t="payPick" disabled>Пакетті таңдаңыз</button>
     <button type="button" class="link invite" id="remindBtn" data-t="remindBtn" hidden>Таңертең еске салу — жаңа тегін сурет болады</button>
-    <button type="button" class="link invite" id="inviteBtn" data-t="inviteBtn">Досыңызды шақырыңыз — +1 сурет</button>
+    <button type="button" class="link invite" id="inviteBtn" data-t="inviteBtn">Досыңызды шақырыңыз — +1 сурет</button>
     <p class="muted small" id="payCode"></p>
     <details class="restore" id="restoreBox"><summary data-t="restoreBtn">Бұрын сатып алдыңыз, бірақ суреттер жоқ па? Сатып алғанды қалпына келтіру</summary>
       <form id="restoreForm" novalidate><label for="restoreNum" data-t="restoreLabel">Freedom Pay чегіндегі төлем немесе тапсырыс нөмірі (төлемнен кейінгі хат не SMS)</label>

@@ -67,21 +67,22 @@ export function estimate(inp, tier, P) {
   const mat = (id, qtyBase, opts = {}) => {
     const m = P.materials?.[id];
     if (!m || !(qtyBase > 0)) return;
-    let t = m.tiers?.[tier] || m.tiers?.mid;
+    let t = m.tiers?.[tier] || m.tiers?.mid, pt = tier;
     if (!t) return;
     let b = buy(m, t, qtyBase, opts);
     if (!b) return;
-    const own = +inp.prices?.[`${id}@${tier}`];
-    const custom = own > 0 && own < 1e8;
     // фасовка: товар уровня выше бывает дешевле на этот объём (подложка 10,5 м² против рулона 35 м², клей на 30 м² против двух пачек на 25 м²) —
     // берём его, чтобы эконом не выходил дороже среднего. Краску и обои не меняем: их объём считан по расходу и рулону своего уровня
     if (b.packSize && id !== "paint" && id !== "wallpaper") for (const up of TIERS.slice(TIERS.indexOf(tier) + 1)) {
       const t2 = m.tiers?.[up], b2 = t2 && buy(m, t2, qtyBase, opts);
-      if (b2 && b2.packSize && Math.round(b2.qty * b2.price) < Math.round(b.qty * b.price)) { t = t2; b = b2; }
+      if (b2 && b2.packSize && Math.round(b2.qty * b2.price) < Math.round(b.qty * b.price)) { t = t2; b = b2; pt = up; }
     }
+    // своя цена — за товар, а не за строку: у другой фасовки (она же товар другого уровня) цена своя (круг 53)
+    const own = +inp.prices?.[`${id}@${pt}`];
+    const custom = own > 0 && own < 1e8;
     let { qty, price } = b; const { unit, packWord, packLabel, packSize } = b;
     if (custom) price = Math.round(own);
-    mats.push({ id, name: m.name, product: t.product, unit, packWord, packLabel, qty, price, sum: Math.round(qty * price), url: kaspiUrl(t.url, city), verified: !!t.verified, custom, note: opts.note, base: qtyBase, pack: packSize || 0 });
+    mats.push({ id, name: m.name, product: t.product, unit, packWord, packLabel, qty, price, sum: Math.round(qty * price), url: kaspiUrl(t.url, city), verified: !!t.verified, custom, pt, note: opts.note, base: qtyBase, pack: packSize || 0 });
   };
   // сколько упаковок товара t и почём (без своей цены человека)
   const buy = (m, t, qtyBase, opts) => {

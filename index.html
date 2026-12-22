@@ -29,7 +29,7 @@
 <link rel="stylesheet" href="/fonts/inter.css">
 <script>
   // казахский язык (выбран раньше или язык браузера) — сразу на /kk/, до отрисовки: иначе тексты подменяются на глазах и вёрстка прыгает
-  (function () { try { if (!/^\/(index\.html)?$/.test(location.pathname) || /[?&]group=/.test(location.search)) return; var s = localStorage.getItem("lang"); if (s === "kk" || (!s && /^kk/i.test(navigator.language || ""))) location.replace("/kk/" + location.search + location.hash); } catch (e) {} })();
+  (function () { try { if (!/^\/(index\.html)?$/.test(location.pathname) || /[?&](group=|lang=ru)/.test(location.search)) return; var s = localStorage.getItem("lang"); if (s === "kk" || (!s && /^kk/i.test(navigator.language || ""))) location.replace("/kk/" + location.search + location.hash); } catch (e) {} })();
 </script>
 <script>
   // r46: откроется прошлый расчёт или ссылка — главную с примером не показываем (иначе пример 1–3 с виден и исчезает); снимает app.js, запас — 8 с

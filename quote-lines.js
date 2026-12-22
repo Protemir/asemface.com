@@ -54,7 +54,7 @@ const UNIT = [
 const MONEY = re("^\\s*(?:тг|₸|тенге|теңге|kzt|tenge)");
 const VERB = re("(?:install|<B>lay(?:ing)?<E>|<B>mount(?:ing)?<E>|<B>remov|painting|hanging|plastering|level(?:l)?ing|application|<B>labou?r<E>|<B>works?<E>|<B>алу<E>|сөгу|<B>тарт|ойық|укладк|уклад|монтаж|установк|устан|поклейк|поклей|покраск|окраск|покрас|шпаклевание|штукатурени|демонтаж|снятие|стяжк|выравнив|затирк|работ|жұмыс|төсеу|орнату|жапсыру|сылау|бояу|шығару|бұзу|подключ|разводк|штробл|сверлен|вывоз|вынос|сборк|замен|нанесени|прокладк|протяжк)");
 const TOTAL = re("(?:<B>(?:grand )?total<E>|<B>subtotal<E>|^\\s*(?:в сумме|в итоге|labou?r|materials?)\\s*[:=—–-]|итого|всего|<B>итог<E>|общая сумма|общая стоимость|к оплате|^\\s*сумма<E>|^\\s*стоимость<E>|^\\s*(?:работ[аы]?|материал[ыа]?|жұмыс(?:тар)?|материалдар)\\s*[:=—–-]|барлы[ғг]ы|барлық сома|жалпы құн|жиыны|қорытынды|жалпы сома|^\\s*жалпы\\s*(?:баға\\W*|шығын\\W*)?\\s*[:=—–-]|төлеуге|<B>total<E>)");
-const PREPAY = re("(?:аванс|предоплат|алдын ала)");
+const PREPAY = re("(?:аванс|предоплат|алдын[\\s-]*ала)");
 const BRAND = re("(?:kronospan|knauf|кнауф|legrand|schneider|ceresit|tarkett|egger|swiss krono|kerama|marazzi|керама|марацци|cersanit|церсанит|unitile|юнитайл|dollken|деке|arbiton|t-plast|класс|<B>бренд|производ|материал)");
 
 // работы: ключ из prices.json → слова
@@ -105,6 +105,8 @@ const PACK = re("\\d\\s*(?:меш|ведр|вед|канистр|кан|руло
 
 function numbers(line) {
   let s = line.replace(/\d{16,}/g, " ");
+  s = s.replace(/(\d)['’`](?=\d{3}(?!\d))/g, "$1").replace(re("тыщ\\W*", "gi"), "тыс"); // «112'500», «450 тыщ» (круг 53)
+  s = s.replace(re("(\\d+)\\s*(?:млн\\.?|миллион\\W*)\\s+(?:и\\s+)?(\\d{1,3})\\s*(?:тыс\\.?|тысяч\\W*|мың(?:нан|нен|ға|ге|ы|дан|ден)?<E>|к<E>)", "gi"), (m, a, b) => ` ${+a * 1e6 + +b * 1e3} `); // «1 млн 200 тыс» — одно число
   const noise = (m) => (/^[мm]/i.test(m) ? (/[3³]$/.test(m) ? " м³ " : " м² ") : " ");
   for (const r of NOISE) s = r.lb ? r.replace(s, noise) : s.replace(r, noise);
   s = s.replace(re("(\\d+(?:[.,]\\d+)?)(\\s*[–—-]\\s*|\\s+до\\s+)(\\d+(?:[.,]\\d+)?)\\s*(тыс\\.?|тысяч\\W*|млн\\.?|миллион\\W*|мың(?:нан|нен|ға|ге|ы|дан|ден)?<E>|к<E>)", "gi"), (m, a, sep, b, mul) => { const x = toNum(a), y = toNum(b), pcs = Number.isInteger(x) && x < 20 && /[.,]/.test(b) && !/^[мm]/i.test(mul); return y > x && !pcs && (y <= x * 2.5 || (y <= x * 4 && (/[.,]/.test(a) || x >= 20 || /^[мm]/i.test(mul)))) ? `${a} ${mul}${sep}${b} ${mul}` : m; }); // «50–70 тыс.» — диапазон; «3 - 45 тыс», «6 – 18 тыс» — штуки и сумма
@@ -323,17 +325,28 @@ export function checkLines(text, ctx) {
     if (RECAP.test(x)) return [x];
     if (x.includes(" ; ")) return [x]; // строка таблицы (табы) — не делим
     { const sm = x.split(/;\s*/).filter(Boolean); if (sm.length >= 3 && sm.slice(0, -1).every((p) => known(p) && numbers(p).length) && TOTAL_START.test(sm[sm.length - 1])) return sm; } // вся смета одной строкой через «;» (круг 51)
-    if (/[,;]\s*(?:всего|итого|итог|барлығы|жалпы|total)(?![a-zа-яёәіңғүұқөһ])/i.test(x)) return [x]; // «Плитка 1 м2 — 6000, всего 30 м2 = 180 000» — одна позиция, не итог сметы
+    { const pp = x.search(PREPAY); if (pp > 0 && TOTAL_START.test(x) && /\d/.test(x.slice(0, pp)) && /\d/.test(x.slice(pp))) return [x.slice(0, pp), x.slice(pp)]; } // «Итого 150000 предоплата 50000» — две записи (круг 53)
+    const cut = x.search(/[,;]\s*(?:всего|итого|итог|барлығы|жалпы|total)(?![a-zа-яёәіңғүұқөһ])/i);
+    // «Плитка 1 м2 — 6000, всего 30 м2 = 180 000» — одна позиция; «штукатурка …, стяжка …, итого …» — вся смета одной строкой (круг 53)
+    const tail = cut > 0 && x.slice(0, cut).split(new RegExp(`[,;](?=\\s*[${L}])`, "i")).filter((p) => known(p) && numbers(p).length).length >= 2;
+    if (cut >= 0 && !tail) return [x];
     const parts = x.split(new RegExp(`[,;](?=\\s*[${L}])|\\.(?=\\s+[${L}])`, "i")).map((p) => p.trim()).filter(Boolean);
     // «Люстра: EGLO 39973, подвесной светильник — 1 шт × 25 350 ₸»: цена только у последней части — это одна позиция (артикул — не сумма)
     const priced = (p) => /₸|тг|тенге|kzt|=|×/i.test(p);
-    if (parts.some(priced) && !parts.every(priced)) return [x];
+    if (parts.some(priced) && !parts.every(priced) && !(tail && parts.slice(0, -1).every((p) => numbers(p).length >= 2))) return [x];
     return parts.length >= 2 && parts.every(isItem) ? parts : [x];
   };
   const lines = raw.flatMap((x) => (x ? split(x) : [])).filter((x) => x && /\d/.test(x)).slice(0, 400);
   const totals = []; let discount = 0, discPct = 0, pctRows = [];
   let since = 0; const gaps = [];
-  for (const line of lines) {
+  const condDisc = []; // «скидка 10% при полной оплате» — условие, а не вычет: вычитаем, только если так сходится «Итого» (круг 53)
+  for (const full of lines) {
+    let line = full, after = null;
+    { // «Покраска 40 м² × 900 = 36 000 (со скидкой 10% = 32 400)» — в счёт идёт цена после скидки
+      const m = known(full) && !DISC.test(full.slice(0, 1)) && full.match(/[(,;–—-]?\s*(?:со?\s+)?(?:скидк\S*|жеңілдік\S*)\s*(\d{1,2})\s*%\s*[)=:–—-]+\s*(\d[\d\s\u00a0.,]*\d)/i);
+      if (m && m.index > 0) { const b = numbers(full.slice(0, m.index)).map((n) => n.v), v = numbers(m[2])[0]?.v; if (v > 0 && b.some((x) => near(x * (1 - m[1] / 100), v, 0.01))) { line = full.slice(0, m.index); after = v; } }
+    }
+    { const m = DISC.test(line) && !TOTAL.test(line) && !known(line) && line.match(/(\d{1,2})\s*%/); if (m && numbers(line).length <= 1 && /(?:^|\s)(?:при|если)\s/i.test(line)) { condDisc.push({ line, pct: +m[1] }); continue; } }
     const pp = line.search(PREPAY);
     if (pp >= 0 && /не плат|совет|рекоменд|кеңес|don.?t pay/i.test(line)) continue;
     if (pp >= 0 && !(pp > 0 && (LABOR.some(([, r]) => r.test(line)) || MATS.some(([, r]) => r.test(line))))) {
@@ -438,6 +451,7 @@ export function checkLines(text, ctx) {
         // без «за м²/за шт» в строке число выше полутора верхних цен — скорее сумма («Гидроизоляция 8000» в санузле)
         else if (R && n.x >= R.econ * 0.3 && n.x <= R.premium * (/\/|за\s*(?:1\s*)?(?:м|шт|кв|точк)|per\s|\bа?ед\b|бірлі|үшін/i.test(line) ? 3 : 1.5)) n.rate = n.x;
         else if (!R && n.qty && /\d\s*(?:м2|м²|кв\.?\s*м|п\.?\s*м|м|шт)?\.?\s*[xх×*]\s*\d/i.test(line)) n.rate = n.x; // без вилки: «12 м2 х 1 000» — это цена за м²
+        else if (!R && n.qty > 1 && unit) { const per = n.x / n.qty < 150; n[per ? "rate" : "sum"] = n.x; alt = per ? { sum: n.x, rate: Math.round(n.x / n.qty) } : { rate: n.x, sum: Math.round(n.x * n.qty) }; } // «Наливной пол 20м2 1500»: 75 ₸ за м² не бывает — это цена за м² (круг 53)
         else n.sum = n.x;
       }
       if (LABOR_UNIT[lab[0]] === "lot" && n.qty == null) n.qty = 1;
@@ -491,8 +505,9 @@ export function checkLines(text, ctx) {
       row = { line, kind, sum };
       if (n.bad && !layersOk(line, n) && !roughOk(line, n, ns)) row.mathErr = { expect: Math.round(n.qty * n.rate) };
     }
+    if (after) { alt = { sum: row.sum, rate: row.rate }; row.sum = after; if (row.qty) row.rate = Math.round(after / row.qty); row.line = full; setVerdict(row); delete row.mathErr; }
     if (alt && alt.sum !== row.sum) Object.defineProperty(row, "alt", { value: alt }); // не в JSON и не в выдаче
-    if (heads.has(line)) Object.defineProperty(row, "head", { value: true });
+    if (heads.has(full)) Object.defineProperty(row, "head", { value: true });
     rows.push(row); since++;
   }
   // заголовок раздела («### 1. Черновые работы — 107 000 ₸», «**Электрика — 45 000**»): его сумма = строкам под ним — это подытог, не позиция
@@ -509,6 +524,7 @@ export function checkLines(text, ctx) {
   let extra = 0; // подытоги без строк под ними («Материалы: 50 000»), когда последний итог = сумма подытогов
   const lsOf = (it) => it - discount - (discPct ? Math.round((it * discPct) / 100) : 0) + extra;
   let items = sumOf(), linesSum = lsOf(items);
+  if (total > 0 && condDisc.length === 1 && !discPct && !near(total, linesSum, 0.01)) { const { line, pct } = condDisc[0]; if (near(total, linesSum - (items * pct) / 100, 0.01)) { discPct = pct; const row = { line, kind: "discount", sum: null }; pctRows.push(row); rows.push(row); linesSum = lsOf(items); } }
   // «Итого» по разделам без общего: сходится их сумма — значит, смета сходится;
   // общий итог вверху («Общая сумма») — самый большой; меньший совпавший не прячет приписку в последнем «Итого к оплате»
   if (totals.length > 1 && !near(total, linesSum, 0.01)) {
