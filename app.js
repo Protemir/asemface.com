@@ -1355,7 +1355,7 @@ function renderAsk(scroll = false) {
   const n = other && !(cr.freeLeft > 0) ? Math.max(0, n0 - 1) : n0;
   // «без списания» — только условно: готовую сервер отдаст даром, если она есть (обрыв, F5); твёрдо не обещаем (r41 №4, pay №4)
   const rk = renderKey(), maybe = S.resumeKey === rk || (!S.ask?.again && drawnHas(rk) && !goneHas(rk));
-  const cost = ADM ? L.askTest : maybe ? L.askMaybe : fl > 0 ? L.askFree : n > 0 ? L.askBal(n) : noMoney(cr) || n0 > 0 || other ? L.askPayFrom(minPackPrice()) : ""; // круг 45: цена из тех же пакетов, что в окне оплаты, вместо «нужна оплата»
+  const cost = ADM ? L.askTest : maybe ? L.askMaybe : aiOutToday() ? L.askMorning /* квота на сегодня кончилась у всех — «бесплатно» было неправдой */ : fl > 0 ? L.askFree : n > 0 ? L.askBal(n) : noMoney(cr) || n0 > 0 || other ? (cr.pay?.provider === "none" && !other ? L.askMorning : L.askPayFrom(minPackPrice())) : ""; /* оплата ещё не подключена — цену, которую нельзя заплатить, не обещаем */ // круг 45: цена из тех же пакетов, что в окне оплаты, вместо «нужна оплата»
   const warn = (["partial", "dark", "bright", "small", "blurry", "people"].includes(S.photoQ) && L.photoWarn[S.photoQ] ? `<p class="ask-warn" role="alert">${escA(L.photoWarn[S.photoQ])} <button type="button" class="link" data-a="photo">${escA(L.askNewPhoto)}</button></p>` : "");
   const err = S.askErr && S.askErr.gen === S.gen && S.askErr.k === rk ? `<p class="ask-warn ask-err" role="alert">${escA(S.askErr.s)}</p>` : ""; // круг 45: сбой рисования — в карточке, тост закрывал «Да, нарисовать»
   const items = askItems(), keepNote = items.some(([, b]) => b === L.askKeep) ? `<p class="ask-note">${escA(L.askKeepNote)}</p>` : ""; // ИИ держит то, что хорошо видно; закрытое мебелью может додумать
@@ -1467,17 +1467,17 @@ function remark() { if (!markedLang || markedLang === S.lang) return; clearMarke
 // а мы писали «сохранено в загрузки». На iPhone выручает «Поделиться» (там есть «Сохранить изображение»), на Android — скриншот
 const INAPP = /Instagram|FBAN|FBAV|FB_IAB|musical_ly|BytedanceWebview|TikTok|; wv\)/i.test(navigator.userAgent);
 const canFiles = (f) => { try { return !!navigator.canShare?.({ files: [f] }); } catch { return false; } };
-async function inappSave(blob, name, pic) { // false — обычный браузер, сохраняем как всегда
+async function inappSave(blob, name, pic, title) { // false — обычный браузер, сохраняем как всегда
   if (!INAPP) return false;
   const f = new File([blob], name, { type: blob.type });
   if (canFiles(f)) { try { await navigator.share({ files: [f] }); return true; } catch (e) { if (e.name === "AbortError") return true; } }
-  if (pic) { if (!$("#zoom").open) openPic(blob); shotHint(); } else toast(t().inappFile, { ms: 12000 });
+  if (pic) { if (!$("#zoom").open) openPic(blob, title); shotHint(); } else toast(t().inappFile, { ms: 12000 });
   return true;
 }
 // подсказка — строкой под картинкой, а не тостом поверх неё: иначе она попадёт на скриншот
 function shotHint() { const h = $("#zoom .zoom-hint"); $("#zoomBox").classList.remove("z2"); $("#zoomImg").style.width = ""; h.textContent = t().inappShot; h.classList.add("shot"); h.setAttribute("role", "status"); $("#zoomSave").hidden = true; zoomFit(); }
-function openPic(blob) { // карточка или картинка прошлого фото — на весь экран, чтобы снять скриншот
-  const u = URL.createObjectURL(blob), im = $("#zoomImg"); im.src = u; im.alt = t().after; $("#zoomTitle").textContent = t().after;
+function openPic(blob, title = t().after) { // карточка или картинка прошлого фото — на весь экран, чтобы снять скриншот
+  const u = URL.createObjectURL(blob), im = $("#zoomImg"); im.src = u; im.alt = title; $("#zoomTitle").textContent = title;
   $("#zoomHold").hidden = true; $("#zoomBox").classList.remove("z2"); im.style.width = "";
   $("#zoom").showModal(); zoomFit(); $("#zoom").addEventListener("close", () => URL.revokeObjectURL(u), { once: true });
 }
@@ -1948,7 +1948,7 @@ function renderVideoBtn() {
   const b = $("#videoBtn"); if (!b) return;
   const look = !!(S.photo && curRender() && S.results && !(S.shared && S.example) && !$("#compare").classList.contains("single"));
   renderShopLook(look);
-  b.hidden = !VIDEO_OK || !look || (INAPP && !navigator.canShare); // собрать ролик и не дать его сохранить — хуже, чем не предлагать
+  b.hidden = !VIDEO_OK || !look || (INAPP && !canFiles(new File(["x"], "a.mp4", { type: "video/mp4" }))); // собрать ролик и не дать его сохранить — хуже, чем не предлагать
   $("#videoBtnT").textContent = S.videoBusy ? t().videoMaking : t().videoBtn; // и при смене языка посреди сборки
 }
 async function makeVideo() {
@@ -3007,7 +3007,7 @@ async function saveMlQr() {
     const c = document.createElement("canvas"); c.width = c.height = n * px;
     const g = c.getContext("2d"); g.imageSmoothingEnabled = false; g.drawImage(img, 0, 0, c.width, c.height);
     const blob = await new Promise((ok) => c.toBlob(ok, "image/png"));
-    if (await inappSave(blob, "qr-master-asemface.png", true)) { track("master_qr"); return; }
+    if (await inappSave(blob, "qr-master-asemface.png", true, "QR")) { track("master_qr"); return; }
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "qr-master-asemface.png";
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
     track("master_qr");
@@ -3675,7 +3675,8 @@ function remindIcs() {
 function foldIcs(line) { const out = []; let cur = "", bytes = 0; for (const ch of line) { const b = new TextEncoder().encode(ch).length; if (bytes + b > 73) { out.push(cur); cur = " "; bytes = 1; } cur += ch; bytes += b; } out.push(cur); return out.join("\r\n"); }
 function remind() {
   track("remind_ics");
-  if (INAPP) { inappSave(new Blob([remindIcs()], { type: "text/calendar" }), "remont-napominanie.ics"); return; }
+  // внутри Instagram файл календаря не открыть — ссылка самому себе в WhatsApp
+  if (INAPP) { toast(t().inappRemind, { label: t().inappWa, ms: 20000, fn: () => openWa("https://wa.me/?text=" + encodeURIComponent(t().remindTitle + "\n" + siteOrigin() + (S.lang === "kk" ? "/kk/" : "/") + "?s=remind")) }); return; }
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([remindIcs()], { type: "text/calendar;charset=utf-8" }));
   a.download = "remont-napominanie.ics";
@@ -3813,7 +3814,7 @@ function bindPlan() {
     const ics = planIcs();
     if (!ics) return;
     track("plan_ics");
-    if (INAPP) { inappSave(new Blob([ics], { type: "text/calendar" }), "remont-plan.ics"); return; }
+    if (INAPP) { const b = new Blob([ics], { type: "text/calendar" }); if (canFiles(new File([b], "remont-plan.ics", { type: b.type }))) inappSave(b, "remont-plan.ics"); else inappDoc(); return; }
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([ics], { type: "text/calendar;charset=utf-8" }));
     a.download = "remont-plan.ics";
