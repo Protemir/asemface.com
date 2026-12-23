@@ -175,6 +175,7 @@ function applyLang() {
   renderBrand(false);
   if ($("#pay").open) renderPay();
   if (curRender()) { $("#imgAfter").alt = L.afterAlt(L.styles[S.style]); setSlider(+$("#slider").value); }
+  remark();
   // невидимые подписи — тоже на новом языке (круг 47)
   if ($("#zoomImg").getAttribute("src")) $("#zoomImg").alt = $("#zoomHold").classList.contains("on") ? L.aria?.photoBefore || L.before : L.afterAlt(L.styles[S.style]);
   if ($("#compare").hasAttribute("aria-label")) $("#compare").setAttribute("aria-label", L.aria?.photoBefore || "");
@@ -1408,29 +1409,60 @@ async function badSend(why) {
   } catch { toast(t().badErr, { ms: 10000 }); }
 }
 
-// на картинке «после» — адрес сайта в углу: сохранят долгим нажатием или перешлют — по ней найдут сайт.
+// Закон об ИИ РК: на картинке нейросети нужны и видимая пометка, и машиночитаемая. Машиночитаемая — XMP с полем
+// IPTC DigitalSourceType (его читают Google, Meta и др.). «composite» — потому что основа — фото человека.
+const AI_XMP = `<?xpacket begin="\uFEFF" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:Iptc4xmpExt="http://iptc.org/std/Iptc4xmpExt/2008-02-29/" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:dc="http://purl.org/dc/elements/1.1/" Iptc4xmpExt:DigitalSourceType="http://cv.iptc.org/newscodes/digitalsourcetype/compositeWithTrainedAlgorithmicMedia" xmp:CreatorTool="asemface.com (AI)"><dc:description><rdf:Alt><rdf:li xml:lang="x-default">AI-generated image / Нарисовано ИИ / ЖИ салған</rdf:li></rdf:Alt></dc:description></rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end="w"?>`;
+// JPEG — сегмент APP1 сразу после JFIF; MP4 — блок uuid в конце файла (смещения внутри не меняются). Прочее и любая ошибка — файл как был
+async function aiMeta(blob) {
+  try {
+    const xmp = new TextEncoder().encode(AI_XMP);
+    if (/jpeg/.test(blob.type)) {
+      const h = new Uint8Array(await blob.slice(0, 6).arrayBuffer());
+      if (h[0] !== 0xff || h[1] !== 0xd8) return blob;
+      const at = h[2] === 0xff && h[3] === 0xe0 ? 4 + h[4] * 256 + h[5] : 2;
+      const ns = new TextEncoder().encode("http://ns.adobe.com/xap/1.0/\0"), n = 2 + ns.length + xmp.length;
+      return new Blob([blob.slice(0, at), new Uint8Array([0xff, 0xe1, n >> 8, n & 255]), ns, xmp, blob.slice(at)], { type: blob.type });
+    }
+    if (/mp4/.test(blob.type)) {
+      const n = 24 + xmp.length, id = [0xbe, 0x7a, 0xcf, 0xcb, 0x97, 0xa9, 0x42, 0xe8, 0x9c, 0x71, 0x99, 0x94, 0x91, 0xe3, 0xaf, 0xac];
+      return new Blob([blob, new Uint8Array([n >>> 24, (n >> 16) & 255, (n >> 8) & 255, n & 255, 0x75, 0x75, 0x69, 0x64, ...id]), xmp], { type: blob.type });
+    }
+  } catch {}
+  return blob;
+}
+// на картинке «после» — адрес сайта и «Нарисовано ИИ»: сохранят долгим нажатием или перешлют — по ней найдут сайт.
 // Хранится и рисуется без него (S.renders), подпись — только в показе; готовые копии — по исходной картинке.
 const marked = new Map();
-function markAfter(src) {
-  if (!/^data:image\//.test(src) || marked.has(src)) return;
-  marked.set(src, "");
-  img(src).then((im) => {
+let markedLang = "";
+function markBlob(src) {
+  return img(src).then((im) => {
     const w = im.naturalWidth || im.width, h = im.naturalHeight || im.height;
-    if (!w || !h) return;
+    if (!w || !h) return null;
     const c = document.createElement("canvas"); c.width = w; c.height = h;
     const x = c.getContext("2d"); x.drawImage(im, 0, 0, w, h);
-    const fs = Math.max(13, Math.round(Math.min(w, h) * 0.034)), pad = Math.round(fs * 0.55), host = isLocal() ? SITE : location.host;
+    const fs = Math.max(13, Math.round(Math.min(w, h) * 0.034)), pad = Math.round(fs * 0.55), host = `${isLocal() ? SITE : location.host} · ${t().aiMade}`;
     x.font = `600 ${fs}px Inter, system-ui, sans-serif`; x.textBaseline = "middle";
-    const tw = x.measureText(host).width, bw = tw + pad * 2, bh = fs + pad * 1.2, bx = (w - bw) / 2, by = pad; // сверху по центру: углы заняты «Было/Стало», низ — «Крупно» и «Что тут сделано»
-    x.fillStyle = "rgba(0,0,0,.42)"; roundRect(x, bx, by, bw, bh, bh / 2); x.fill();
-    x.fillStyle = "rgba(255,255,255,.92)"; x.fillText(host, bx + pad, by + bh / 2 + 1);
-    c.toBlob((b) => {
-      if (!b || !marked.has(src)) return;
-      const u = URL.createObjectURL(b); marked.set(src, u);
-      if ($("#imgAfter").dataset.src === src) $("#imgAfter").src = u;
-    }, "image/jpeg", 0.92);
+    // вытянутое фото на экране обрезано сверху и снизу поровну (72vh) — пометку опускаем в видимую часть
+    const cb = $("#compare")?.getBoundingClientRect(), cut = cb?.width > 50 && cb.height > 50 ? Math.min(h * 0.2, Math.max(0, (h - (w * cb.height) / cb.width) / 2)) : 0;
+    const tw = x.measureText(host).width, bw = tw + pad * 2, bh = fs + pad * 1.2, bx = (w - bw) / 2, by = pad + cut; // сверху по центру: углы заняты «Было/Стало», низ — «Крупно» и «Что тут сделано»
+    x.fillStyle = "rgba(0,0,0,.55)"; roundRect(x, bx, by, bw, bh, bh / 2); x.fill();
+    x.fillStyle = "#fff"; x.fillText(host, bx + pad, by + bh / 2 + 1);
+    return new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.92)).then((b) => (b ? aiMeta(b) : null));
+  });
+}
+function markAfter(src) {
+  if (!/^data:image\//.test(src) || marked.has(src)) return;
+  const lang = markedLang = S.lang;
+  marked.set(src, "");
+  markBlob(src).then((b) => {
+    if (!b || !marked.has(src) || lang !== S.lang) return;
+    if (marked.get(src)) URL.revokeObjectURL(marked.get(src));
+    const u = URL.createObjectURL(b); marked.set(src, u);
+    if ($("#imgAfter").dataset.src === src) $("#imgAfter").src = u;
   }).catch(() => {});
 }
+// сменили язык — подпись на картинке тоже
+function remark() { if (!markedLang || markedLang === S.lang) return; clearMarked(); const src = $("#imgAfter").dataset.src; if (src) markAfter(src); }
 // крупно: та же картинка с адресом сайта, что и на экране; двойное нажатие — ×2 к месту нажатия
 const zoomSrc = () => { const src = curRender(); return (src && marked.get(src)) || src || ""; };
 function openZoom() {
@@ -1783,21 +1815,27 @@ async function makeCard() {
     x.fillStyle = color; roundRect(x, tx, ty, tw, px * 1.65, px * 0.82); x.fill();
     x.fillStyle = "#fff"; x.fillText(label, tx + px * 0.6, ty + px * 1.18);
   };
-  const box = (im, y, h, label, color) => { const top = pic(im, 60, y, 960, h, 28); tag(label, 84, top + 24, color); }; // плашка — на самом фото, не на поле
+  // «Нарисовано ИИ» — справа в той же строке, что «Стало»; не влезло — строкой ниже
+  const aiTag = (top, label) => {
+    x.font = "700 34px Inter, sans-serif"; const lw = x.measureText(label).width + 34 * 1.2;
+    x.font = "700 30px Inter, sans-serif"; const aw = x.measureText(L.aiMade).width + 30 * 1.2, fits = 84 + lw + 16 + aw <= 996;
+    tag(L.aiMade, fits ? 996 - aw : 84, fits ? top + 27 : top + 90, "rgba(0,0,0,.6)", 30); return fits ? 90 : 150;
+  };
+  const box = (im, y, h, label, color) => { const top = pic(im, 60, y, 960, h, 28); tag(label, 84, top + 24, color); return top; }; // плашка — на самом фото, не на поле
   // вертикальное фото (телефон держали прямо): «Стало» крупно на всю карточку, «Было» — вставкой в углу.
   // В двух горизонтальных рамках оно занимало половину ширины, по бокам — пустые полосы (круг 47)
   const tall = after && before.height > before.width * 0.85; // и квадратное — в двух широких рамках тоже были полосы
   if (tall) {
     const ah = 1390;
     const at = pic(after, 60, 160, 960, ah, 28), ab = 2 * 160 + ah - at; // где само фото (у квадратного сверху и снизу размытые поля)
-    tag(`${L.after.toUpperCase()} · ${L.styles[S.style]}`, 84, at + 24, "#1f6b57");
-    const iw = 330, ih = Math.min(Math.round(ah * 0.42), Math.round(iw * before.height / before.width)), ix = 84, iy = Math.max(at + 90, ab - ih - 24);
+    const al = `${L.after.toUpperCase()} · ${L.styles[S.style]}`; tag(al, 84, at + 24, "#1f6b57"); const low = aiTag(at, al);
+    const iw = 330, ih = Math.min(Math.round(ah * 0.42), Math.round(iw * before.height / before.width)), ix = 84, iy = Math.max(at + low, ab - ih - 24);
     x.fillStyle = "#fff"; roundRect(x, ix - 6, iy - 6, iw + 12, ih + 12, 24); x.fill();
     pic(before, ix, iy, iw, ih, 18);
     tag(L.before.toUpperCase(), ix + 14, iy + 14, "rgba(0,0,0,.6)", 26);
   } else if (after) {
     box(before, 160, 680, L.before.toUpperCase(), "rgba(0,0,0,.6)");
-    box(after, 870, 680, `${L.after.toUpperCase()} · ${L.styles[S.style]}`, "#1f6b57");
+    const al = `${L.after.toUpperCase()} · ${L.styles[S.style]}`; aiTag(box(after, 870, 680, al, "#1f6b57"), al);
   } else {
     box(before, 160, 1390, L.now.toUpperCase(), "rgba(0,0,0,.6)");
   }
@@ -1815,7 +1853,8 @@ async function makeCard() {
   }
   x.fillStyle = "#8f877b"; x.font = "500 32px Inter, sans-serif";
   x.fillText(isLocal() ? SITE : location.host, 60, 1870);
-  return new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.9));
+  const b = await new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.9));
+  return b && after ? aiMeta(b) : b;
 }
 function roundRect(x, X, Y, w, h, r) { x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + w, Y, X + w, Y + h, r); x.arcTo(X + w, Y + h, X, Y + h, r); x.arcTo(X, Y + h, X, Y, r); x.arcTo(X, Y, X + w, Y, r); x.closePath(); }
 const img = (src) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
@@ -1910,7 +1949,7 @@ async function makeVideo() {
     // «только работа» — сумма без материалов: в ролике это должно быть видно (иначе цена выглядит заниженной)
     const note = r.laborOnly ? `${L.laborShort[0].toUpperCase() + L.laborShort.slice(1)} · ${L.videoNote}` : L.videoNote;
     const tw = (s) => { x.font = "800 30px Inter, system-ui, sans-serif"; return x.measureText(s).width + 36; };
-    const afterTag = `${L.after.toUpperCase()} · ${style}`, bw = tw(L.before.toUpperCase()), aw = tw(afterTag);
+    const afterTag = `${L.after.toUpperCase()} · ${style}`, bw = tw(L.before.toUpperCase()), aw = tw(afterTag), mw = tw(L.aiMade);
     const frame = (ms) => {
       x.textBaseline = "alphabetic";
       // 0–1,2 с «было»; 1,2–4,2 с шторка; 4,2–6,6 с «стало» и смета; 6,6–8 с адрес
@@ -1920,8 +1959,9 @@ async function makeVideo() {
       if (cut > 0 && cut < W) { x.fillStyle = "#fff"; x.fillRect(at - 3, 0, 6, H); x.beginPath(); x.arc(at, H / 2, 30, 0, 7); x.fill(); x.fillStyle = "#1f1c18"; x.font = "700 30px Inter, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText("‹ ›", at, H / 2 + 1); x.textAlign = "left"; }
       // безопасная зона TikTok/Reels: сверху ~8 % — меню, снизу ~25 % — подпись и кнопки
       if (at >= 32 + bw + 12) tag(L.before.toUpperCase(), 32, 112, "rgba(0,0,0,.6)");
-      if (ms < 2700) { x.save(); x.globalAlpha = Math.min(1, (2700 - ms) / 300); x.textAlign = "center"; x.textBaseline = "alphabetic"; fit(L.videoHook, 800, 44, W - 60); x.shadowColor = "rgba(0,0,0,.6)"; x.shadowBlur = 16; x.fillStyle = "#fff"; x.fillText(L.videoHook, W / 2, 260); x.restore(); }
+      if (ms < 2700) { x.save(); x.globalAlpha = Math.min(1, (2700 - ms) / 300); x.textAlign = "center"; x.textBaseline = "alphabetic"; fit(L.videoHook, 800, 44, W - 60); x.shadowColor = "rgba(0,0,0,.6)"; x.shadowBlur = 16; x.fillStyle = "#fff"; x.fillText(L.videoHook, W / 2, 290); x.restore(); }
       if (cut >= 32 + aw + 12) tag(afterTag, W - 32 - aw, 112, "#1f6b57");
+      if (cut >= 32 + mw + 12) tag(L.aiMade, W - 32 - mw, 174, "rgba(0,0,0,.6)"); // закон об ИИ: видно всё время, пока на экране картинка
       if (ms > 4200) {
         const a = Math.min(1, (ms - 4200) / 400);
         x.globalAlpha = a;
@@ -1960,8 +2000,8 @@ async function makeVideo() {
       const iv = setInterval(() => { const ms = performance.now() - t0; frame(Math.min(ms, DUR)); if (ms >= DUR + 200 || gen !== S.gen) { clearInterval(iv); ok(); } }, 1000 / 30);
     });
     rec.stop(); await stopped; stream.getTracks().forEach((tr) => tr.stop());
-    const blob = new Blob(chunks, { type: type.split(";")[0] });
-    if (!blob.size) throw new Error("empty video");
+    const blob = await aiMeta(new Blob(chunks, { type: type.split(";")[0] }));
+    if (!blob.size || !chunks.length) throw new Error("empty video");
     const file = new File([blob], picName("do-posle", type.startsWith("video/mp4") ? "mp4" : "webm", nameAt), { type: blob.type });
     if (gen !== S.gen) return; // пока писали — выбрали другое фото: ролик прошлой комнаты не нужен
     S.video = file;
@@ -3240,13 +3280,14 @@ let prevPic = "";
 let prevNote = "", prevMeta = null;
 function showPrevPic(img, note, meta) {
   if (img) { prevPic = img; prevNote = note || ""; prevMeta = meta || { room: S.inp?.room, style: S.style }; } if (!prevPic) return;
-  if (img && !S.photo) { const src = img, m = prevMeta; toast(t().drawnPrevPhoto, { label: t().drawnPrevPhotoBtn, ms: 60000, fn: () => { const a = document.createElement("a"); a.href = src; a.download = picName("prezhniy", (/^data:image\/(\w+)/.exec(src) || [, "jpg"])[1].replace("jpeg", "jpg"), m); document.body.append(a); a.click(); a.remove(); } }); }
+  if (img && !S.photo) { const src = img, m = prevMeta; let u = ""; markBlob(src).then((b) => { if (b) u = URL.createObjectURL(b); }).catch(() => {}); toast(t().drawnPrevPhoto, { label: t().drawnPrevPhotoBtn, ms: 60000, fn: () => { const a = document.createElement("a"); a.href = u || src; a.download = picName("prezhniy", u ? "jpg" : (/^data:image\/(\w+)/.exec(src) || [, "jpg"])[1].replace("jpeg", "jpg"), m); document.body.append(a); a.click(); a.remove(); } }); }
   let el = $("#prevPic");
   if (!el) { el = document.createElement("div"); el.id = "prevPic"; el.className = "prev-pic"; el.setAttribute("role", "status"); $("#compare").after(el); }
-  const ext = (/^data:image\/(\w+)/.exec(prevPic) || [, "jpg"])[1].replace("jpeg", "jpg");
+  let ext = (/^data:image\/(\w+)/.exec(prevPic) || [, "jpg"])[1].replace("jpeg", "jpg");
   el.innerHTML = `<img alt=""><span></span><a class="btn"></a><button type="button" class="pp-x">×</button>`;
   el.querySelector("img").src = prevPic; el.querySelector("span").textContent = (prevNote && t()[prevNote]) || t().drawnPrevPhoto;
   const a = el.querySelector("a"); a.href = prevPic; a.download = picName("prezhniy", ext, prevMeta); a.onclick = () => { a.download = picName("prezhniy", ext, prevMeta); }; a.textContent = t().drawnPrevPhotoBtn;
+  const pp = prevPic; markBlob(pp).then((b) => { if (!b || pp !== prevPic || !a.isConnected) return; ext = "jpg"; a.href = URL.createObjectURL(b); a.download = picName("prezhniy", ext, prevMeta); }).catch(() => {}); // с пометкой «Нарисовано ИИ»
   const x = el.querySelector(".pp-x"); x.setAttribute("aria-label", t().aria.close); x.onclick = () => { prevPic = ""; const f = el.contains(document.activeElement); el.remove(); if (f) $("#retry")?.focus(); };
 }
 function toastEl() { return (toastEl.el ||= document.getElementById("toast")); } // список «Мои сметы» перерисовывается — тост держим по ссылке (круг 45)
