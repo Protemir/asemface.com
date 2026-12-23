@@ -112,6 +112,12 @@ let SRC0 = "";
 function track(e) {
   beacon(SRC0 ? { e, s: SRC0 } : { e });
 }
+// спрос считаем людьми, а не нажатиями: одно событие — раз в сутки с браузера
+function trackDay(e) {
+  const k = "remont:d:" + e, d = new Date().toISOString().slice(0, 10);
+  try { if (localStorage.getItem(k) === d) return; localStorage.setItem(k, d); } catch {}
+  track(e);
+}
 
 // ---------- язык ----------
 function applyLang() {
@@ -1360,7 +1366,7 @@ function renderAsk(scroll = false) {
   const err = S.askErr && S.askErr.gen === S.gen && S.askErr.k === rk ? `<p class="ask-warn ask-err" role="alert">${escA(S.askErr.s)}</p>` : ""; // круг 45: сбой рисования — в карточке, тост закрывал «Да, нарисовать»
   const items = askItems(), keepNote = items.some(([, b]) => b === L.askKeep) ? `<p class="ask-note">${escA(L.askKeepNote)}</p>` : ""; // ИИ держит то, что хорошо видно; закрытое мебелью может додумать
   el.innerHTML = `<h3 id="askDrawH">${escA(S.ask?.again ? L.drawTitleAgain : L.drawStyleTitle ? L.drawStyleTitle(L.styles[S.style] || S.style) : L.drawTitle)}</h3>${warn}<dl>${items.filter((x, j) => j > 0 || S.ask?.again).map(([a, b]) => { const v = String(b || ""), V = v.charAt(0).toUpperCase() + v.slice(1); return `<div><dt>${escA(a)}</dt><dd>${escA(V)}</dd></div>`; }).join("")}</dl>${keepNote}${err}
-    <div class="ask-btns ask-one"><button type="button" class="primary" data-a="go">${escA(S.ask?.again ? L.askGoAgain || L.askGo : L.askGoStyle || L.askGo)}${cost ? `<small>${escA(cost)}</small>` : ""}</button></div><button type="button" class="link ask-edit" data-a="edit">${escA(L.askEdit)}</button>`;
+    <div class="ask-btns ask-one"><button type="button" class="primary" data-a="go">${escA(cost === L.askMorning && noPay() && !aiOutToday() ? L.wantBtn : S.ask?.again ? L.askGoAgain || L.askGo : L.askGoStyle || L.askGo)}${cost ? `<small>${escA(cost)}</small>` : ""}</button></div><button type="button" class="link ask-edit" data-a="edit">${escA(L.askEdit)}</button>`;
   refocus();
   if (scroll && innerWidth < 1000) requestAnimationFrame(() => { const r = el.getBoundingClientRect(); const g = el.querySelector('[data-a="go"]')?.getBoundingClientRect(); if (r.bottom > innerHeight - 90 || r.top < 60) el.scrollIntoView({ behavior: SM(), block: r.height > innerHeight - 144 && g && g.bottom - r.top + 72 <= innerHeight - 8 ? "start" : "center" }); }); // боком карточка почти во весь экран: по центру её заголовок уходил под шапку (круг 53)
   // компьютер: нижней панели нет — подводим к карточке, иначе «Да, нарисовать» оказывалось под краем окна (круг 45)
@@ -2184,7 +2190,7 @@ async function sendFeedback(e) {
 // ---------- отзыв после второй картинки (23.12): карточка под картинкой, один раз; ничего не закрывает и рисовать не мешает ----------
 const FB2_N = "remont:pics", FB2_DONE = "remont:fb2";
 const fb2Get = (k) => { try { return localStorage.getItem(k) || ""; } catch { return ""; } }, fb2Set = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
-function fb2Count() { const n = (+fb2Get(FB2_N) || 0) + 1; fb2Set(FB2_N, String(n)); if (n >= 2 && !fb2Get(FB2_DONE)) setTimeout(fb2Show, 2500); } // сначала человек видит картинку
+function fb2Count() { const n = (+fb2Get(FB2_N) || 0) + 1; fb2Set(FB2_N, String(n)); if (n === 2) track("pic2"); if (n >= 2 && !fb2Get(FB2_DONE)) setTimeout(fb2Show, 2500); } // сначала человек видит картинку
 function fb2Show() {
   const box = $("#fb2"); if (!box || !box.hidden || fb2Get(FB2_DONE) || ADM || !curRender()) return;
   box.hidden = false; $("#fb2Form").hidden = true; $("#fb2Marks").hidden = false; $("#fb2Text").value = ""; box.dataset.mark = ""; fb2Texts(); track("fb2_show");
@@ -3101,7 +3107,7 @@ async function refreshCredits() {
     if (S.credit.refs > seen) { S.refsSeen = S.credit.refs; try { localStorage.setItem(mk, String(S.credit.refs)); } catch {} if ((seen || S.credit.refs) && toastEl().hidden) toast(t().refBonusInviter(S.credit.refs - seen)); }
   }
   renderBuy(); renderAsk();
-  if ($("#pay").open) { renderPayCode(); renderPayLead(); } // «оплата на доработке», если ответ пришёл, когда окно уже открыто
+  if ($("#pay").open) { renderPayCode(); renderPayLead(); if (noPay() && $("#payContact")) { $("#payContact").hidden = true; payStubRender(); } } // «оплата на доработке», если ответ пришёл, когда окно уже открыто
 }
 function renderBuy() {
   const b = $("#buyBtn");
@@ -3134,7 +3140,7 @@ function payClosed() {
 }
 function openPay(reason) {
   if (!openPay.hooked) { openPay.hooked = true; $("#pay").addEventListener("close", payClosed); }
-  track("pay_open");
+  track("pay_open"); if (reason !== "fpcheck") trackDay("more_try");
   S.payReason = reason; S.payPack = null;
   renderPay();
   if (!$("#pay").open) { $("#pay").showModal(); const el = toastEl(); if (!el.hidden) { if (el.querySelector("button")) el.hidden = true; else $("#payLead").after(el); } } // r42 №3: под заголовком, не поверх формы; тост с кнопкой («Нарисовать…») над оплатой только уводит обратно в неё
@@ -3146,6 +3152,13 @@ function aiOutToday() {
   if (S.aiOutDay && S.aiOutDay !== d && $("#aiBanner")) $("#aiBanner").hidden = true; // страница открыта с вечера: после 05:00 картинки снова есть
   return S.noAI === d || S.aiOutDay === d;
 }
+// оплата ещё не подключена: вместо «Оплатить» — «Хочу ещё», без почты и телефона; считаем, сколько людей купили бы
+const noPay = () => S.credit?.pay?.provider === "none";
+function wantMore() {
+  const p = S.payPack && (S.credit?.packs || DEFAULT_PACKS)[S.payPack]; if (!p) return;
+  trackDay("want"); trackDay(S.payPack === "p3" ? "want_s" : "want_b");
+  const st = $("#payStep"); st.classList.remove("err"); st.hidden = false; st.innerHTML = `<p>${esc(t().wantOk)}</p>`; st.scrollIntoView({ block: "nearest", behavior: SM() });
+}
 function renderPay() {
   const L = t(), packs = S.credit?.packs || DEFAULT_PACKS;
   renderPayLead();
@@ -3153,7 +3166,7 @@ function renderPay() {
   $("#packs").innerHTML = pe.map(([id, p]) => `<button type="button" data-pack="${esc(id)}" aria-pressed="${S.payPack === id}"${aiOutToday() ? " disabled" : ""}>${id === best ? `<span class="pack-best">${esc(L.packBest)}</span>` : ""}${esc(L.packLabel(p.n, p.price)).replace(" — ", "<br>")}${p.n > 1 ? `<small class="pack-each">${esc(L.packEach(Math.round(p.price / p.n)))}</small>` : ""}</button>`).join("");
   // 21.12 «окно оплаты очень длинное»: поле для чека и кнопка оплаты — только когда пакет выбран
   if ($("#payStub")) $("#payStub").hidden = aiOutToday() || !S.payPack;
-  if ($("#payContact")) $("#payContact").hidden = aiOutToday() || !S.payPack;
+  if ($("#payContact")) $("#payContact").hidden = aiOutToday() || !S.payPack || noPay();
   payContactLoad(); payStubRender(); // круг 45: «Выберите пакет» на месте кнопки оплаты, пока пакет не выбран (прячет CSS, когда #payStep открыт)
   if (!S.payPack) { $("#payStep").hidden = true; $("#payStep").innerHTML = ""; }
   else if (S.payIntent && !$("#payStep").hidden && !$("#payStep").contains(document.activeElement)) {
@@ -3223,12 +3236,12 @@ function payMailErr(on) {
 function payStubRender() {
   const b = $("#payStub"); if (!b) return;
   const p = S.payPack && (S.credit?.packs || DEFAULT_PACKS)[S.payPack];
-  b.disabled = !p || S.payBusy === S.payPack; b.textContent = p ? t().payGo(+p.price) : t().payPick;
+  b.disabled = !p || S.payBusy === S.payPack; b.textContent = p ? (noPay() ? t().wantGo : t().payGo)(+p.price) : t().payPick;
 }
-function payGo() { if (!S.payPack) return; if (!payContact()) { payMailErr(true); return; } choosePack(S.payPack); }
+function payGo() { if (!S.payPack) return; if (noPay()) return wantMore(); if (!payContact()) { payMailErr(true); return; } choosePack(S.payPack); }
 // пакет выбран: контакт уже есть — счёт сразу (как раньше), нет — только выбор, счёт по «Оплатить»
 function pickPack(pack) {
-  if (payContact()) return choosePack(pack);
+  if (payContact() && !noPay()) return choosePack(pack);
   if (aiOutToday()) return;
   S.payPack = pack; S.payIntent = null; renderPay(); $("#payStep").hidden = true; $("#payStep").innerHTML = ""; payStubRender();
   $(`#packs [data-pack="${pack}"]`)?.focus();
