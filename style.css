@@ -1947,3 +1947,4 @@ details.more.sum-box .monthly { margin-top: 10px; }
 .fb2 textarea:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
 .fb2 .primary { width: 100%; min-height: 48px; }
 @media print { .fb2 { display: none; } }
+.zoom-hint.shot { color: #fff; font-size: 14px; }

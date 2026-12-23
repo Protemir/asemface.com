@@ -1444,7 +1444,7 @@ function markBlob(src) {
     x.font = `600 ${fs}px Inter, system-ui, sans-serif`; x.textBaseline = "middle";
     // вытянутое фото на экране обрезано сверху и снизу поровну (72vh) — пометку опускаем в видимую часть
     const cb = $("#compare")?.getBoundingClientRect(), cut = cb?.width > 50 && cb.height > 50 ? Math.min(h * 0.2, Math.max(0, (h - (w * cb.height) / cb.width) / 2)) : 0;
-    const tw = x.measureText(host).width, bw = tw + pad * 2, bh = fs + pad * 1.2, bx = (w - bw) / 2, by = pad + cut; // сверху по центру: углы заняты «Было/Стало», низ — «Крупно» и «Что тут сделано»
+    const tw = x.measureText(host).width, bw = tw + pad * 2, bh = fs + pad * 1.2, bx = Math.max(0, w / 2 - pad - x.measureText(host.slice(0, host.indexOf("·") + 1)).width), by = pad + cut; // сверху по центру: углы заняты «Было/Стало», низ — «Крупно» и «Что тут сделано»
     x.fillStyle = "rgba(0,0,0,.55)"; roundRect(x, bx, by, bw, bh, bh / 2); x.fill();
     x.fillStyle = "#fff"; x.fillText(host, bx + pad, by + bh / 2 + 1);
     return new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.92)).then((b) => (b ? aiMeta(b) : null));
@@ -1463,13 +1463,36 @@ function markAfter(src) {
 }
 // сменили язык — подпись на картинке тоже
 function remark() { if (!markedLang || markedLang === S.lang) return; clearMarked(); const src = $("#imgAfter").dataset.src; if (src) markAfter(src); }
+// Instagram, Facebook, TikTok открывают сайт в своём встроенном браузере: скачивание файлов и печать там молча не работают,
+// а мы писали «сохранено в загрузки». На iPhone выручает «Поделиться» (там есть «Сохранить изображение»), на Android — скриншот
+const INAPP = /Instagram|FBAN|FBAV|FB_IAB|musical_ly|BytedanceWebview|TikTok|; wv\)/i.test(navigator.userAgent);
+const canFiles = (f) => { try { return !!navigator.canShare?.({ files: [f] }); } catch { return false; } };
+async function inappSave(blob, name, pic) { // false — обычный браузер, сохраняем как всегда
+  if (!INAPP) return false;
+  const f = new File([blob], name, { type: blob.type });
+  if (canFiles(f)) { try { await navigator.share({ files: [f] }); return true; } catch (e) { if (e.name === "AbortError") return true; } }
+  if (pic) { if (!$("#zoom").open) openPic(blob); shotHint(); } else toast(t().inappFile, { ms: 12000 });
+  return true;
+}
+// подсказка — строкой под картинкой, а не тостом поверх неё: иначе она попадёт на скриншот
+function shotHint() { const h = $("#zoom .zoom-hint"); $("#zoomBox").classList.remove("z2"); $("#zoomImg").style.width = ""; h.textContent = t().inappShot; h.classList.add("shot"); h.setAttribute("role", "status"); $("#zoomSave").hidden = true; zoomFit(); }
+function openPic(blob) { // карточка или картинка прошлого фото — на весь экран, чтобы снять скриншот
+  const u = URL.createObjectURL(blob), im = $("#zoomImg"); im.src = u; im.alt = t().after; $("#zoomTitle").textContent = t().after;
+  $("#zoomHold").hidden = true; $("#zoomBox").classList.remove("z2"); im.style.width = "";
+  $("#zoom").showModal(); zoomFit(); $("#zoom").addEventListener("close", () => URL.revokeObjectURL(u), { once: true });
+}
+const inappDoc = () => INAPP && (toast(t().inappPdf, { label: t().inappWa, ms: 20000, fn: () => waEstimate() }), true); // смета: по ссылке из WhatsApp она откроется в обычном браузере
 // крупно: та же картинка с адресом сайта, что и на экране; двойное нажатие — ×2 к месту нажатия
 const zoomSrc = () => { const src = curRender(); return (src && marked.get(src)) || src || ""; };
 function openZoom() {
   const src = zoomSrc(); if (!src) return;
   const im = $("#zoomImg"); im.src = src; im.alt = t().afterAlt(t().styles[S.style]);
   $("#zoomTitle").textContent = t().after;
-  $("#zoomSave").href = src; $("#zoomSave").download = picName("", "jpg"); $("#zoomSave").onclick = () => { $("#zoomSave").download = picName("", "jpg"); };
+  $("#zoomSave").href = src; $("#zoomSave").download = picName("", "jpg"); $("#zoomSave").onclick = (e) => {
+    const n = $("#zoomSave").download = picName("", "jpg");
+    if (INAPP) { e.preventDefault(); fetch(src).then((x) => x.blob()).then((b) => inappSave(b, n, true)).catch(shotHint); }
+  };
+  $("#zoomHold").hidden = $("#zoomSave").hidden = false; { const h = $("#zoom .zoom-hint"); h.textContent = t().zoomHint; h.classList.remove("shot"); h.removeAttribute("role"); }
   $("#zoomBox").classList.remove("z2"); im.style.width = ""; $("#zoomHold").classList.remove("on");
   $("#zoom").showModal(); zoomFit();
   track("zoom_open");
@@ -1925,7 +1948,7 @@ function renderVideoBtn() {
   const b = $("#videoBtn"); if (!b) return;
   const look = !!(S.photo && curRender() && S.results && !(S.shared && S.example) && !$("#compare").classList.contains("single"));
   renderShopLook(look);
-  b.hidden = !VIDEO_OK || !look;
+  b.hidden = !VIDEO_OK || !look || (INAPP && !navigator.canShare); // собрать ролик и не дать его сохранить — хуже, чем не предлагать
   $("#videoBtnT").textContent = S.videoBusy ? t().videoMaking : t().videoBtn; // и при смене языка посреди сборки
 }
 async function makeVideo() {
@@ -2018,7 +2041,8 @@ function picName(kind, ext, meta) {
   const d = new Date(), p = (n) => String(n).padStart(2, "0");
   return [`remont`, kind, meta?.room ?? S.inp?.room, meta?.style ?? S.style, `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`].filter(Boolean).join("-") + "." + ext;
 }
-function saveVideo(file) {
+async function saveVideo(file) {
+  if (await inappSave(file, file.name)) return;
   const a = document.createElement("a");
   a.href = URL.createObjectURL(file); a.download = file.name;
   document.body.appendChild(a); a.click(); a.remove();
@@ -2049,6 +2073,7 @@ async function shareCard() {
   if (navigator.canShare?.({ files: [file] })) {
     try { await navigator.share({ files: [file], text }); return; } catch (e) { if (e.name !== "NotAllowedError" && e.name !== "TypeError") return; }
   }
+  if (await inappSave(blob, file.name, true)) return;
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob); a.download = file.name; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
@@ -2179,6 +2204,7 @@ function printEstimate() {
   const d = $("#details");
   if (d.hidden) { d.hidden = false; renderDetails(); $("#toggleDetails").textContent = t().hideDetails; }
   if ($("#sumBox")) $("#sumBox").open = true; // r46: дата цен и «что не входит» — в печать
+  if (inappDoc()) return;
   window.print();
 }
 
@@ -2981,6 +3007,7 @@ async function saveMlQr() {
     const c = document.createElement("canvas"); c.width = c.height = n * px;
     const g = c.getContext("2d"); g.imageSmoothingEnabled = false; g.drawImage(img, 0, 0, c.width, c.height);
     const blob = await new Promise((ok) => c.toBlob(ok, "image/png"));
+    if (await inappSave(blob, "qr-master-asemface.png", true)) { track("master_qr"); return; }
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "qr-master-asemface.png";
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
     track("master_qr");
@@ -3280,13 +3307,13 @@ let prevPic = "";
 let prevNote = "", prevMeta = null;
 function showPrevPic(img, note, meta) {
   if (img) { prevPic = img; prevNote = note || ""; prevMeta = meta || { room: S.inp?.room, style: S.style }; } if (!prevPic) return;
-  if (img && !S.photo) { const src = img, m = prevMeta; let u = ""; markBlob(src).then((b) => { if (b) u = URL.createObjectURL(b); }).catch(() => {}); toast(t().drawnPrevPhoto, { label: t().drawnPrevPhotoBtn, ms: 60000, fn: () => { const a = document.createElement("a"); a.href = u || src; a.download = picName("prezhniy", u ? "jpg" : (/^data:image\/(\w+)/.exec(src) || [, "jpg"])[1].replace("jpeg", "jpg"), m); document.body.append(a); a.click(); a.remove(); } }); }
+  if (img && !S.photo) { const src = img, m = prevMeta; let u = ""; markBlob(src).then((b) => { if (b) u = URL.createObjectURL(b); }).catch(() => {}); toast(t().drawnPrevPhoto, { label: t().drawnPrevPhotoBtn, ms: 60000, fn: () => { if (INAPP) { fetch(u || src).then((x) => x.blob()).then((b) => inappSave(b, picName("prezhniy", "jpg", m), true)).catch(() => {}); return; } const a = document.createElement("a"); a.href = u || src; a.download = picName("prezhniy", u ? "jpg" : (/^data:image\/(\w+)/.exec(src) || [, "jpg"])[1].replace("jpeg", "jpg"), m); document.body.append(a); a.click(); a.remove(); } }); }
   let el = $("#prevPic");
   if (!el) { el = document.createElement("div"); el.id = "prevPic"; el.className = "prev-pic"; el.setAttribute("role", "status"); $("#compare").after(el); }
   let ext = (/^data:image\/(\w+)/.exec(prevPic) || [, "jpg"])[1].replace("jpeg", "jpg");
   el.innerHTML = `<img alt=""><span></span><a class="btn"></a><button type="button" class="pp-x">×</button>`;
   el.querySelector("img").src = prevPic; el.querySelector("span").textContent = (prevNote && t()[prevNote]) || t().drawnPrevPhoto;
-  const a = el.querySelector("a"); a.href = prevPic; a.download = picName("prezhniy", ext, prevMeta); a.onclick = () => { a.download = picName("prezhniy", ext, prevMeta); }; a.textContent = t().drawnPrevPhotoBtn;
+  const a = el.querySelector("a"); a.href = prevPic; a.download = picName("prezhniy", ext, prevMeta); a.onclick = (e) => { a.download = picName("prezhniy", ext, prevMeta); if (INAPP) { e.preventDefault(); fetch(a.href).then((x) => x.blob()).then((b) => inappSave(b, a.download, true)).catch(() => {}); } }; a.textContent = t().drawnPrevPhotoBtn;
   const pp = prevPic; markBlob(pp).then((b) => { if (!b || pp !== prevPic || !a.isConnected) return; ext = "jpg"; a.href = URL.createObjectURL(b); a.download = picName("prezhniy", ext, prevMeta); }).catch(() => {}); // с пометкой «Нарисовано ИИ»
   const x = el.querySelector(".pp-x"); x.setAttribute("aria-label", t().aria.close); x.onclick = () => { prevPic = ""; const f = el.contains(document.activeElement); el.remove(); if (f) $("#retry")?.focus(); };
 }
@@ -3648,6 +3675,7 @@ function remindIcs() {
 function foldIcs(line) { const out = []; let cur = "", bytes = 0; for (const ch of line) { const b = new TextEncoder().encode(ch).length; if (bytes + b > 73) { out.push(cur); cur = " "; bytes = 1; } cur += ch; bytes += b; } out.push(cur); return out.join("\r\n"); }
 function remind() {
   track("remind_ics");
+  if (INAPP) { inappSave(new Blob([remindIcs()], { type: "text/calendar" }), "remont-napominanie.ics"); return; }
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([remindIcs()], { type: "text/calendar;charset=utf-8" }));
   a.download = "remont-napominanie.ics";
@@ -3785,6 +3813,7 @@ function bindPlan() {
     const ics = planIcs();
     if (!ics) return;
     track("plan_ics");
+    if (INAPP) { inappSave(new Blob([ics], { type: "text/calendar" }), "remont-plan.ics"); return; }
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([ics], { type: "text/calendar;charset=utf-8" }));
     a.download = "remont-plan.ics";
@@ -4036,8 +4065,8 @@ function downloadCsv() {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob(["\ufeff" + rows.map((row) => row.map(cell).join(";")).join("\r\n")], { type: "text/csv;charset=utf-8" }));
   a.download = fo ? `smeta-kvartira-${S.flat.length}-${String(Math.round(flatArea() * 10) / 10).replace(".", "_")}m2-${S.tier}.csv` : `smeta-${S.inp.room}-${String(Math.round(r.geo.floor * 10) / 10).replace(".", "_")}m2-${S.tier}.csv`;
+  track("csv"); if (inappDoc()) return;
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-  track("csv");
 }
 
 // ---------- WhatsApp: коротко + ссылка на эту смету (полный список в URL не влезет) ----------
