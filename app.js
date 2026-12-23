@@ -107,8 +107,10 @@ const t = () => T[S.lang];
 const fmt = (n) => Math.round(n).toLocaleString("ru-RU").replace(/\s/g, " ") + " ₸";
 const fmtNum = (n) => (Math.round(n * 10) / 10).toLocaleString("ru-RU");
 
+// откуда пришёл — помним на время вкладки: иначе «загрузил фото» не связать с роликом рекламы
+let SRC0 = "";
 function track(e) {
-  beacon({ e });
+  beacon(SRC0 ? { e, s: SRC0 } : { e });
 }
 
 // ---------- язык ----------
@@ -180,7 +182,7 @@ function applyLang() {
   renderDemo();
   renderSaves();
 }
-function renderFb() { if (S.fbDone) $("#fb").textContent = t().fbThanks; }
+function renderFb() { fb2Texts(); if (S.fbDone) $("#fb").textContent = t().fbThanks; }
 // подсказка над размерами: из фото или из присланной сметы
 // r46: размеры с фото — одной строкой (ИИ уже оценил), без фото / квартира / ошибка анализа — открыты; новое фото снова сворачивает
 function checkFold() { const d = $("#checkBox"); if (!d) return; const m = S.photo && !S.manual && !S.manualMode && !S.shared && !S.dimsGuess ? "p" + S.gen : "f"; if (d.dataset.m !== m) { d.dataset.m = m; d.open = m === "f"; } checkSumRender(); }
@@ -926,6 +928,7 @@ async function analyze() {
   fd.append("lang", S.lang); // дефекты на фото — на языке интерфейса
   const gen = S.gen;
   try {
+    if (SRC0) fd.append("src", SRC0);
     fd.append("device", deviceId()); // с купленными картинками лимит анализов по устройству, а не по IP
     const r = await fetch(API + "/api/analyze", { method: "POST", body: fd, headers: admH(), signal: AbortSignal.timeout?.(90000) });
     if (r.status === 429) { const why = (await r.json().catch(() => ({}))).error; if (gen === S.gen && why === "busy") toast(t().anBusy); else if (gen === S.gen && (why === "limit" || why === "limit_all")) { S.anLimit = true; toast(why === "limit" ? t().anLimit : t().anLimitAll, { ms: 9000 }); } throw new Error("limit"); }
@@ -1176,6 +1179,7 @@ async function render(style, again = false, from, ok = false, peek = false) {
   }
   { const fl = String(S.inp.floorNow || ""), fk = /ковролин|ковров|кілем/i.test(fl) ? "carpet" : /плит|кафел|керамогранит/i.test(fl) ? "tile" : /линолеум/i.test(fl) ? "lino" : ""; if (fk) fd.append("fn", fk); } // пол сейчас: чтобы картинка не меняла его, когда пола нет в смете
   fd.append("w", S.photo.w); fd.append("h", S.photo.h);
+  if (SRC0) fd.append("src", SRC0);
   { const ref = refCode(); if (ref) fd.append("ref", ref); } // пришёл по приглашению — бонус обоим после первой картинки
   fd.append("device", deviceId()); // бесплатная картинка дня и купленные — по коду устройства
   if (!again || S.resumeKey === key || peek) fd.append("resume", "1"); // эта картинка уже рисовалась (обрыв связи, F5) — воркер отдаст готовую без второго списания; нет готовой — рисует как обычно
@@ -1261,7 +1265,7 @@ async function render(style, again = false, from, ok = false, peek = false) {
     else if (!prevImg) showPrevPic(j.image, "drawnOldRoom", metaAt); // сменили комнату и т.п.: картинка за прежний выбор — сохранить (круг 47б)
     // «Ещё вариант» заменил прежнюю картинку — прежнюю можно сохранить (она тоже оплачена)
     if (prevImg && prevImg !== j.image) showPrevPic(prevImg, "againPrev", metaAt);
-    save();
+    save(); if (!peek) fb2Count();
   } catch (e) {
     const cut = /TypeError|TimeoutError|AbortError/.test(e?.name || "");
     if (cut && gen !== S.gen) orphanGo({ fd, metaAt }); // фото уже другое: забираем картинку прежнего, а новое не помечаем оборванным (круг 54)
@@ -2106,11 +2110,29 @@ async function sendFeedback(e) {
   if (text.length < 3) { err.textContent = L.fbkShort; err.hidden = false; ta.focus(); return; }
   err.hidden = true; sendFeedback.busy = true; const btn = $("#fbkSend"); btn.disabled = true;
   let st = 0;
-  try { const r = await fetch(API + "/api/feedback", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: text.slice(0, 1500), ...(contact ? { contact } : {}), lang: S.lang, where: fbkWhere() }) }); st = r.ok ? ((await r.json().catch(() => ({})))?.ok ? 200 : 500) : r.status; }
+  try { const r = await fetch(API + "/api/feedback", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: text.slice(0, 1500), ...(contact ? { contact } : {}), lang: S.lang, where: fbkWhere(), src: SRC0 }) }); st = r.ok ? ((await r.json().catch(() => ({})))?.ok ? 200 : 500) : r.status; }
   catch { st = 0; }
   finally { sendFeedback.busy = false; btn.disabled = false; }
   if (st === 200) { ta.value = ""; $("#fbk").close(); toast(L.fbkThanks); return; } // текст стираем только после успеха
   toast(st === 429 ? L.fbkLimit : L.fbkFail);
+}
+// ---------- отзыв после второй картинки (23.12): карточка под картинкой, один раз; ничего не закрывает и рисовать не мешает ----------
+const FB2_N = "remont:pics", FB2_DONE = "remont:fb2";
+const fb2Get = (k) => { try { return localStorage.getItem(k) || ""; } catch { return ""; } }, fb2Set = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+function fb2Count() { const n = (+fb2Get(FB2_N) || 0) + 1; fb2Set(FB2_N, String(n)); if (n >= 2 && !fb2Get(FB2_DONE)) setTimeout(fb2Show, 2500); } // сначала человек видит картинку
+function fb2Show() {
+  const box = $("#fb2"); if (!box || !box.hidden || fb2Get(FB2_DONE) || ADM || !curRender()) return;
+  box.hidden = false; $("#fb2Form").hidden = true; $("#fb2Marks").hidden = false; $("#fb2Text").value = ""; box.dataset.mark = ""; fb2Texts(); track("fb2_show");
+}
+function fb2Texts() { const m = $("#fb2")?.dataset.mark, L = t(); if (m === undefined) return; $("#fb2H").textContent = m === "up" ? L.fb2Up : m === "down" ? L.fb2Down : L.fb2Q; $("#fb2Text").placeholder = m === "down" ? L.fb2PhDown : L.fb2PhUp; }
+function fb2Close(ok) { $("#fb2").hidden = true; fb2Set(FB2_DONE, "1"); if (!ok) track("fb2_close"); }
+async function fb2Send(e) {
+  e?.preventDefault(); if (fb2Send.busy) return;
+  const L = t(), ta = $("#fb2Text"), text = ta.value.trim(), b = $("#fb2Send"); if (text.length < 3) { ta.focus(); toast(L.fbkShort); return; }
+  fb2Send.busy = true; b.disabled = true; let st = 0;
+  try { const r = await fetch(API + "/api/feedback", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: text.slice(0, 1500), mark: $("#fb2").dataset.mark, lang: S.lang, where: "после 2-й картинки", src: SRC0 }) }); st = r.status; } catch {}
+  fb2Send.busy = false; b.disabled = false;
+  if (st === 200) { track("fb2_sent"); fb2Close(true); toast(L.fbkThanks); } else toast(st === 429 ? L.fbkLimit : L.fbkFail); // текст остаётся, пока не дошёл
 }
 function printEstimate() {
   if (!S.results) return;
@@ -4246,6 +4268,8 @@ function bind() {
   });
   // таблица цен на главной: Астана / Алматы
   $("#priceTable").addEventListener("click", (e) => { const b = e.target.closest("[data-city]"); if (b && S.prices) { S.ptCity = b.dataset.city; renderDemo(); /* город сметы таблица не меняет: посмотрели цены Алматы — смета остаётся в своём городе (r42) */ $(`#priceTable [data-city="${S.ptCity}"]`)?.focus(); } });
+  if ($("#fb2")) { /* старая страница из кэша — карточки ещё нет */ $("#fb2Marks").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; $("#fb2").dataset.mark = b.dataset.v; fb2Set(FB2_DONE, "1"); track(b.dataset.v === "up" ? "fb2_up" : "fb2_down"); $("#fb2Marks").hidden = true; $("#fb2Form").hidden = false; fb2Texts(); $("#fb2Text").focus({ preventScroll: true }); };
+  $("#fb2Form").onsubmit = fb2Send; $("#fb2X").onclick = () => fb2Close(); }
   $("#fb").onclick = (e) => {
     const b = e.target.closest("button"); if (!b) return;
     track(b.dataset.v === "yes" ? "fb_yes" : "fb_no");
@@ -4648,7 +4672,7 @@ function trafficSrc() {
     return "other";
   } catch { return "other"; }
 }
-beacon({ e: "open", src: trafficSrc() });
+{ let s = trafficSrc(); const K = "remont:src"; try { const was = sessionStorage.getItem(K); if (was && (s === "direct" || s === "site" || s === "other")) SRC0 = was; else { SRC0 = s; sessionStorage.setItem(K, s); } } catch { SRC0 = s; } beacon({ e: "open", src: s }); }
 refreshCredits(); // бесплатная картинка дня — видна ещё до фото (только чтение)
 S.flat = loadFlat();
 window.addEventListener("storage", (e) => {

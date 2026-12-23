@@ -1935,3 +1935,15 @@ details.more.sum-box .monthly { margin-top: 10px; }
   .dock-cta { max-width: 100%; white-space: normal; }
 }
 .tier-none { grid-column: 1 / -1; margin: 2px 0 0; font-size: 14px; color: var(--muted); }
+
+/* отзыв после второй картинки (23.12) */
+.fb2 { position: relative; margin: 10px 0 4px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.fb2[hidden], .fb2 [hidden] { display: none; }
+.fb2 > b { display: block; padding-right: 40px; line-height: 1.35; }
+.fb2 .x { position: absolute; top: 4px; right: 4px; }
+.fb2-marks { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.fb2-marks .ghost { flex: 1 1 120px; min-height: 48px; }
+.fb2 textarea { display: block; width: 100%; box-sizing: border-box; min-height: 64px; margin: 10px 0 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; font: inherit; font-size: 16px; background: var(--surface); color: var(--ink); resize: vertical; }
+.fb2 textarea:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+.fb2 .primary { width: 100%; min-height: 48px; }
+@media print { .fb2 { display: none; } }

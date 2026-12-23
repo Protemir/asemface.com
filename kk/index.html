@@ -206,6 +206,12 @@
       </div>
       <button type="button" class="link bad-pic" id="badPic" data-t="badBtn" hidden>Нашар шықты ма? Суретті қайтарамыз</button>
       <div class="bad-box" id="badBox" role="group" hidden></div>
+      <div class="fb2" id="fb2" role="group" aria-labelledby="fb2H" hidden>
+        <button type="button" class="x" id="fb2X" aria-label="Жабу" data-ta="close">×</button>
+        <b id="fb2H">Как вам картинка?</b>
+        <div class="fb2-marks" id="fb2Marks"><button type="button" class="ghost" data-v="up"><span aria-hidden="true">👍</span> <span data-t="fb2Good">Ұнады</span></button><button type="button" class="ghost" data-v="down"><span aria-hidden="true">👎</span> <span data-t="fb2Bad">Онша емес</span></button></div>
+        <form id="fb2Form" hidden novalidate><textarea id="fb2Text" rows="2" maxlength="1500" aria-labelledby="fb2H"></textarea><button type="submit" class="primary" id="fb2Send" data-t="fbkSend">Жіберу</button></form>
+      </div>
       <p class="issues" id="issues" hidden></p>
       <details class="more saves-top" id="savesBox" hidden><summary><span data-t="savesTitle">Менің сметаларым</span> <small class="muted" id="savesCount"></small></summary>
         <p class="muted small" data-t="savesLead">Осы браузерде өздігінен сақталады. Ашу үшін басыңыз.</p>
