@@ -2187,10 +2187,10 @@ async function sendFeedback(e) {
   if (st === 200) { ta.value = ""; $("#fbk").close(); toast(L.fbkThanks); return; } // текст стираем только после успеха
   toast(st === 429 ? L.fbkLimit : L.fbkFail);
 }
-// ---------- отзыв после второй картинки (23.12): карточка под картинкой, один раз; ничего не закрывает и рисовать не мешает ----------
+// ---------- отзыв после первой же картинки (23.12: бесплатная теперь одна в день, до второй почти никто не дойдёт): карточка под картинкой, один раз; ничего не закрывает и рисовать не мешает ----------
 const FB2_N = "remont:pics", FB2_DONE = "remont:fb2";
 const fb2Get = (k) => { try { return localStorage.getItem(k) || ""; } catch { return ""; } }, fb2Set = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
-function fb2Count() { const n = (+fb2Get(FB2_N) || 0) + 1; fb2Set(FB2_N, String(n)); if (n === 2) track("pic2"); if (n >= 2 && !fb2Get(FB2_DONE)) setTimeout(fb2Show, 2500); } // сначала человек видит картинку
+function fb2Count() { const n = (+fb2Get(FB2_N) || 0) + 1; fb2Set(FB2_N, String(n)); if (n === 2) track("pic2"); if (!fb2Get(FB2_DONE)) setTimeout(fb2Show, 2500); } // сначала человек видит картинку
 function fb2Show() {
   const box = $("#fb2"); if (!box || !box.hidden || fb2Get(FB2_DONE) || ADM || !curRender()) return;
   box.hidden = false; $("#fb2Form").hidden = true; $("#fb2Marks").hidden = false; $("#fb2Text").value = ""; box.dataset.mark = ""; fb2Texts(); track("fb2_show");
@@ -2201,7 +2201,7 @@ async function fb2Send(e) {
   e?.preventDefault(); if (fb2Send.busy) return;
   const L = t(), ta = $("#fb2Text"), text = ta.value.trim(), b = $("#fb2Send"); if (text.length < 3) { ta.focus(); toast(L.fbkShort); return; }
   fb2Send.busy = true; b.disabled = true; let st = 0;
-  try { const r = await fetch(API + "/api/feedback", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: text.slice(0, 1500), mark: $("#fb2").dataset.mark, lang: S.lang, where: "после 2-й картинки", src: SRC0 }) }); st = r.status; } catch {}
+  try { const r = await fetch(API + "/api/feedback", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: text.slice(0, 1500), mark: $("#fb2").dataset.mark, lang: S.lang, where: `после ${+fb2Get(FB2_N) || 1}-й картинки`, src: SRC0 }) }); st = r.status; } catch {}
   fb2Send.busy = false; b.disabled = false;
   if (st === 200) { track("fb2_sent"); fb2Close(true); toast(L.fbkThanks); } else toast(st === 429 ? L.fbkLimit : L.fbkFail); // текст остаётся, пока не дошёл
 }
