@@ -848,7 +848,7 @@ async function loadPhoto(file, { next = false } = {}) {
   const keepHave = !next && !!S.inp.have; // уже в режиме «ремонт есть» — новое фото, скорее всего, той же комнаты
   setPhoto({ blob, w, h });
   // новое фото: старые картинки и очередь рендера больше не относятся к нему
-  orphanGo(); S.gen++; S.resumeKey = null; S.busyTry = 0; S.renders = {}; S.layout = ""; S.issues = []; S.grade = null; S.photoQ = ""; S.photoLocal = localQ || ""; S.ask = null; S.badKey = null; S.notRoomMsg = false; S.askAny = false; S.roomOk = false; S.dimsGuess = false; S.gradeSkip = false; S.pending = null; S.noAI = false; S.manual = false; S.roomId = null; S.flatSync = null; S.flatAsk = false;
+  fb2Hide(); orphanGo(); S.gen++; S.resumeKey = null; S.busyTry = 0; S.renders = {}; S.layout = ""; S.issues = []; S.grade = null; S.photoQ = ""; S.photoLocal = localQ || ""; S.ask = null; S.badKey = null; S.notRoomMsg = false; S.askAny = false; S.roomOk = false; S.dimsGuess = false; S.gradeSkip = false; S.pending = null; S.noAI = false; S.manual = false; S.roomId = null; S.flatSync = null; S.flatAsk = false;
   if (wasFlat && S.flat.some((f) => f.id === wasFlat)) S.roomId = wasFlat; else S.saveId = null; // фото поверх комнаты квартиры — запись, отметки и дата остаются (круг 51)
   S.haveNow = !!S.haveIntent && Date.now() - S.haveIntent < 3 * 60e3; S.haveIntent = 0;
   S.inp.have = S.haveNow || keepHave; S.inp.haveView = "improve"; S.inp.haveDesign = null; S.inp.havePick = null; S.inp.haveImp = null; S.inp.haveCos = null; S.inp.haveScreed = null; // дизайн и выбор прошлого фото к новому не относятся
@@ -924,7 +924,7 @@ function setPhoto(p, restored = false) {
   if (hadFocus) { const c = $("#compare"); c.tabIndex = -1; c.setAttribute("aria-label", t().aria.photoBefore || ""); c.focus({ preventScroll: true }); }
   window.scrollTo({ top: 0 });
   $("#imgBefore").src = S.photo.url;
-  $("#imgAfter").removeAttribute("src"); delete $("#imgAfter").dataset.src; clearMarked(); S.video = null;
+  $("#imgAfter").removeAttribute("src"); delete $("#imgAfter").dataset.src; clearMarked(); lite.clear(); S.video = null;
   if ($("#videoBtn")) $("#videoBtn").hidden = true;
   singleView();
   refreshCredits();
@@ -1236,7 +1236,7 @@ async function render(style, again = false, from, ok = false, peek = false) {
     if (r.status === 503) { const j = await r.json().catch(() => ({})); if (j.why === "ai") { refreshCredits(); if (gen === S.gen) toast(t().aiBusy, { ms: 12000 }); return; } throw new Error(j.error || "503"); }
     const j = await readRender(r, gen, ac);
     if (!j.image) throw new Error(j.error || "no image");
-    const same = again && S.resumeKey === key && S.renders[key] === j.image; // вариант не дорисовался — пришла прежняя
+    const fs0 = S.fullSig?.[key], same = again && S.resumeKey === key && !!S.renders[key] && (S.renders[key] === j.image || (fs0?.of === spotSig(S.renders[key]) && fs0.sig === spotSig(j.image))); // вариант не дорисовался — пришла прежняя
     if (S.resumeKey === key) S.resumeKey = null;
     // прежнюю на again воркер отдаёт только без замка — вариант уже точно не рисуется; одна проверка — на случай, если запрос до F5 ещё не дошёл до замка
     // (было до 6 × 4 с: «Рисую…» висело ~25 с после сбоя, r41 №7)
@@ -1272,7 +1272,7 @@ async function render(style, again = false, from, ok = false, peek = false) {
     else if (!prevImg) showPrevPic(j.image, "drawnOldRoom", metaAt); // сменили комнату и т.п.: картинка за прежний выбор — сохранить (круг 47б)
     // «Ещё вариант» заменил прежнюю картинку — прежнюю можно сохранить (она тоже оплачена)
     if (prevImg && prevImg !== j.image) showPrevPic(prevImg, "againPrev", metaAt);
-    save(); if (!peek) fb2Count();
+    save(); if (!peek || !fb2Get(FB2_N)) fb2Count(); // первая картинка могла прийти и после F5
   } catch (e) {
     const cut = /TypeError|TimeoutError|AbortError/.test(e?.name || "");
     if (cut && gen !== S.gen) orphanGo({ fd, metaAt }); // фото уже другое: забираем картинку прежнего, а новое не помечаем оборванным (круг 54)
@@ -2196,6 +2196,7 @@ function fb2Show() {
   box.hidden = false; $("#fb2Form").hidden = true; $("#fb2Marks").hidden = false; $("#fb2Text").value = ""; box.dataset.mark = ""; fb2Texts(); track("fb2_show");
 }
 function fb2Texts() { const m = $("#fb2")?.dataset.mark, L = t(); if (m === undefined) return; $("#fb2H").textContent = m === "up" ? L.fb2Up : m === "down" ? L.fb2Down : L.fb2Q; $("#fb2Text").placeholder = m === "down" ? L.fb2PhDown : L.fb2PhUp; }
+function fb2Hide() { const b = $("#fb2"); if (b) b.hidden = true; } // картинки на экране больше нет — и вопроса о ней; «уже спросили» не ставим, спросим о следующей
 function fb2Close(ok) { $("#fb2").hidden = true; fb2Set(FB2_DONE, "1"); if (!ok) track("fb2_close"); }
 async function fb2Send(e) {
   e?.preventDefault(); if (fb2Send.busy) return;
@@ -2224,6 +2225,22 @@ function lsJSON(x) {
   try { return new TextDecoder().decode(new TextEncoder().encode(s)); } catch { return s; }
 }
 let saveTimer = 0;
+// уменьшенные копии картинок для памяти браузера: исходная → копия (1600 по длинной стороне, 0,2–0,4 МБ). Не вышло — та же картинка
+const lite = new Map();
+// из памяти пришла уменьшенная копия: помним подпись полной — по ней узнаём прежнюю картинку, если сервер вернёт её вместо нового варианта
+function keepSig(d, k) { const g = d.full?.[k]; if (typeof g === "string") (S.fullSig ||= {})[k] = { of: spotSig(S.renders[k]), sig: g }; }
+async function liteMake(src) {
+  let out = src;
+  try {
+    const im = await img(src), w = im.naturalWidth, h = im.naturalHeight, k = Math.min(1, 1600 / Math.max(w, h));
+    if (k === 1) throw 0; // уже копия: повторное сжатие с каждой перезагрузкой портило бы её
+    const c = document.createElement("canvas"); c.width = Math.round(w * k); c.height = Math.round(h * k);
+    const x = c.getContext("2d"); x.imageSmoothingQuality = "high"; x.drawImage(im, 0, 0, c.width, c.height);
+    const s = c.toDataURL("image/jpeg", 0.85); if (/^data:image\/jpeg/.test(s) && s.length > 1000 && s.length < src.length) out = s;
+    c.width = c.height = 0;
+  } catch {}
+  lite.set(src, out);
+}
 function save() {
   clearTimeout(saveTimer);
   if (S.analyzing || S.noSave) return;
@@ -2247,13 +2264,18 @@ function save() {
       base.curDrawn = !!curRender();
       const warnPics = () => { const el = toastEl(); let seen = S.picsWarned; try { seen ||= !!sessionStorage.getItem("remont:picsWarned"); } catch {} if (!seen && (el.hidden || !el.querySelector("button"))) { S.picsWarned = true; try { sessionStorage.setItem("remont:picsWarned", "1"); } catch {} toast(t().storagePics, { ms: 12000 }); } }; // r41 №8: картинки молча не сохранялись; раз на вкладку, не на каждый F5
       // картинки тяжёлые (~0,5 МБ): если в хранилище не влезают все — оставляем только текущую, потом без них
-      const put = (renders) => { const spots = {}; for (const src of Object.values(renders)) { const g = spotSig(src); if (S.spots[g]) spots[g] = S.spots[g]; } try { localStorage.setItem(SAVE_KEY, lsJSON({ ...base, renders, spots })); try { sessionStorage.removeItem(SAVE_KEY); } catch {} return true; } catch { return false; } };
+      const put = (renders) => { const spots = {}, full = {}; for (const [k, src] of Object.entries(renders)) { const o = S.renders[k] || src, g = spotSig(o), sp = S.spots[g]; if (sp) spots[spotSig(src)] = sp; if (o !== src) full[k] = g; else if (S.fullSig?.[k]?.of === g) full[k] = S.fullSig[k].sig; } try { localStorage.setItem(SAVE_KEY, lsJSON({ ...base, renders, spots, full })); try { sessionStorage.removeItem(SAVE_KEY); } catch {} return true; } catch { return false; } };
       if (put(S.renders)) return;
+      // не влезли (Google — около 2,6 МБ строкой, место на две): остальные кладём уменьшенными копиями, на экране и для «Сохранить» — полные
+      const cur0 = renderKey(), small = Object.fromEntries(Object.entries(S.renders).map(([k, v]) => [k, k === cur0 ? v : lite.get(v) || v]));
+      const need = Object.values(S.renders).filter((v) => !lite.has(v));
+      if (need.length) { Promise.all(need.map(liteMake)).then(save); }
+      else if (put(small) || put(Object.fromEntries(Object.entries(S.renders).map(([k, v]) => [k, lite.get(v) || v])))) return;
       // все не влезли: текущая, потом остальные с самой свежей — сколько влезет (не влезшие воркер отдаст по resume=1 без списания)
       const cur = renderKey(), order = [...(S.renders[cur] ? [cur] : []), ...Object.keys(S.renders).filter((k) => k !== cur).reverse()];
       let kept = {}, okAny = false;
       for (const k of order) { const next = { ...kept, [k]: S.renders[k] }; if (put(next)) { kept = next; okAny = true; } else if (k === cur) break; }
-      if (okAny || put({})) { warnPics(); return; }
+      if (okAny || put({})) { if (!need.length) warnPics(); return; } // копии ещё готовятся — save() повторится, пугать рано
       // не влезло даже фото — стираем прошлый расчёт, иначе после перезагрузки откроется чужая комната
       localStorage.removeItem(SAVE_KEY);
       // запасной вариант — память вкладки (своя квота): F5 посреди купленной картинки её не теряет, restore заберёт готовую peek'ом (r41 №8)
@@ -2315,6 +2337,7 @@ async function restore() {
     S.gen++;
     Object.assign(S, { inp: sanitizeInp({ ...S.inp, ...d.inp }), tier: TIERS.includes(d.tier) ? d.tier : "mid", style: STYLES.includes(d.style) ? d.style : "scandi", layout: typeof d.layout === "string" ? d.layout : "", issues: Array.isArray(d.issues) ? d.issues.filter((x) => typeof x === "string" && x.trim() && !EMPTY_TXT.test(x)) : [], grade: cleanGrade(d.grade, "kitchen"), manual: !!d.manual, anNet: !!d.manual && !!d.anNet, roomOk: !!d.roomOk, renders: d.renders && typeof d.renders === "object" && !Array.isArray(d.renders) ? Object.fromEntries(Object.entries(d.renders).filter(([, v]) => typeof v === "string" && /^(data:image\/|https:)/.test(v))) : {}, roomId: d.roomId || null });
     S.flatSync = d.flatSync && S.flat.some((f) => f.id === d.flatSync) ? d.flatSync : null; // правки комнаты по фото после F5 тоже идут в квартиру (круг 45)
+    S.fullSig = {}; for (const k of Object.keys(S.renders)) keepSig(d, k);
     S.spots = {}; if (d.spots && typeof d.spots === "object") for (const [g, v] of Object.entries(d.spots)) if (Array.isArray(v)) S.spots[g] = cleanSpots(v);
     { const fl = d.fl && typeof d.fl === "object" ? d.fl : {}, q = (v) => (typeof v === "string" && /^[a-z]{1,12}$/.test(v) ? v : "");
       S.notRoomMsg = !!fl.notRoom; S.askAny = !!fl.askAny; S.condHand = !!fl.cond; S.dimsGuess = !!fl.dims; S.gradeSkip = !!fl.skip; S.photoQ = q(fl.q); S.photoLocal = q(fl.lq); }
@@ -2337,7 +2360,7 @@ async function restore() {
           setTimeout(() => { if (g0 !== S.gen || S.resumeKey !== pk || S.rendering || !S.photo) { if (S.peekWhy === pk) S.peekWhy = null; return; }
             const cur = S.style; render(st, false, cur, true, true); if (cur !== st) { setStyle(cur); if (curRender()) showAfter(curRender()); else showNone(); renderAsk(true); save(); } }, 300); } } }
     if (curRender()) {
-      showAfter(curRender());
+      showAfter(curRender()); if (fb2Get(FB2_N)) setTimeout(fb2Show, 2500); // перезагрузили раньше, чем успели спросить
       // F5 посреди платного «Ещё вариант»: новый вариант списан — даём забрать его без второго списания
       if (d.drawAgain) { const want = S.style; S.resumeKey = S.autoAgain = renderKey(want); S.sameTry = 0; setTimeout(() => { if (S.resumeKey === renderKey(want) && !S.rendering && S.photo) render(want, true, undefined, true, true); }, 300); }
     }
@@ -2906,7 +2929,7 @@ function openShared() {
 // ---------- смета без фото: квота картинок кончилась или фото нет под рукой ----------
 function startManual(restored = false, quiet = false) {
   if (!restored) delete S.inp.style; // новая смета без фото — без стиля; сохранённая и по ссылке — со своим: молдинги неоклассики пропадали из суммы (круг 49)
-  S.manualMode = true;
+  S.manualMode = true; fb2Hide();
   if (!restored && !S.shared && S.flat.length > 1 && S.flat.every((f) => f.inp.city === S.flat[0].inp.city)) S.inp.city = S.flat[0].inp.city; // квартира в Алматы — и новая комната там же (круг 45)
   S.inp.scope = S.inp.scope || defaultScope(S.inp);
   $("#hero").hidden = true; $("#work").hidden = false;
@@ -3113,7 +3136,7 @@ function renderBuy() {
   const b = $("#buyBtn");
   // пока бесплатная картинка дня не нарисована — «Купить» не мешает: сначала человек видит, что получает
   b.hidden = !!ADM || !S.photo || !S.credit || aiOutToday() || (!(S.credit.credits > 0) && S.credit.freeLeft > 0 && !Object.keys(S.renders).length);
-  if (!b.hidden) b.textContent = t().buyMore(S.credit.credits || 0);
+  if (!b.hidden) b.textContent = noPay() && !(S.credit.credits > 0) ? t().wantBtn : t().buyMore(S.credit.credits || 0); // оплата выключена — купить не зовём
   // бесплатная картинка дня — на виду: есть сегодня или «новая завтра» (повод вернуться)
   const n = $("#freeNote"), c = S.credit;
   n.hidden = b.hidden || (c.credits || 0) > 0 || c.freeWhy === "off";
@@ -4352,7 +4375,7 @@ function bind() {
   });
   // таблица цен на главной: Астана / Алматы
   $("#priceTable").addEventListener("click", (e) => { const b = e.target.closest("[data-city]"); if (b && S.prices) { S.ptCity = b.dataset.city; renderDemo(); /* город сметы таблица не меняет: посмотрели цены Алматы — смета остаётся в своём городе (r42) */ $(`#priceTable [data-city="${S.ptCity}"]`)?.focus(); } });
-  if ($("#fb2")) { /* старая страница из кэша — карточки ещё нет */ $("#fb2Marks").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; $("#fb2").dataset.mark = b.dataset.v; fb2Set(FB2_DONE, "1"); track(b.dataset.v === "up" ? "fb2_up" : "fb2_down"); $("#fb2Marks").hidden = true; $("#fb2Form").hidden = false; fb2Texts(); $("#fb2Text").focus({ preventScroll: true }); };
+  if ($("#fb2")) { /* старая страница из кэша — карточки ещё нет */ $("#fb2Marks").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; $("#fb2").dataset.mark = b.dataset.v; fb2Set(FB2_DONE, "1"); track(b.dataset.v === "up" ? "fb2_up" : "fb2_down"); $("#fb2Marks").hidden = true; $("#fb2Form").hidden = false; fb2Texts(); $("#fb2Text").focus({ preventScroll: true }); $("#fb2").scrollIntoView({ block: "center", behavior: SM() }); };
   $("#fb2Form").onsubmit = fb2Send; $("#fb2X").onclick = () => fb2Close(); }
   $("#fb").onclick = (e) => {
     const b = e.target.closest("button"); if (!b) return;
@@ -4792,7 +4815,7 @@ function pullSave() {
     if ((a || null) !== (b || null)) { if (a || !S.flat.some((f) => f.id === b)) return; S.roomId = b; if (S.photo) S.flatSync = b; else S.flatEdit = b; }
   }
   const inp = sanitizeInp({ ...S.inp, ...d.inp }), tier = TIERS.includes(d.tier) ? d.tier : S.tier;
-  if (S.photo && d.renders && typeof d.renders === "object") for (const [k, v] of Object.entries(d.renders)) if (typeof v === "string" && !S.renders[k]) S.renders[k] = v;
+  if (S.photo && d.renders && typeof d.renders === "object") for (const [k, v] of Object.entries(d.renders)) if (typeof v === "string" && !S.renders[k]) { S.renders[k] = v; keepSig(d, k); }
   if (tier === S.tier && JSON.stringify(cleanInp(inp)) === JSON.stringify(cleanInp(S.inp))) return;
   S.inp = inp; S.tier = tier;
   buildScope(); syncForm(); recalc();
