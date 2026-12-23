@@ -1574,10 +1574,10 @@ function reveal() {
   revealRaf = requestAnimationFrame(step);
 }
 // ---------- ожидание: шаги с цифрами из сметы, полоса по настоящему времени рисования ----------
-const RT_KEY = "remont:rt";
+const RT_KEY = "remont:rt2"; // 23.12: рисует Google, 20–40 с — прежние замеры (около 10 с) не годятся
 function renderEta() {
-  try { const a = JSON.parse(localStorage.getItem(RT_KEY) || "[]").filter((x) => typeof x === "number" && x > 2 && x < 150); if (a.length) return Math.min(40, Math.max(5, a.reduce((p, x) => p + x, 0) / a.length)); } catch {}
-  return 10;
+  try { const a = JSON.parse(localStorage.getItem(RT_KEY) || "[]").filter((x) => typeof x === "number" && x > 2 && x < 150); if (a.length) return Math.min(50, Math.max(5, a.reduce((p, x) => p + x, 0) / a.length)); } catch {}
+  return 30;
 }
 function noteRenderTime(sec) {
   if (!(sec > 2 && sec < 150)) return;
