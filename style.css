@@ -1948,3 +1948,5 @@ details.more.sum-box .monthly { margin-top: 10px; }
 .fb2 .primary { width: 100%; min-height: 48px; }
 @media print { .fb2 { display: none; } }
 .zoom-hint.shot { color: #fff; font-size: 14px; }
+/* длинное «Стало · по прежней смете» закрывало пометку «Нарисовано ИИ» — опускаем вниз, кнопок там в этом виде нет */
+.compare.stale .tag-r { top: auto; bottom: 10px; }

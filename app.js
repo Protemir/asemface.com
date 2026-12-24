@@ -1046,7 +1046,8 @@ const keyFor = (style, view) => `${style}:${S.inp.room}${view === "improve" ? ":
 const renderKey = (style = S.style) => keyFor(style, improveView() ? "improve" : "full");
 const curRender = () => S.renders[renderKey()];
 // показываем только фото «до» (картинки для этого варианта нет) — и ролик собирать не из чего
-function singleView() { if ($("#retry")) $("#retry").hidden = !curRender(); stopReveal(); $("#compare").classList.remove("stale"); $("#compare .tag-r").textContent = t().after; $("#compare").classList.add("single"); $("#zoomBtn").hidden = true; spotsOff(); renderSpotsBtn(); renderVideoBtn(); }
+function singleView() { if ($("#retry")) $("#retry").hidden = !curRender(); stopReveal(); $("#compare").classList.remove("stale"); $("#compare .tag-r").textContent = t().after; $("#compare").classList.add("single"); $("#zoomBtn").hidden = true; spotsOff(); renderSpotsBtn(); renderVideoBtn();
+  const f = $("#fb2"); if (f && !f.hidden && !f.dataset.mark) { f.hidden = true; S.fb2Back = true; } } // спрашиваем «Как вам картинка?», только пока она на экране
 
 // Один рендер за раз. Пока идёт — последний запрос ждёт в S.pending и запустится следом.
 const DRAWN_KEY = "remont:drawn";
@@ -1129,7 +1130,7 @@ async function render(style, again = false, from, ok = false, peek = false) {
   S.askAny = true;
   S.askErr = null; // круг 45: прежняя строка сбоя в карточке больше не актуальна
   const metaAt = { room: S.inp?.room, style }; // для имени файла, если картинка придёт уже для прежнего фото
-  const prev = from ?? S.style;
+  const prev = from ?? S.style, gen0 = S.gen;
   setStyle(style);
   // не вышло нарисовать другой стиль — показываем стиль, который уже нарисован
   const back = () => { if (prev !== S.style && !S.renders[renderKey(S.style)] && S.renders[renderKey(prev)]) { setStyle(prev); showAfter(S.renders[renderKey(prev)]); } };
@@ -1145,6 +1146,20 @@ async function render(style, again = false, from, ok = false, peek = false) {
   if (!ok && !peek && (S.resumeKey === key || (!again && drawnHas(key) && !goneHas(key))) && !(S.rendering && S.renderGen === S.gen)) return render(style, again, from, true, true);
   if (!ok) { S.ask = again && S.renders[key] ? { again: true, key } : null; if (!S.renders[key]) showNone(); if (!S.rendering || S.renderGen !== S.gen) busy(null); renderAsk(true); save(); return; } // плашка дорисовки прошлого фото — не про эту комнату
   S.ask = null;
+  // окно «Хочу ещё» открывается поверх стиля без картинки — под ним возвращаем то, что рисуется или уже нарисовано: после закрытия казалось, что картинка пропала (24.12)
+  const backAny = () => {
+    if (gen0 !== S.gen || S.renders[renderKey()]) return;
+    const live = S.rendering && S.renderGen === S.gen && STYLES.find((s) => renderKey(s) === S.renderingKey), c = live || [prev, S.renderPrev, ...STYLES].find((s) => s && S.renders[renderKey(s)]);
+    if (!c || c === S.style) return;
+    setStyle(c); if (live) { showNone(); busy("rendering"); } else showAfter(S.renders[renderKey(c)]);
+    renderAsk(); renderDesign(); save();
+  };
+  // бесплатная сейчас рисуется, оплата выключена — на вторую картинку сегодня не хватит: не ставим в очередь, которая кончится окном поверх первой картинки (24.12)
+  if (S.rendering && !ADM && !peek && noPay() && S.resumeKey !== key && (again || !drawnHas(key)) && (S.credit.freeLeft || 0) <= 1 && (S.credit.credits || 0) - (S.credit.freeLeft > 0 ? 0 : 1) <= 0 && !(!again && key === S.renderingKey && S.renderGen === S.gen)) {
+    S.pending = null; S.payWant = { style, gen: S.gen, again, key }; backAny();
+    if (!$("#pay").open) openPay("limit");
+    return;
+  }
   // бесплатная на сегодня потрачена и купленных нет — не делаем вид, что рисуем (было: картинка пропадала, «Рисую…», потом окно оплаты)
   if (!ADM && !peek && !S.rendering && S.resumeKey !== key && (again || !drawnHas(key)) && noMoney(S.credit)) { // «Ещё вариант» без денег — тоже сразу окно оплаты
     const g0 = S.gen;
@@ -1155,6 +1170,7 @@ async function render(style, again = false, from, ok = false, peek = false) {
       const cr = S.credit;
       S.pending = null; busy(null); back(); save();
       S.payWant = { style, gen: S.gen, again, key }; // после оплаты предложим нарисовать именно его (и «Ещё вариант» — r41 pay №12)
+      if (!again) backAny();
       if (!$("#pay").open) openPay(cr.freeWhy === "site" ? "site" : "limit");
       return;
     }
@@ -1215,7 +1231,7 @@ async function render(style, again = false, from, ok = false, peek = false) {
       if (j0.error === "rate" && !peek && !(S.busyTry > 0)) { if (gen === S.gen) toast(t().renderRate, { ms: 12000 }); return; } }
     if (S.resumeKey === key && [402, 429, 503].includes(r.status)) S.resumeKey = null; // готовой нет и рисовать сейчас нельзя — «без списания» больше не обещаем (r41 pay №4, №2)
     if (r.status === 429) { if (gen === S.gen) { S.noAI = new Date().toISOString().slice(0, 10); toast((S.credit?.credits || 0) > 0 ? t().limitPaid : t().limit, { label: t().remindShort, ms: 12000, fn: remind }); renderBuy(); if ($("#pay").open) renderPay(); } return; }
-    if (r.status === 402) { if (gen === S.gen) { S.pending = null; S.payWant = { style, gen, again, key }; } refreshCredits(); const j = await r.json().catch(() => ({})); if (gen === S.gen && renderKey() === key && !$("#pay").open) openPay(j.reason === "site" ? "site" : "limit"); return; } // бесплатные кончились, купленных нет
+    if (r.status === 402) { if (gen === S.gen) { S.pending = null; S.payWant = { style, gen, again, key }; } refreshCredits(); const j = await r.json().catch(() => ({})); if (gen === S.gen && renderKey() === key && !$("#pay").open) { S.rendering = false; S.renderingKey = null; backAny(); openPay(j.reason === "site" ? "site" : "limit"); } return; } // бесплатные кончились, купленных нет
     if (r.status === 409) { // прошлая картинка ещё рисуется (другая вкладка или до F5)
       if (gen === S.gen) {
         S.resumeKey = key; orphan = { fd, metaAt, gen, key }; save(); // другая вкладка рисует — когда допишет, повтор с resume заберёт готовую, а не встанет
@@ -1269,7 +1285,7 @@ async function render(style, again = false, from, ok = false, peek = false) {
     else if (key.includes(":i") && renderKey().startsWith(key.split(":").slice(0, 3).join(":"))) // пока рисовали, поменяли галочки сметы — картинка за деньги не должна потеряться
       toast(JSON.stringify(S.inp.scope ?? null) === JSON.stringify(JSON.parse(was).sc) ? t().drawnOldDesign : t().drawnOld, { label: t().drawnOldBtn, ms: 20000, fn: () => { const w = JSON.parse(was); if (w.sc) S.inp.scope = w.sc; else delete S.inp.scope; if (w.d) S.inp.haveDesign = w.d; else delete S.inp.haveDesign; buildScope(); syncForm(); recalc(); renderDesign(); renderHave(); } });
     else if (!key.includes(":i") && renderKey(style) === key) toast(t().drawnOther(t().styles[style] || style), { label: t().drawnOtherBtn, ms: 20000, fn: () => render(style) }); // сменили стиль, пока рисовался купленный вариант (круг 45)
-    else if (!prevImg) showPrevPic(j.image, "drawnOldRoom", metaAt); // сменили комнату и т.п.: картинка за прежний выбор — сохранить (круг 47б)
+    else if (!prevImg && staleRender() !== j.image) showPrevPic(j.image, "drawnOldRoom", metaAt); // сменили комнату и т.п.: картинка за прежний выбор — сохранить (круг 47б)
     // «Ещё вариант» заменил прежнюю картинку — прежнюю можно сохранить (она тоже оплачена)
     if (prevImg && prevImg !== j.image) showPrevPic(prevImg, "againPrev", metaAt);
     save(); if (!peek || !fb2Get(FB2_N)) fb2Count(); // первая картинка могла прийти и после F5
@@ -1361,7 +1377,7 @@ function renderAsk(scroll = false) {
   const n = other && !(cr.freeLeft > 0) ? Math.max(0, n0 - 1) : n0;
   // «без списания» — только условно: готовую сервер отдаст даром, если она есть (обрыв, F5); твёрдо не обещаем (r41 №4, pay №4)
   const rk = renderKey(), maybe = S.resumeKey === rk || (!S.ask?.again && drawnHas(rk) && !goneHas(rk));
-  const cost = ADM ? L.askTest : maybe ? L.askMaybe : aiOutToday() ? L.askMorning /* квота на сегодня кончилась у всех — «бесплатно» было неправдой */ : fl > 0 ? L.askFree : n > 0 ? L.askBal(n) : noMoney(cr) || n0 > 0 || other ? (cr.pay?.provider === "none" && !other ? L.askMorning : L.askPayFrom(minPackPrice())) : ""; /* оплата ещё не подключена — цену, которую нельзя заплатить, не обещаем */ // круг 45: цена из тех же пакетов, что в окне оплаты, вместо «нужна оплата»
+  const cost = ADM ? L.askTest : maybe ? L.askMaybe : aiOutToday() ? L.askMorning /* квота на сегодня кончилась у всех — «бесплатно» было неправдой */ : fl > 0 ? L.askFree : n > 0 ? L.askBal(n) : noMoney(cr) || n0 > 0 || other ? (cr.pay?.provider === "none" ? L.askMorning : L.askPayFrom(minPackPrice())) : ""; /* оплата ещё не подключена — цену, которую нельзя заплатить, не обещаем */ // круг 45: цена из тех же пакетов, что в окне оплаты, вместо «нужна оплата»
   const warn = (["partial", "dark", "bright", "small", "blurry", "people"].includes(S.photoQ) && L.photoWarn[S.photoQ] ? `<p class="ask-warn" role="alert">${escA(L.photoWarn[S.photoQ])} <button type="button" class="link" data-a="photo">${escA(L.askNewPhoto)}</button></p>` : "");
   const err = S.askErr && S.askErr.gen === S.gen && S.askErr.k === rk ? `<p class="ask-warn ask-err" role="alert">${escA(S.askErr.s)}</p>` : ""; // круг 45: сбой рисования — в карточке, тост закрывал «Да, нарисовать»
   const items = askItems(), keepNote = items.some(([, b]) => b === L.askKeep) ? `<p class="ask-note">${escA(L.askKeepNote)}</p>` : ""; // ИИ держит то, что хорошо видно; закрытое мебелью может додумать
@@ -1535,6 +1551,7 @@ function showAfter(src, fx = false) {
   $("#imgAfter").src = marked.get(src) || src;
   markAfter(src);
   if (S.rendering && !S.analyzing) busy(null); // рисуется другой вариант — плашка не должна закрывать готовый
+  if (S.fb2Back && curRender()) { S.fb2Back = false; fb2Show(true); }
   if ($("#hdGo")) $("#hdGo").hidden = true;
   $("#imgAfter").alt = t().afterAlt(t().styles[S.style]);
   $("#compare").classList.remove("single");
@@ -1576,8 +1593,8 @@ function reveal() {
 // ---------- ожидание: шаги с цифрами из сметы, полоса по настоящему времени рисования ----------
 const RT_KEY = "remont:rt2"; // 23.12: рисует Google, 20–40 с — прежние замеры (около 10 с) не годятся
 function renderEta() {
-  try { const a = JSON.parse(localStorage.getItem(RT_KEY) || "[]").filter((x) => typeof x === "number" && x > 2 && x < 150); if (a.length) return Math.min(50, Math.max(5, a.reduce((p, x) => p + x, 0) / a.length)); } catch {}
-  return 30;
+  try { const a = JSON.parse(localStorage.getItem(RT_KEY) || "[]").filter((x) => typeof x === "number" && x > 2 && x < 150); if (a.length) return Math.min(75, Math.max(5, a.reduce((p, x) => p + x, 0) / a.length)); } catch {}
+  return 45; // 24.12: на живом сайте вышло 59 с — обещать 30 рано
 }
 function noteRenderTime(sec) {
   if (!(sec > 2 && sec < 150)) return;
@@ -2191,12 +2208,12 @@ async function sendFeedback(e) {
 const FB2_N = "remont:pics", FB2_DONE = "remont:fb2";
 const fb2Get = (k) => { try { return localStorage.getItem(k) || ""; } catch { return ""; } }, fb2Set = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 function fb2Count() { const n = (+fb2Get(FB2_N) || 0) + 1; fb2Set(FB2_N, String(n)); if (n === 2) track("pic2"); if (!fb2Get(FB2_DONE)) setTimeout(fb2Show, 2500); } // сначала человек видит картинку
-function fb2Show() {
+function fb2Show(back) {
   const box = $("#fb2"); if (!box || !box.hidden || fb2Get(FB2_DONE) || ADM || !curRender()) return;
-  box.hidden = false; $("#fb2Form").hidden = true; $("#fb2Marks").hidden = false; $("#fb2Text").value = ""; box.dataset.mark = ""; fb2Texts(); track("fb2_show");
+  box.hidden = false; $("#fb2Form").hidden = true; $("#fb2Marks").hidden = false; $("#fb2Text").value = ""; box.dataset.mark = ""; fb2Texts(); if (back !== true) track("fb2_show");
 }
 function fb2Texts() { const m = $("#fb2")?.dataset.mark, L = t(); if (m === undefined) return; $("#fb2H").textContent = m === "up" ? L.fb2Up : m === "down" ? L.fb2Down : L.fb2Q; $("#fb2Text").placeholder = m === "down" ? L.fb2PhDown : L.fb2PhUp; }
-function fb2Hide() { const b = $("#fb2"); if (b) b.hidden = true; } // картинки на экране больше нет — и вопроса о ней; «уже спросили» не ставим, спросим о следующей
+function fb2Hide() { S.fb2Back = false; const b = $("#fb2"); if (b) b.hidden = true; } // картинки на экране больше нет — и вопроса о ней; «уже спросили» не ставим, спросим о следующей
 function fb2Close(ok) { $("#fb2").hidden = true; fb2Set(FB2_DONE, "1"); if (!ok) track("fb2_close"); }
 async function fb2Send(e) {
   e?.preventDefault(); if (fb2Send.busy) return;
@@ -2373,6 +2390,7 @@ async function restore() {
       setTimeout(() => { if (S.resumeKey === renderKey(want) && !S.rendering && S.photo) render(want, false, alt, true, true); else { S.peekWhy = null; renderAsk(); } }, 300);
     }
     if (d.badKey && S.renders[d.badKey] && Date.now() - (+d.badAt || 0) < 2 * 3600e3) { S.badKey = d.badKey; S.badAt = +d.badAt; renderBad(); } // r41 №5
+    prevBack();
     if (S.prices) recalc(); // цены могли загрузиться раньше фото
     return true;
   } catch { return false; }
@@ -3341,8 +3359,11 @@ document.addEventListener("close", (e) => { const el = toastEl(); if (el && e.ta
 // картинка, дорисованная для прежнего фото: плашка под «было/стало», пока не закроют (тост смахнула бы следующая же картинка)
 let prevPic = "";
 let prevNote = "", prevMeta = null;
+const PREV_KEY = "remont:prevPic";
+function prevKeep() { const src = prevPic, n = prevNote, m = prevMeta; liteMake(src).then(() => { if (src !== prevPic) return; try { sessionStorage.setItem(PREV_KEY, JSON.stringify({ src: lite.get(src) || src, n, m })); } catch { try { sessionStorage.removeItem(PREV_KEY); } catch {} } }); }
+function prevBack() { try { const d = JSON.parse(sessionStorage.getItem(PREV_KEY) || "null"); if (d && /^data:image\//.test(d.src) && !prevPic) showPrevPic(d.src, typeof d.n === "string" ? d.n : "", d.m || undefined); } catch {} }
 function showPrevPic(img, note, meta) {
-  if (img) { prevPic = img; prevNote = note || ""; prevMeta = meta || { room: S.inp?.room, style: S.style }; } if (!prevPic) return;
+  if (img) { prevPic = img; prevNote = note || ""; prevMeta = meta || { room: S.inp?.room, style: S.style }; prevKeep(); } if (!prevPic) return;
   if (img && !S.photo) { const src = img, m = prevMeta; let u = ""; markBlob(src).then((b) => { if (b) u = URL.createObjectURL(b); }).catch(() => {}); toast(t().drawnPrevPhoto, { label: t().drawnPrevPhotoBtn, ms: 60000, fn: () => { if (INAPP) { fetch(u || src).then((x) => x.blob()).then((b) => inappSave(b, picName("prezhniy", "jpg", m), true)).catch(() => {}); return; } const a = document.createElement("a"); a.href = u || src; a.download = picName("prezhniy", u ? "jpg" : (/^data:image\/(\w+)/.exec(src) || [, "jpg"])[1].replace("jpeg", "jpg"), m); document.body.append(a); a.click(); a.remove(); } }); }
   let el = $("#prevPic");
   if (!el) { el = document.createElement("div"); el.id = "prevPic"; el.className = "prev-pic"; el.setAttribute("role", "status"); $("#compare").after(el); }
@@ -3351,7 +3372,7 @@ function showPrevPic(img, note, meta) {
   el.querySelector("img").src = prevPic; el.querySelector("span").textContent = (prevNote && t()[prevNote]) || t().drawnPrevPhoto;
   const a = el.querySelector("a"); a.href = prevPic; a.download = picName("prezhniy", ext, prevMeta); a.onclick = (e) => { a.download = picName("prezhniy", ext, prevMeta); if (INAPP) { e.preventDefault(); fetch(a.href).then((x) => x.blob()).then((b) => inappSave(b, a.download, true)).catch(() => {}); } }; a.textContent = t().drawnPrevPhotoBtn;
   const pp = prevPic; markBlob(pp).then((b) => { if (!b || pp !== prevPic || !a.isConnected) return; ext = "jpg"; a.href = URL.createObjectURL(b); a.download = picName("prezhniy", ext, prevMeta); }).catch(() => {}); // с пометкой «Нарисовано ИИ»
-  const x = el.querySelector(".pp-x"); x.setAttribute("aria-label", t().aria.close); x.onclick = () => { prevPic = ""; const f = el.contains(document.activeElement); el.remove(); if (f) $("#retry")?.focus(); };
+  const x = el.querySelector(".pp-x"); x.setAttribute("aria-label", t().aria.close); x.onclick = () => { prevPic = ""; try { sessionStorage.removeItem(PREV_KEY); } catch {} const f = el.contains(document.activeElement); el.remove(); if (f) $("#retry")?.focus(); };
 }
 function toastEl() { return (toastEl.el ||= document.getElementById("toast")); } // список «Мои сметы» перерисовывается — тост держим по ссылке (круг 45)
 function dropToast() { clearTimeout(toast.t); toastEl().hidden = true; } // «Отменить» относится к прошлому экрану
@@ -4137,6 +4158,7 @@ function updateDock() {
   const on = !!r && r.total > 0 && !S.analyzing /* новое фото ещё смотрим — на плашке была бы смета прошлой комнаты (круг 53) */ && !$("#work").hidden && !actionsVisible && !(asking && askVisible) && !(S.shared && S.askLink && !S.ownLink && !S.example) && !(S.flatAsk && inFlat()); // родственнику по «Спросить близких» мастер не нужен — он выбирает вариант (круг 44)
   const lead = $("#dockLead");
   if (asking !== lead.classList.contains("draw")) { lead.classList.toggle("draw", asking); lead.textContent = asking ? t().dockDraw : (lead.dataset.lead || t().dockLead); }
+  else if (asking && lead.textContent !== t().dockDraw) lead.textContent = t().dockDraw; // смена языка вписывала «Отправить в WhatsApp», а кнопка рисовала (24.12)
   $("#dock").hidden = !r;
   $("#dock").classList.toggle("on", on);
   $("#dock").inert = !on;
@@ -4390,7 +4412,7 @@ function bind() {
     if (!confirm(S.photo ? t().restartConfirm : t().restartConfirmManual)) return;
     // начать заново: забываем последний расчёт (квартира остаётся) и возвращаемся на главную
     clearTimeout(saveTimer); S.noSave = true;
-    try { localStorage.removeItem(SAVE_KEY); sessionStorage.removeItem(SAVE_KEY); } catch {}
+    try { localStorage.removeItem(SAVE_KEY); sessionStorage.removeItem(SAVE_KEY); sessionStorage.removeItem(PREV_KEY); } catch {}
     location.href = home;
   };
   // логотип = главная: из сметы (своей, чужой, примера) — на первый экран, расчёт остаётся (кнопка «Вернуться к расчёту»)
@@ -4779,7 +4801,9 @@ function trafficSrc() {
     return "other";
   } catch { return "other"; }
 }
-{ let s = trafficSrc(); const K = "remont:src"; try { const was = sessionStorage.getItem(K); if (was && (s === "direct" || s === "site" || s === "other")) SRC0 = was; else { SRC0 = s; sessionStorage.setItem(K, s); } } catch { SRC0 = s; } beacon({ e: "open", src: s }); }
+{ let s = trafficSrc(); const K = "remont:src"; try { const was = sessionStorage.getItem(K); if (was && (s === "direct" || s === "site" || s === "other")) SRC0 = was; else { SRC0 = s; sessionStorage.setItem(K, s); } } catch { SRC0 = s; }
+  let again = false; try { again = performance.getEntriesByType("navigation")[0]?.type === "reload"; } catch {} // перезагрузка — тот же человек, а не новый заход
+  if (!again) beacon({ e: "open", src: s }); }
 refreshCredits(); // бесплатная картинка дня — видна ещё до фото (только чтение)
 S.flat = loadFlat();
 window.addEventListener("storage", (e) => {
