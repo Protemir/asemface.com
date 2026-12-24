@@ -841,7 +841,9 @@ async function loadPhoto(file, { next = false } = {}) {
   if (!blob) return toast(t().tooBig);
   lastOrphan(); // на главной после «Начать заново»/логотипа/«Назад», а картинка прошлого расчёта ещё рисовалась — дадим её сохранить (r41 №3)
   try { localStorage.removeItem(SAVE_KEY); sessionStorage.removeItem(SAVE_KEY); } catch {}
-  if (!prevPic) try { sessionStorage.removeItem(PREV_KEY); } catch {}
+  if (!prevList.length) try { sessionStorage.removeItem(PREV_KEY); } catch {}
+  if (prevList.length) { for (const p of prevList) p.n = ""; prevKeep(); showPrevPic(); } // «прежний вариант» — теперь картинка прежнего фото
+  for (const [k, v] of Object.entries(S.renders)) if (v && v !== curRender() && !(S.okPics || []).includes(v)) showPrevPic(v, "", { room: k.split(":")[1], style: k.split(":")[0] }); // пришла, пока выбирали файл: про неё не спрашивали
   if (curRender()) showPrevPic(curRender()); // картинку прошлого фото (может, купленную) можно сохранить
   // размеры, введённые рулеткой без фото, не затираем оценкой ИИ; комнату квартиры, которую правили, фото заменяет, а не добавляет вторую
   flushSaves();
@@ -850,7 +852,7 @@ async function loadPhoto(file, { next = false } = {}) {
   const keepHave = !next && !!S.inp.have; // уже в режиме «ремонт есть» — новое фото, скорее всего, той же комнаты
   setPhoto({ blob, w, h });
   // новое фото: старые картинки и очередь рендера больше не относятся к нему
-  fb2Hide(); orphanGo(); S.gen++; S.resumeKey = null; S.busyTry = 0; S.renders = {}; S.layout = ""; S.issues = []; S.grade = null; S.photoQ = ""; S.photoLocal = localQ || ""; S.ask = null; S.badKey = null; S.notRoomMsg = false; S.askAny = false; S.roomOk = false; S.dimsGuess = false; S.gradeSkip = false; S.pending = null; S.noAI = false; S.manual = false; S.roomId = null; S.flatSync = null; S.flatAsk = false;
+  fb2Hide(); orphanGo(); S.gen++; S.cityHand = false; S.resumeKey = null; S.busyTry = 0; S.renders = {}; S.layout = ""; S.issues = []; S.grade = null; S.photoQ = ""; S.photoLocal = localQ || ""; S.ask = null; S.badKey = null; S.notRoomMsg = false; S.askAny = false; S.roomOk = false; S.dimsGuess = false; S.gradeSkip = false; S.pending = null; S.noAI = false; S.manual = false; S.roomId = null; S.flatSync = null; S.flatAsk = false;
   if (wasFlat && S.flat.some((f) => f.id === wasFlat)) S.roomId = wasFlat; else S.saveId = null; // фото поверх комнаты квартиры — запись, отметки и дата остаются (круг 51)
   S.haveNow = !!S.haveIntent && Date.now() - S.haveIntent < 3 * 60e3; S.haveIntent = 0;
   S.inp.have = S.haveNow || keepHave; S.inp.haveView = "improve"; S.inp.haveDesign = null; S.inp.havePick = null; S.inp.haveImp = null; S.inp.haveCos = null; S.inp.haveScreed = null; // дизайн и выбор прошлого фото к новому не относятся
@@ -892,7 +894,7 @@ function setFormWait(on) {
 
 // на главной есть «Вернуться к расчёту», а в нём фото и картинки: новая смета его затрёт — спрашиваем
 // нарисованные картинки при новом фото пропадают (могли быть купленные) — спрашиваем, как у «Начать заново»
-function newPhotoOk() { return !S.photo || !Object.values(S.renders || {}).some(Boolean) || confirm(t().newPhotoConfirm); }
+function newPhotoOk() { S.okPics = Object.values(S.renders || {}); return !S.photo || !Object.values(S.renders || {}).some(Boolean) || confirm(t().newPhotoConfirm); }
 function keepLast() {
   const lb = $("#lastBack"); let ph = false;
   try { ph = !!JSON.parse(localStorage.getItem(SAVE_KEY) || "null")?.photo; } catch {}
@@ -1069,6 +1071,19 @@ function setStyle(st) {
 }
 // картинка, которую ждали для прежнего фото: фото сменили / «Начать заново» — забираем её без нового рисования (круг 47б)
 let orphan = null;
+// запрос рисующейся картинки держим в памяти вкладки, пока она не пришла: смена фото + F5 её теряли (24.12)
+const ORPH_KEY = "remont:orphan";
+function orphanKeep(id, ph, metaAt, f) { (ph.data ? Promise.resolve(ph.data) : blobToData(ph.blob)).then((photo) => { if (orphanKeep.done !== id) sessionStorage.setItem(ORPH_KEY, JSON.stringify({ id, photo, metaAt, f })); }).catch(() => {}); }
+function orphanDone(id) { if (!id) return; orphanKeep.done = id; try { if (JSON.parse(sessionStorage.getItem(ORPH_KEY) || "null")?.id === id) sessionStorage.removeItem(ORPH_KEY); } catch {} }
+async function orphanBack() {
+  try {
+    const d = JSON.parse(sessionStorage.getItem(ORPH_KEY) || "null"); if (!d?.f || Date.now() - d.id > 3600e3) return;
+    if (JSON.parse(localStorage.getItem(SAVE_KEY) || sessionStorage.getItem(SAVE_KEY) || "null")?.photo === d.photo) { orphanKeep.own = d.id; return; } // то же фото — картинку заберёт restore()
+    const fd = new FormData(); fd.append("photo", await (await fetch(d.photo)).blob(), "room.jpg"); fd.pid = d.id;
+    for (const [k, v] of Object.entries(d.f)) if (typeof v === "string") fd.append(k, v);
+    orphanGo({ fd, metaAt: d.metaAt });
+  } catch {}
+}
 function orphanGo(late = null) { // late — ответ оборвался, когда фото уже сменили (круг 54)
   const o = late || orphan; if (!late) orphan = null; if (!o || (!late && o.gen !== S.gen)) return;
   o.fd.set("resume", "1"); o.fd.set("peek", "1"); o.fd.delete("again");
@@ -1078,6 +1093,7 @@ function orphanGo(late = null) { // late — ответ оборвался, ко
       const r = await fetch(API + "/api/render?peek=1", { method: "POST", body: o.fd, headers: admH(), signal: AbortSignal.timeout?.(30000) }); // ?peek — видно в логах и тестах: это не новое рисование
       if (r.status === 409 || r.status >= 500) { if (++n < 30) setTimeout(tick, 5000); return; }
       const j = await r.json().catch(() => ({}));
+      orphanDone(o.fd.pid);
       if (j.image) { showPrevPic(j.image, o.note || "", o.metaAt); refreshCredits(); }
     } catch { if (++n < 30) setTimeout(tick, 5000); }
   };
@@ -1211,6 +1227,7 @@ async function render(style, again = false, from, ok = false, peek = false) {
   if (!again || S.resumeKey === key || peek) fd.append("resume", "1"); // эта картинка уже рисовалась (обрыв связи, F5) — воркер отдаст готовую без второго списания; нет готовой — рисует как обычно
   if (peek) fd.append("peek", "1"); // только забрать готовую: нет её — 404, а не новое рисование со списанием (r41 №1)
   S.pendFd = { key, metaAt, f: Object.fromEntries([...fd.entries()].filter(([k, v]) => k !== "photo" && typeof v === "string")) }; // для lastOrphan после «Начать заново» → новое фото
+  if (!peek) orphanKeep((fd.pid = Date.now()), S.photo, metaAt, S.pendFd.f);
   try {
     // r45 №3: 150 с ждём ответа сервера (рисует ИИ); когда картинка уже качается — обрываем, только если сеть встала на 30 с (readRender)
     const ac = new AbortController(), acT = setTimeout(() => ac.abort(), 150000);
@@ -1255,6 +1272,7 @@ async function render(style, again = false, from, ok = false, peek = false) {
     if (r.status === 503) { const j = await r.json().catch(() => ({})); if (j.why === "ai") { refreshCredits(); if (gen === S.gen) toast(t().aiBusy, { ms: 12000 }); return; } throw new Error(j.error || "503"); }
     const j = await readRender(r, gen, ac);
     if (!j.image) throw new Error(j.error || "no image");
+    orphanDone(fd.pid || orphanKeep.own); // own — та же картинка, начатая до F5: она уже на экране, плашкой второй раз не нужна
     const fs0 = S.fullSig?.[key], same = again && S.resumeKey === key && !!S.renders[key] && (S.renders[key] === j.image || (fs0?.of === spotSig(S.renders[key]) && fs0.sig === spotSig(j.image))); // вариант не дорисовался — пришла прежняя
     if (S.resumeKey === key) S.resumeKey = null;
     // прежнюю на again воркер отдаёт только без замка — вариант уже точно не рисуется; одна проверка — на случай, если запрос до F5 ещё не дошёл до замка
@@ -1669,7 +1687,7 @@ const cleanSpots = (a) => a.filter((p) => SPOT_K.includes(p?.k) && p.x >= 0 && p
 const curSpots = () => S.spots[spotSig(curRender())] || [];
 // строки сметы, из которых складывается эта часть комнаты
 const SPOT_IDS = {
-  walls: ["plaster_walls", "putty_walls", "paint_walls", "wallpaper_hang", "molding_mount", "plaster", "putty", "primer", "paint", "wallpaper", "molding"],
+  walls: ["plaster_walls", "putty_walls", "paint_walls", "wallpaper_hang", "molding_mount", "plaster", "putty", "primer", "paint", "wallpaper", "wallpaper_glue", "molding"],
   floor: ["screed", "screed_mix", "waterproof", "laminate_lay", "skirting_mount", "laminate", "underlay", "skirting", "floor_tile"],
   lights: ["light_install", "stretch_ceiling", "spotlight", "lamp", "bath_light", "putty_ceiling", "paint_ceiling"],
   doors: ["door_install", "door"],
@@ -2349,7 +2367,7 @@ async function restore() {
     S.flatEdit = d.flatEdit && S.flat.some((f) => f.id === d.flatEdit) ? d.flatEdit : null;
     S.flatAsk = !!d.flatAsk && !!S.flatEdit; S.handDims = !!d.handDims;
     S.cityPicked = true; // смета уже посчитана в своём городе — вход с адреса другого города её не меняет (круг 49)
-    startManual(true);
+    startManual(true); prevBack();
     return true;
   }
   if (!d.photo) return false;
@@ -2621,7 +2639,9 @@ function startFlat(k, c, o = null, say = "") {
   const ps = { inp: S.inp, roomId: S.roomId, flatEdit: S.flatEdit, saveId: S.saveId, tier: S.tier, flatAsk: !!S.flatAsk, linkPrices: S.linkPrices, linkMaster: S.linkMaster };
   if (own && prev.length > 1 && !ps.flatEdit && S.prices) try { // квартира по фото без «правите сейчас» в «Мои сметы» не попадала (круг 45)
     const a = loadSaves(), fl = JSON.parse(JSON.stringify(prev));
-    a.unshift({ id: t0 - 1, at: t0, name: "", src: "", inp: JSON.parse(JSON.stringify(fl[0].inp)), tier: S.tier, flat: fl, total: flatJoin(fl.map((f) => estimate(f.inp, S.tier, S.prices))).total, flatEdit: fl[0].id });
+    const ids = (x) => x.map((f) => f.id).join(), was = a.find((x) => x.flat && ids(x.flat) === ids(fl)), total = flatJoin(fl.map((f) => estimate(f.inp, S.tier, S.prices))).total;
+    if (was) Object.assign(was, { tier: S.tier, flat: fl, total }); // уже записана (комнаты по фото пишутся сами) — без второй копии
+    else a.unshift({ id: t0 - 1, at: t0, name: "", src: "", inp: JSON.parse(JSON.stringify(fl[0].inp)), tier: S.tier, flat: fl, total, flatEdit: fl[0].id });
     storeSaves(a.slice(0, 10)); renderSaves();
   } catch {}
   S.saveId = null;
@@ -2666,7 +2686,7 @@ function startFlat(k, c, o = null, say = "") {
 function flatFix(added) {
   if (S.flat.length < 2) return;
   for (const f of S.flat) f.inp.city = S.inp.city;
-  if (S.flat.length > 2 && added.inp.room !== "hallway" && !S.photo) return; // прихожую поправили раньше; двери, отмеченные руками, не трогаем
+  if (S.flat.length > 2 && added.inp.room !== "hallway") return; // прихожую поправили раньше; двери, отмеченные руками, не трогаем
   for (const f of S.flat) if (f.inp.room === "hallway") f.inp.scope = { ...defaultScope(f.inp), ...(f.inp.scope || {}), doors: false };
   if (hallInFlat() && ({ ...defaultScope(S.inp), ...(S.inp.scope || {}) }).doors) { S.inp.scope = { ...defaultScope(S.inp), ...(S.inp.scope || {}), doors: false }; buildScope(); saveFlat(); recalc(); }
 }
@@ -2731,6 +2751,7 @@ function addRoom0() {
   if (same) { S.flat[i].inp = inp; toast(t().roomUpdated); }
   else {
     if (S.flat.length >= 20) return toast(t().flatMax);
+    if (S.photo && S.flat.length && !S.cityHand && S.inp.city !== S.flat[0].inp.city && S.flat.every((f) => f.inp.city === S.flat[0].inp.city)) { S.inp.city = inp.city = S.flat[0].inp.city; syncForm(); recalc(); } // новая комната встаёт в город квартиры, а не переносит всю квартиру в свой
     const rec = flatRec(S.flat); // и комната без фото: иначе квартира раздваивалась в «Моих сметах» и теряла отметки (круг 51)
     S.roomId = Date.now();
     if (S.photo) S.flatEdit = null; // прихожая остаётся как была
@@ -3362,22 +3383,43 @@ addEventListener("storage", (e) => {
 // окно закрыли, пока в нём висит тост, — тост остаётся на странице (не исчезает вместе с окном)
 document.addEventListener("close", (e) => { const el = toastEl(); if (el && e.target.tagName === "DIALOG" && e.target.contains(el)) /* r45 ios: без instanceof — в Safari < 15.4 HTMLDialogElement нет */ document.body.append(el); }, true);
 // картинка, дорисованная для прежнего фото: плашка под «было/стало», пока не закроют (тост смахнула бы следующая же картинка)
-let prevPic = "";
-let prevNote = "", prevMeta = null;
-const PREV_KEY = "remont:prevPic";
-function prevKeep() { const src = prevPic, n = prevNote, m = prevMeta; liteMake(src).then(() => { if (src !== prevPic) return; try { sessionStorage.setItem(PREV_KEY, JSON.stringify({ src: lite.get(src) || src, n, m })); } catch { try { sessionStorage.removeItem(PREV_KEY); } catch {} } }); }
-function prevBack() { try { const d = JSON.parse(sessionStorage.getItem(PREV_KEY) || "null"); if (d && /^data:image\//.test(d.src) && !prevPic) showPrevPic(d.src, typeof d.n === "string" ? d.n : "", d.m || undefined); } catch {} }
+// их может быть несколько: новая встаёт сверху и не затирает прежнюю (24.12: купленная картинка пропадала)
+let prevList = []; // { src, n — подпись, m — комната и стиль, l — копия для памяти, u — ссылка с пометкой «ИИ» }
+const PREV_KEY = "remont:prevPic", PREV_MAX = 6;
+function prevKeep() {
+  const a = prevList.slice();
+  Promise.all(a.map(async (p) => { if (!p.l) { await liteMake(p.src); p.l = lite.get(p.src) || p.src; } })).then(() => { // p.l — уменьшенная копия: lite чистится при смене фото
+    if (a.length !== prevList.length || a.some((p, i) => p !== prevList[i])) return;
+    const d = a.map((p) => ({ src: p.l, n: p.n, m: p.m }));
+    while (d.length) { try { sessionStorage.setItem(PREV_KEY, JSON.stringify(d)); return; } catch { d.pop(); } } // не влезли все — без самой старой
+    try { sessionStorage.removeItem(PREV_KEY); } catch {}
+  });
+}
+function prevBack() {
+  if (prevList.length) return;
+  try {
+    const d = JSON.parse(sessionStorage.getItem(PREV_KEY) || "null");
+    prevList = (Array.isArray(d) ? d : [d]).filter((p) => p && /^data:image\//.test(p.src)).slice(0, PREV_MAX).map((p) => ({ src: p.src, n: typeof p.n === "string" ? p.n : "", m: p.m || { room: S.inp?.room, style: S.style } }));
+  } catch {}
+  showPrevPic();
+}
+const prevExt = (p) => (p.u ? "jpg" : (/^data:image\/(\w+)/.exec(p.src) || [, "jpg"])[1].replace("jpeg", "jpg"));
+const prevName = (p) => picName("prezhniy", prevExt(p), p.m);
 function showPrevPic(img, note, meta) {
-  if (img) { prevPic = img; prevNote = note || ""; prevMeta = meta || { room: S.inp?.room, style: S.style }; prevKeep(); } if (!prevPic) return;
-  if (img && !S.photo) { const src = img, m = prevMeta; let u = ""; markBlob(src).then((b) => { if (b) u = URL.createObjectURL(b); }).catch(() => {}); toast(t().drawnPrevPhoto, { label: t().drawnPrevPhotoBtn, ms: 60000, fn: () => { if (INAPP) { fetch(u || src).then((x) => x.blob()).then((b) => inappSave(b, picName("prezhniy", "jpg", m), true)).catch(() => {}); return; } const a = document.createElement("a"); a.href = u || src; a.download = picName("prezhniy", u ? "jpg" : (/^data:image\/(\w+)/.exec(src) || [, "jpg"])[1].replace("jpeg", "jpg"), m); document.body.append(a); a.click(); a.remove(); } }); }
-  let el = $("#prevPic");
-  if (!el) { el = document.createElement("div"); el.id = "prevPic"; el.className = "prev-pic"; el.setAttribute("role", "status"); $("#compare").after(el); }
-  let ext = (/^data:image\/(\w+)/.exec(prevPic) || [, "jpg"])[1].replace("jpeg", "jpg");
-  el.innerHTML = `<img alt=""><span></span><a class="btn"></a><button type="button" class="pp-x">×</button>`;
-  el.querySelector("img").src = prevPic; el.querySelector("span").textContent = (prevNote && t()[prevNote]) || t().drawnPrevPhoto;
-  const a = el.querySelector("a"); a.href = prevPic; a.download = picName("prezhniy", ext, prevMeta); a.onclick = (e) => { a.download = picName("prezhniy", ext, prevMeta); if (INAPP) { e.preventDefault(); fetch(a.href).then((x) => x.blob()).then((b) => inappSave(b, a.download, true)).catch(() => {}); } }; a.textContent = t().drawnPrevPhotoBtn;
-  const pp = prevPic; markBlob(pp).then((b) => { if (!b || pp !== prevPic || !a.isConnected) return; ext = "jpg"; a.href = URL.createObjectURL(b); a.download = picName("prezhniy", ext, prevMeta); }).catch(() => {}); // с пометкой «Нарисовано ИИ»
-  const x = el.querySelector(".pp-x"); x.setAttribute("aria-label", t().aria.close); x.onclick = () => { prevPic = ""; try { sessionStorage.removeItem(PREV_KEY); } catch {} const f = el.contains(document.activeElement); el.remove(); if (f) $("#retry")?.focus(); };
+  if (img) { prevList = [{ src: img, n: note || "", m: meta || { room: S.inp?.room, style: S.style } }, ...prevList.filter((p) => p.src !== img)].slice(0, PREV_MAX); prevKeep(); }
+  for (const e of document.querySelectorAll(".prev-pic")) e.remove();
+  if (img && !S.photo) { const p = prevList[0]; toast(t().drawnPrevPhoto, { label: t().drawnPrevPhotoBtn, ms: 60000, fn: () => { if (INAPP) { fetch(p.u || p.src).then((x) => x.blob()).then((b) => inappSave(b, prevName(p), true)).catch(() => {}); return; } const a = document.createElement("a"); a.href = p.u || p.src; a.download = prevName(p); document.body.append(a); a.click(); a.remove(); } }); }
+  let at = $("#compare");
+  prevList.forEach((p, i) => {
+    const el = document.createElement("div"); if (!i) el.id = "prevPic"; el.className = "prev-pic"; el.setAttribute("role", "status"); at.after(el); at = el;
+    el.innerHTML = `<img alt=""><span></span><a class="btn"></a><button type="button" class="pp-x">×</button>`;
+    el.querySelector("img").src = p.src; el.querySelector("span").textContent = (p.n && t()[p.n]) || t().drawnPrevPhoto;
+    const a = el.querySelector("a"); a.href = p.u || p.src; a.download = prevName(p); a.textContent = t().drawnPrevPhotoBtn;
+    a.onclick = (e) => { a.download = prevName(p); if (INAPP) { e.preventDefault(); fetch(a.href).then((x) => x.blob()).then((b) => inappSave(b, a.download, true)).catch(() => {}); } };
+    if (!p.u) markBlob(p.src).then((b) => { if (!b) return; p.u ||= URL.createObjectURL(b); if (a.isConnected) { a.href = p.u; a.download = prevName(p); } }).catch(() => {}); // с пометкой «Нарисовано ИИ»
+    const x = el.querySelector(".pp-x"); x.setAttribute("aria-label", t().aria.close);
+    x.onclick = () => { const had = el.contains(document.activeElement); if (p.u) URL.revokeObjectURL(p.u); prevList = prevList.filter((o) => o !== p); prevKeep(); showPrevPic(); if (had) ($(".prev-pic .pp-x") || $("#retry"))?.focus(); };
+  });
 }
 function toastEl() { return (toastEl.el ||= document.getElementById("toast")); } // список «Мои сметы» перерисовывается — тост держим по ссылке (круг 45)
 function dropToast() { clearTimeout(toast.t); toastEl().hidden = true; } // «Отменить» относится к прошлому экрану
@@ -3473,7 +3515,7 @@ const siteOrigin = () => (isLocal() ? "https://" + SITE : location.origin);
 // ---------- дата окончания: рабочие дни Пн–Сб (бригады работают 6 дней), начиная с завтра ----------
 // start — первый рабочий день (если задан в плане); без него — завтра
 // праздники РК — выходные и для бригад (круг 48: «до 5 янв.» считало 1–2 января рабочими); Курбан айт — по годам
-const HOLI = new Set(["1-1", "1-2", "1-7", "3-8", "3-21", "3-22", "3-23", "5-1", "5-7", "5-9", "7-6", "8-30", "10-25", "12-16"]), HOLI_Y = new Set(["2026-5-27", "2027-5-16", "2028-5-5", "2029-4-24"]); // r44: 2028–2029 — по лунному календарю, точный день объявляют ближе к дате; дальше — только постоянные праздники
+const HOLI = new Set(["1-1", "1-2", "1-7", "3-8", "3-15", "3-21", "3-22", "3-23", "5-1", "5-7", "5-9", "7-6", "10-25", "12-16"]), HOLI_Y = new Set(["2026-5-27", "2027-3-24", "2027-5-10", "2027-5-16", "2028-5-5", "2029-4-24"]); // 15 марта — День Конституции (30 августа с 01.07.2026 рабочий); 2027: 24 марта и 10 мая — переносы с воскресенья (круг 56); r44: 2028–2029 — по лунному календарю, точный день объявляют ближе к дате; дальше — только постоянные праздники
 const offDay = (d) => d.getDay() === 0 || HOLI.has(`${d.getMonth() + 1}-${d.getDate()}`) || HOLI_Y.has(`${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`);
 function addWorkdays(n, start = null) {
   const d = start ? new Date(start) : new Date();
@@ -4206,7 +4248,7 @@ function watchActions() {
 function bind() {
   for (const b of document.querySelectorAll(".lang button")) b.onclick = () => {
     S.lang = b.dataset.lang; try { localStorage.setItem("lang", S.lang); } catch {} // адрес под язык: на /kk/ после «RU» и F5 сайт снова открывался на казахском (круг 44)
-    try { const p = location.pathname, kk = /^\/kk(\/(index\.html)?)?$/.test(p), root = /^\/(index\.html)?$/.test(p); if (S.lang === "ru" && kk) history.replaceState(history.state, "", "/" + location.search + location.hash); else if (S.lang === "kk" && root) history.replaceState(history.state, "", "/kk/" + location.search + location.hash); } catch {} if (prevPic) showPrevPic(); renderAsk(); if ($("#compare").classList.contains("spots-on")) { spotsOff(); setSlider(50); } applyLang(); if ($("#compare").classList.contains("stale")) $("#compare .tag-r").textContent = staleInfo()?.design ? t().afterStaleDesign : t().afterStale;
+    try { const p = location.pathname, kk = /^\/kk(\/(index\.html)?)?$/.test(p), root = /^\/(index\.html)?$/.test(p); if (S.lang === "ru" && kk) history.replaceState(history.state, "", "/" + location.search + location.hash); else if (S.lang === "kk" && root) history.replaceState(history.state, "", "/kk/" + location.search + location.hash); } catch {} if (prevList.length) showPrevPic(); renderAsk(); if ($("#compare").classList.contains("spots-on")) { spotsOff(); setSlider(50); } applyLang(); if ($("#compare").classList.contains("stale")) $("#compare .tag-r").textContent = staleInfo()?.design ? t().afterStaleDesign : t().afterStale;
   };
   $("#file").onchange = (e) => { loadPhoto(e.target.files[0]); e.target.value = ""; };
   // выбрали фото раньше, чем догрузился сайт (400 кбит/с — ~20 с): change уже прошёл, файл лежит в поле (круг 45)
@@ -4343,7 +4385,7 @@ function bind() {
     if (e.detail === 0) setTimeout(() => { const g = $('#askDraw [data-a="go"]'); if (g && !$("#askDraw").hidden) g.focus(); }, 0); };
   $("#styles").onclick = (e) => { const b = e.target.closest("button"); if (b) { track("style"); render(b.dataset.v); } };
   if ($("#cityLineBtn")) $("#cityLineBtn").onclick = () => { const s = $("#citySel"), p = $("#cityPick"); s.focus({ preventScroll: true }); if (p) { p.classList.remove("flash"); void p.offsetWidth; p.classList.add("flash"); } try { s.showPicker?.(); } catch {} }; // r46: город — в шапке
-  $("#citySel").onchange = (e) => { S.inp.city = cityId(e.target.value); S.cityPicked = true; try { localStorage.setItem(CITY_KEY, S.inp.city); } catch {} if (S.flat.length && (S.flatEdit || (S.photo && S.flat.some((f) => f.id === S.roomId))) && !S.shared) { S.flat.forEach((f) => (f.inp.city = S.inp.city)); saveFlat(); } syncForm(); recalc(); }; // r45 logic №4: отдельное фото (не в квартире) сохранённую квартиру не переносит
+  $("#citySel").onchange = (e) => { S.inp.city = cityId(e.target.value); S.cityPicked = S.cityHand = true; try { localStorage.setItem(CITY_KEY, S.inp.city); } catch {} if (S.flat.length && (S.flatEdit || (S.photo && S.flat.some((f) => f.id === S.roomId))) && !S.shared) { S.flat.forEach((f) => (f.inp.city = S.inp.city)); saveFlat(); } syncForm(); recalc(); }; // r45 logic №4: отдельное фото (не в квартире) сохранённую квартиру не переносит
   $("#condSeg").onclick = (e) => {
     const b = e.target.closest("button"); if (!b) return;
     S.inp.condition = b.dataset.v; S.inp.havePick = null; S.condHand = true; // состояние выбрал человек — смена комнаты его не перебивает
@@ -4888,7 +4930,7 @@ if (!openShared()) {
   if (!flatHash || (hp && !confirm(t().openConfirm))) { flatHash = null; if (wentHome) showLastBack(); else S.restoreP = restore(); } // restoreP: тост возврата с оплаты ждёт восстановления комнаты (иначе setPhoto его гасил, r41 pay №5)
 } // restore асинхронный — иначе старое фото перекрыло бы квартиру
 else if (S.linkCut) setTimeout(() => toast(t().linkCut), 400);
-Promise.resolve(S.restoreP).catch(() => {}).finally(() => requestAnimationFrame(() => document.documentElement.classList.remove("rs"))); // r46: снять крутилку — расчёт или главная уже на месте
+Promise.resolve(S.restoreP).catch(() => {}).finally(() => requestAnimationFrame(() => document.documentElement.classList.remove("rs"))).then(orphanBack); // r46: снять крутилку — расчёт или главная уже на месте
 renderSaves();
 if (/^#(flat|zhk|fl)=/.test(location.hash) && (() => { try { localStorage.setItem("remont:t", "1"); localStorage.removeItem("remont:t"); return true; } catch { return false; } })()) history.replaceState(null, "", location.pathname + location.search);
 if (flatHash) try {

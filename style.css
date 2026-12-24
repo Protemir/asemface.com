@@ -461,7 +461,8 @@ dialog.zoom[open] { display: flex; }
 .zoom-bar .ghost.on { background: var(--accent); }
 .zoom-bar .x { position: static; flex: 0 0 auto; width: 40px; height: 40px; border: 0; border-radius: 12px; background: rgba(255, 255, 255, .12); color: #fff; font-size: 24px; line-height: 1; cursor: pointer; }
 .zoom-img { overflow: auto; flex: 1 1 auto; min-height: 0; -webkit-overflow-scrolling: touch; }
-.zoom-img img { display: block; width: auto; max-width: 100%; height: auto; max-height: calc(100dvh - var(--zc, 110px)); margin: 0 auto; cursor: zoom-in; object-fit: contain; }
+.zoom-img img { display: block; width: auto; max-width: 100%; height: auto; max-height: calc(100vh - var(--zc, 110px)); margin: 0 auto; cursor: zoom-in; object-fit: contain; }
+@supports (height: 100dvh) { .zoom-img img { max-height: calc(100dvh - var(--zc, 110px)); } } /* iOS 15.0–15.3 не знает dvh: вместе с var() правило пропадало целиком (круг 56) */
 .zoom-img.z2 img { max-width: none; max-height: none; cursor: zoom-out; }
 .zoom-hint { margin: 0; padding: 6px 14px 10px; color: rgba(255, 255, 255, .6); }
 @media (prefers-reduced-motion: reduce) { .busy::before, .spin, .busy .scan, .bz-steps li.on::before { animation: none; } .busy .scan { display: none; } .bz-steps.fresh li.ok { animation: none; } .bz-bar i { transition: none; } .dock { transition: none; } }
@@ -616,7 +617,7 @@ dialog.zoom[open] { display: flex; }
 .pl-chk ul { margin: 0 0 4px; padding-left: 18px; color: var(--ink); }
 .pl-chk li { margin: 2px 0; }
 @media print { .pl-chk::details-content { content-visibility: visible; display: block; } .pl-chk ul { display: block; } }
-.plan-pay a { color: var(--accent-text, var(--accent)); font-weight: 600; display: inline-block; padding: 6px 0; }
+.plan-pay a { color: var(--accent-text, var(--accent)); font-weight: 600; display: inline-block; padding: 10px 0; }
 .ml-box .row-btns { flex-wrap: wrap; }
 .ml-box .row-btns > button { flex: 1 1 auto; }
 .seo-links { justify-content: center; }
@@ -1950,3 +1951,8 @@ details.more.sum-box .monthly { margin-top: 10px; }
 .zoom-hint.shot { color: #fff; font-size: 14px; }
 /* длинное «Стало · по прежней смете» закрывало пометку «Нарисовано ИИ» — опускаем вниз, кнопок там в этом виде нет */
 .compare.stale .tag-r { top: auto; bottom: 10px; }
+/* круг 56: 0 ₸ в панели — без одинокой стрелки; самый крупный шрифт Android — без езды вбок; окно пожелания на 320 px — подсказки целиком; поле ссылки 16 px — iPhone не приближает страницу */
+.dock-sum b:empty::after { content: none; }
+.ml-out { font-size: 16px; }
+@media (max-width: 259px) { .how li > div { overflow-wrap: anywhere; } .how.fold li { padding: 12px 8px; } }
+@media (max-width: 340px) { #fbkText { min-height: 116px; } #fbkContact { padding-inline: 8px; } }
