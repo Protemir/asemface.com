@@ -1956,3 +1956,7 @@ details.more.sum-box .monthly { margin-top: 10px; }
 .ml-out { font-size: 16px; }
 @media (max-width: 259px) { .how li > div { overflow-wrap: anywhere; } .how.fold li { padding: 12px 8px; } }
 @media (max-width: 340px) { #fbkText { min-height: 116px; } #fbkContact { padding-inline: 8px; } }
+/* крупный шрифт: сумма внизу не влезла рядом с кнопкой — кнопка уходит на вторую строку, а сумма не режется (.two ставит updateDock, круг 57) */
+.dock.two { flex-wrap: wrap; gap: 4px; }
+.dock.two .dock-sum, .dock.two .dock-cta { flex: 1 1 100%; max-width: none; }
+.dock.two .dock-sum span { white-space: nowrap; display: block; }
