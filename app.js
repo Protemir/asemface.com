@@ -271,7 +271,7 @@ function dn(v) { return String(v).replace(".", ","); } // 3.7 → «3,7» в п�
 function focusHead(sel = "#work h2") { const h = [...document.querySelectorAll(sel)].find((x) => x.offsetParent); if (h) { h.setAttribute("tabindex", "-1"); h.focus({ preventScroll: true }); } }
 
 // «3 500» с чертежа — это 3500 мм: по первому числу выходило 3 м (круг 57)
-const dimNum = (x) => { const m = String(x).match(/^\s*(\d{1,2})\s(\d{3})(?!\d)/); return m ? +m[1] + m[2] / 1000 : parseFloat(String(x).replace(",", ".")); };
+const dimNum = (x) => { const m = String(x).match(/^\s*(\d{1,2})\s(\d{3})(?!\d)/); const c = String(x).match(/^\s*(\d{1,2})\s*(?:м|m)\s*(\d{2})(?!\d)/i); /* «3м 50» — это 3,50, а не 3 (круг 58) */ return m ? +m[1] + m[2] / 1000 : c ? +c[1] + c[2] / 100 : parseFloat(String(x).replace(",", ".")); };
 function readForm() {
   // «340» — это сантиметры (было: молча 15 м и смета в 8 раз больше): 100…1500 делим на 100; в поле метры покажет уход из поля (focusout → syncForm).
   // Поле на каждой клавише не переписываем: «150» → «1,5», и следующий «0» дописывался к «1,5» (круг 48)
@@ -518,17 +518,19 @@ function haveVariants() {
     if (hallInFlat(x.room)) x.scope.doors = false;
     return x;
   };
-  // выбор человека в «Улучшить» не теряется, пока он смотрит «Освежить» или «С нуля»
-  const imp = i.haveImp && ["good", "needs_cosmetic"].includes(i.haveImp.condition) && i.haveImp.room === i.room && SCOPES.some((k) => i.haveImp.scope?.[k])
+  // выбор человека в «Улучшить» не теряется, пока он смотрит «Освежить» или «С нуля»; «ничего не выбрано» (отличный ремонт, только мебель и декор) — тоже выбор:
+  // после «С нуля» и обратно смета 0 ₸ становилась 181 000, а нарисованная картинка — «по прежней смете» (круг 58)
+  const imp = i.haveImp && ["good", "needs_cosmetic"].includes(i.haveImp.condition) && i.haveImp.room === i.room && i.haveImp.scope && typeof i.haveImp.scope === "object"
     ? { ...i, condition: i.haveImp.condition, scope: { ...i.haveImp.scope, ...mats } } : mk("good");
   return {
     improve: pick === "improve" ? { ...i, scope: cur } : imp,
-    cosmetic: pick === "cosmetic" ? { ...i, scope: cur } : i.haveCos && i.haveCos.room === i.room && SCOPES.some((k) => i.haveCos.scope?.[k]) ? { ...i, condition: "needs_cosmetic", scope: { ...i.haveCos.scope, ...mats } } : mk("needs_cosmetic"), // и выбор в «Освежить» не теряется
+    cosmetic: pick === "cosmetic" ? { ...i, scope: cur } : i.haveCos && i.haveCos.room === i.room && i.haveCos.scope && typeof i.haveCos.scope === "object" ? { ...i, condition: "needs_cosmetic", scope: { ...i.haveCos.scope, ...mats } } : mk("needs_cosmetic"), // и выбор в «Освежить» не теряется
     full: pick === "full" ? { ...i, scope: cur } : mk("needs_full"),
   };
 }
 function applyVariant(v) {
-  const V = haveVariants()[v];
+  const V = haveVariants()[v], pk = havePick();
+  if (v === "full" && (pk === "improve" || pk === "cosmetic")) S.inp.haveWas = pk; // откуда ушли на «С нуля»: после F5 «Улучшение» возвращало не «Освежить», а «Улучшить» — смета другая, картинка «по прежней смете» (круг 58)
   if (S.inp.whitebox) { S.wbWas = S.flatEdit || "one"; delete S.inp.whitebox; } // как в «Состоянии»: вернутся на голые стены — снова предчистовая
   S.inp.condition = V.condition; S.inp.scope = V.scope;
   S.inp.havePick = v;
@@ -822,9 +824,11 @@ async function loadPhoto(file, { next = false } = {}) {
   if (dim && Math.max(dim[0], dim[1]) > BIG) {
     try { bmp = await createImageBitmap(file, { imageOrientation: "from-image", resizeQuality: "high", ...(dim[0] >= dim[1] ? { resizeWidth: BIG } : { resizeHeight: BIG }) }); } catch {}
   }
-  if (!bmp) try { bmp = await createImageBitmap(file, { imageOrientation: "from-image" }); }
-  catch {
-    try { bmp = await new Promise((ok, no) => { const im = new Image(), u = URL.createObjectURL(file); im.onload = () => { URL.revokeObjectURL(u); ok(im); }; im.onerror = (e) => { URL.revokeObjectURL(u); no(e); }; im.src = u; }); }
+  // недокачанный JPEG браузер «открывает», но не рисует ни точки: вместо фото был белый лист, и картинка уходила на него (круг 58)
+  const blank = (im) => { try { const c = document.createElement("canvas"); c.width = c.height = 16; const x = c.getContext("2d"); x.drawImage(im, 0, 0, 16, 16); const d = x.getImageData(0, 0, 16, 16).data; for (let i = 3; i < d.length; i += 4) if (d[i]) return false; return true; } catch { return false; } };
+  if (!bmp) try { bmp = await createImageBitmap(file, { imageOrientation: "from-image" }); } catch {}
+  if (!bmp || blank(bmp)) {
+    try { bmp = await new Promise((ok, no) => { const im = new Image(), u = URL.createObjectURL(file); im.onload = () => { URL.revokeObjectURL(u); ok(im); }; im.onerror = (e) => { URL.revokeObjectURL(u); no(e); }; im.src = u; }); try { await bmp.decode?.(); } catch {} if (blank(bmp) || blank(bmp)) throw 0; } // Safari рисует битое только в первый раз — смотрим после decode и дважды
     catch { return toast(/hei[cf]/i.test(file.type + " " + file.name) ? t().heic : t().tooBig); }
   }
   // длинная сторона 1024, кратно 16 — под модель
@@ -839,7 +843,7 @@ async function loadPhoto(file, { next = false } = {}) {
   bmp.close?.();
   const localQ = photoWarn(c, sw, sh, pick);
   if (localQ === "dark") brighten(c);
-  const blob = await new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.88));
+  const blob = await toJpeg(c, 0.88);
   if (pick !== S.pick) return; // пока раскодировали, выбрали другое фото
   if (!blob) return toast(t().tooBig);
   lastOrphan(); // на главной после «Начать заново»/логотипа/«Назад», а картинка прошлого расчёта ещё рисовалась — дадим её сохранить (r41 №3)
@@ -859,7 +863,7 @@ async function loadPhoto(file, { next = false } = {}) {
   fb2Hide(); orphanGo(); S.gen++; S.cityHand = false; S.resumeKey = null; S.busyTry = 0; S.renders = {}; S.layout = ""; S.issues = []; S.grade = null; S.photoQ = ""; S.photoLocal = localQ || ""; S.ask = null; S.badKey = null; S.notRoomMsg = false; S.askAny = false; S.roomOk = false; S.dimsGuess = false; S.gradeSkip = false; S.pending = null; S.noAI = false; S.manual = false; S.roomId = null; S.flatSync = null; S.flatAsk = false;
   if (wasFlat && S.flat.some((f) => f.id === wasFlat)) S.roomId = wasFlat; else S.saveId = null; // фото поверх комнаты квартиры — запись, отметки и дата остаются (круг 51)
   S.haveNow = !!S.haveIntent && Date.now() - S.haveIntent < 3 * 60e3; S.haveIntent = 0;
-  S.inp.have = S.haveNow || keepHave; S.inp.haveView = "improve"; S.inp.haveDesign = null; S.inp.havePick = null; S.inp.haveImp = null; S.inp.haveCos = null; S.inp.haveScreed = null; // дизайн и выбор прошлого фото к новому не относятся
+  S.inp.have = S.haveNow || keepHave; S.inp.haveView = "improve"; S.inp.haveDesign = null; S.inp.havePick = null; S.inp.haveImp = null; S.inp.haveCos = null; S.inp.haveScreed = null; S.inp.haveWas = null; // дизайн и выбор прошлого фото к новому не относятся
   if (S.haveNow) S.haveTab = "improve";
   renderGrade(); renderView(); if (S.results) renderHave(); // пока идёт анализ, переключатель и варианты не показывают выбор прошлого фото
   resetRoomExtras();
@@ -1472,7 +1476,8 @@ function renderBad() {
   b.hidden = !on; if (!on) { const box = $("#badBox"); if (box) box.hidden = true; }
 }
 async function badSend(why) {
-  const box = $("#badBox");
+  if (badSend.busy) return; // двойной тап: второй запрос получал «занято», и человек читал «не получилось», хотя картинку вернули (круг 58)
+  const box = $("#badBox"); badSend.busy = true;
   try {
     const r = await fetch(API + "/api/bad", { method: "POST", body: JSON.stringify({ device: deviceId(), why }), headers: { "content-type": "text/plain" } });
     const j = await r.json().catch(() => ({}));
@@ -1480,6 +1485,7 @@ async function badSend(why) {
     if (j.error === "limit_bad" || j.error === "no") { S.badKey = null; save(); if (box) box.hidden = true; renderBad(); $("#retry")?.focus({ preventScroll: true }); } // отказ окончательный — жать снова бессмысленно (круг 45)
     toast(j.error === "limit_bad" ? t().badLimit : j.error === "no" ? t().badNo : j.error === "storage" ? t().svcDown : t().badErr, j.error === "limit_bad" ? { ms: 15000, label: t().badWrite, fn: () => window.open((S.lang === "kk" ? "/kk" : "") + "/contacts/", "_blank", "noopener") } : { ms: 12000 });
   } catch { toast(t().badErr, { ms: 10000 }); }
+  finally { badSend.busy = false; }
 }
 
 // Закон об ИИ РК: на картинке нейросети нужны и видимая пометка, и машиночитаемая. Машиночитаемая — XMP с полем
@@ -1507,6 +1513,11 @@ async function aiMeta(blob) {
 // Хранится и рисуется без него (S.renders), подпись — только в показе; готовые копии — по исходной картинке.
 const marked = new Map();
 let markedLang = "";
+// Chrome иногда так и не отвечает на canvas.toBlob: картинка оставалась без пометки «Нарисовано ИИ», карточка и фото не готовились. Не ответил за 2,5 с — берём toDataURL (круг 58)
+const toJpeg = (c, q) => new Promise((ok) => { c.toBlob(ok, "image/jpeg", q); setTimeout(() => { if (toJpeg.done.has(c)) return; try { fetch(c.toDataURL("image/jpeg", q)).then((r) => r.blob()).then(ok, () => ok(null)); } catch { ok(null); } }, 2500); }).then((b) => { toJpeg.done.add(c); return b; });
+toJpeg.done = new WeakSet();
+// вытянутое фото на экране обрезано сверху и снизу поровну (72vh) — пометку опускаем в видимую часть
+function markCut(w, h) { const cb = $("#compare")?.getBoundingClientRect(); return cb?.width > 50 && cb.height > 50 ? Math.min(h * 0.3, Math.max(0, (h - (w * cb.height) / cb.width) / 2)) : 0; }
 function markBlob(src) {
   return img(src).then((im) => {
     const w = im.naturalWidth || im.width, h = im.naturalHeight || im.height;
@@ -1515,12 +1526,11 @@ function markBlob(src) {
     const x = c.getContext("2d"); x.drawImage(im, 0, 0, w, h);
     const fs = Math.max(13, Math.round(Math.min(w, h) * 0.034)), pad = Math.round(fs * 0.55), host = `${isLocal() ? SITE : location.host} · ${t().aiMade}`;
     x.font = `600 ${fs}px Inter, system-ui, sans-serif`; x.textBaseline = "middle";
-    // вытянутое фото на экране обрезано сверху и снизу поровну (72vh) — пометку опускаем в видимую часть
-    const cb = $("#compare")?.getBoundingClientRect(), cut = cb?.width > 50 && cb.height > 50 ? Math.min(h * 0.2, Math.max(0, (h - (w * cb.height) / cb.width) / 2)) : 0;
+    const cut = markCut(w, h);
     const tw = x.measureText(host).width, bw = tw + pad * 2, bh = fs + pad * 1.2, bx = Math.max(0, w / 2 - pad - x.measureText(host.slice(0, host.indexOf("·") + 1)).width), by = pad + cut; // сверху по центру: углы заняты «Было/Стало», низ — «Крупно» и «Что тут сделано»
     x.fillStyle = "rgba(0,0,0,.55)"; roundRect(x, bx, by, bw, bh, bh / 2); x.fill();
     x.fillStyle = "#fff"; x.fillText(host, bx + pad, by + bh / 2 + 1);
-    return new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.92)).then((b) => (b ? aiMeta(b) : null));
+    return toJpeg(c, 0.92).then((b) => (b ? aiMeta(b) : null)).then((b) => { if (b) b.cut = cut; return b; });
   });
 }
 function markAfter(src) {
@@ -1530,10 +1540,18 @@ function markAfter(src) {
   markBlob(src).then((b) => {
     if (!b || !marked.has(src) || lang !== S.lang) return;
     if (marked.get(src)) URL.revokeObjectURL(marked.get(src));
-    const u = URL.createObjectURL(b); marked.set(src, u);
-    if ($("#imgAfter").dataset.src === src) $("#imgAfter").src = u;
+    const u = URL.createObjectURL(b); marked.set(src, u); marked.cut = b.cut;
+    if ($("#imgAfter").dataset.src === src) { $("#imgAfter").src = u; zoomSync(); }
   }).catch(() => {});
 }
+// повернули телефон — видно другую часть вытянутой картинки, и пометка «Нарисовано ИИ» уезжала за край: ставим заново (круг 58)
+let markTm = 0;
+const markFit = () => { clearTimeout(markTm); markTm = setTimeout(() => {
+  const im = $("#imgAfter"), src = im.dataset.src, h = im.naturalHeight;
+  if (!src || !h || !marked.get(src) || $("#zoom").open || $("#compare").classList.contains("single")) return; // «Крупно» открыто — у «Сохранить» ссылка на эту копию, поправим при закрытии
+  if (Math.abs(markCut(im.naturalWidth, h) - (marked.cut || 0)) > h * 0.01) { clearMarked(); markAfter(src); }
+}, 300); };
+addEventListener("resize", markFit);
 // сменили язык — подпись на картинке тоже
 function remark() { if (!markedLang || markedLang === S.lang) return; clearMarked(); const src = $("#imgAfter").dataset.src; if (src) markAfter(src); }
 // Instagram, Facebook, TikTok открывают сайт в своём встроенном браузере: скачивание файлов и печать там молча не работают,
@@ -1558,17 +1576,28 @@ const inappDoc = () => INAPP && (toast(t().inappPdf, { label: t().inappWa, ms: 2
 // крупно: та же картинка с адресом сайта, что и на экране; двойное нажатие — ×2 к месту нажатия
 const zoomSrc = () => { const src = curRender(); return (src && marked.get(src)) || src || ""; };
 function openZoom() {
-  const src = zoomSrc(); if (!src) return;
-  const im = $("#zoomImg"); im.src = src; im.alt = t().afterAlt(t().styles[S.style]);
-  $("#zoomTitle").textContent = t().after;
+  if (!zoomSet()) return;
+  $("#zoom").showModal(); zoomFit();
+  track("zoom_open");
+}
+// «Крупно» открыто, а картинка сменилась (в окне нажали «Показать» у готового стиля) — раньше в окне оставалась прежняя, кнопка будто не работала (круг 58)
+function zoomSync() {
+  const src = zoomSrc(), im = $("#zoomImg"); if (!src || !$("#zoom").open || $("#zoomHold").hidden) return; // zoomHold спрятан — там карточка или картинка прошлого фото
+  if (im.dataset.of !== spotSig(curRender())) { zoomSet(); zoomFit(); }
+  else if ($("#zoomSave").href !== src) zoomSet(true); // та же картинка, готова пометка «Нарисовано ИИ»
+}
+function zoomSet(same = false) {
+  const src = zoomSrc(); if (!src) return false;
+  const im = $("#zoomImg"), hold = $("#zoomHold").classList.contains("on"); if (!(same && hold)) { im.src = src; im.alt = t().afterAlt(t().styles[S.style]); $("#zoomTitle").textContent = t().after; }
+  im.dataset.of = spotSig(curRender());
   $("#zoomSave").href = src; $("#zoomSave").download = picName("", "jpg"); $("#zoomSave").onclick = (e) => {
     const n = $("#zoomSave").download = picName("", "jpg");
     if (INAPP) { e.preventDefault(); fetch(src).then((x) => x.blob()).then((b) => inappSave(b, n, true)).catch(shotHint); }
   };
+  if (same) return true;
   $("#zoomHold").hidden = $("#zoomSave").hidden = false; { const h = $("#zoom .zoom-hint"); h.textContent = t().zoomHint; h.classList.remove("shot"); h.removeAttribute("role"); }
-  $("#zoomBox").classList.remove("z2"); im.style.width = ""; $("#zoomHold").classList.remove("on");
-  $("#zoom").showModal(); zoomFit();
-  track("zoom_open");
+  $("#zoomBox").classList.remove("z2"); im.style.width = im.style.height = ""; $("#zoomHold").classList.remove("on");
+  return true;
 }
 function zoomFit() {
   const z = $("#zoom"); if (!z.open) return;
@@ -1613,7 +1642,7 @@ function showAfter(src, fx = false) {
   // открытие — когда картинка уже декодирована: иначе шторка едет по пустому месту
   if (fx) { const im = $("#imgAfter"), tok = revealTok; setSlider(100); Promise.resolve(im.decode ? im.decode() : 0).catch(() => {}).then(() => { if (tok === revealTok && im.dataset.src === src) reveal(); }); }
   else setSlider(50);
-  scheduleCard();
+  zoomSync(); scheduleCard();
 }
 // только что нарисовано: шторка уходит почти до конца — видно весь новый ремонт, — потом встаёт посередине
 let revealRaf = 0, glideRaf = 0, revealTok = 0;
@@ -1950,7 +1979,7 @@ async function makeCard() {
   }
   x.fillStyle = "#8f877b"; x.font = "500 32px Inter, sans-serif";
   x.fillText(isLocal() ? SITE : location.host, 60, 1870);
-  const b = await new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.9));
+  const b = await toJpeg(c, 0.9);
   return b && after ? aiMeta(b) : b;
 }
 function roundRect(x, X, Y, w, h, r) { x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + w, Y, X + w, Y + h, r); x.arcTo(X + w, Y + h, X, Y + h, r); x.arcTo(X, Y + h, X, Y, r); x.arcTo(X, Y, X + w, Y, r); x.closePath(); }
@@ -2197,7 +2226,7 @@ async function shareText(text) {
   }
   openWa("https://wa.me/?text=" + encodeURIComponent(text));
 }
-const srcOf = (h) => h.replace(/&(ask|own|pt|ex|plan=\d{8})(?=&|$)/g, "");
+const srcOf = (h) => h.replace(/&(ask|own|pt|ex|plan=\d{8})(?=&|$)/g, "").replace(/^(#e=[^&]*?~\d)\.0(?=~)/, "$1"); // метка формата — не отличие: старые записи находятся
 function syncOwnHash() {
   // r45 logic №7: пример поправили — дальше он «свой» (&own&ex): правки живут в адресе и переживают F5, вид примера тот же; в «Мои сметы» примеры не идут, как и раньше
   if (S.shared && S.example && !S.ownLink && S.results) { try { const l = shareLink(); if (S.exBase == null) S.exBase = l; else if (l !== S.exBase) S.ownLink = true; } catch {} } // exBase — пример как открыли (openShared)
@@ -2274,11 +2303,16 @@ async function fb2Send(e) {
   fb2Send.busy = false; b.disabled = false;
   if (st === 200) { track("fb2_sent"); fb2Close(true); toast(L.fbkThanks); } else toast(st === 429 ? L.fbkLimit : L.fbkFail); // текст остаётся, пока не дошёл
 }
-function printEstimate() {
-  if (!S.results) return;
+function openForPrint() {
+  if (!S.results || $("#work").hidden) return;
   const d = $("#details");
   if (d.hidden) { d.hidden = false; renderDetails(); $("#toggleDetails").textContent = t().hideDetails; }
   if ($("#sumBox")) $("#sumBox").open = true; // r46: дата цен и «что не входит» — в печать
+}
+addEventListener("beforeprint", openForPrint); // круг 58: Ctrl+P и «Печать» из меню браузера — на бумаге были только итоги, без материалов и работ
+function printEstimate() {
+  if (!S.results) return;
+  openForPrint();
   if (inappDoc()) return;
   window.print();
 }
@@ -2359,6 +2393,12 @@ addEventListener("online", () => { if (S.credit) refreshCredits(); if (netFail()
 const flushNow = () => { if (saveTimer) { clearTimeout(saveTimer); save.run?.(); } flushSaves(); };
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushNow(); });
 addEventListener("pagehide", flushNow);
+// «Назад» достал страницу целиком из памяти браузера, а после неё в этой вкладке сохранили другой расчёт: на экране старая комната, и первая же правка стирала новую вместе с картинкой. Открываем сохранённое (круг 58)
+addEventListener("pageshow", (e) => {
+  if (!e.persisted || S.shared || $("#work").hidden || !S.savedAt) return;
+  let d = null; try { d = JSON.parse(localStorage.getItem(SAVE_KEY) || "null"); } catch {}
+  if (d && d.at > S.savedAt + 3000) location.reload(); // запас: своя же запись ставит время чуть позже
+});
 const blobToData = (b) => new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = no; fr.readAsDataURL(b); });
 
 // размеры — в тех же пределах, что у формы и ссылок; неизвестное — значение по умолчанию
@@ -2462,6 +2502,13 @@ function saveFlat() {
   } if (S.flatEdit || S.photo) autoSave(); // r45 logic №3: квартира из фото — «＋ Добавить» и «×» тоже в «Мои сметы»
 }
 const flatArea = () => S.flat.reduce((a, f) => a + geometry(f.inp).floor, 0);
+// своя цена в одной комнате квартиры: остальные считались по Kaspi, и об этом нигде не говорилось — предлагаем поставить во всех (круг 58)
+function ownAll(k, v) {
+  if (!S.flatEdit || S.photo || S.shared || S.flat.length < 2) return;
+  const id = k.split("@")[0], pt = k.split("@")[1], rest = S.flat.filter((f) => f.id !== S.flatEdit && f.inp.prices?.[k] !== v && ((e) => e.materials.some((m) => m.id === id) || e.labor.some((w) => w.id === id))(estimate(f.inp, pt, S.prices)));
+  if (!rest.length) return;
+  toast(t().ownAllAsk, { label: t().ownAllBtn, ms: 12000, fn: () => { for (const f of S.flat) if (rest.some((x) => x.id === f.id)) f.inp.prices = { ...(f.inp.prices || {}), [k]: v }; saveFlat(); recalc(); save(); toast(t().ownAllDone); } });
+}
 function flatTotals() {
   const out = { econ: 0, mid: 0, premium: 0 }, save = { econ: 0, mid: 0, premium: 0 };
   if (!S.prices) return Object.assign(out, { save });
@@ -2520,7 +2567,7 @@ function writeSaves() {
   }
 }
 // служебное (что запомнено в «Улучшить», пустые поля) смету не меняет
-function cleanInp(i) { const o = { ...(i || {}) }; delete o.haveImp; delete o.haveCos; delete o.havePick; delete o.haveScreed; if (o.prices && typeof o.prices === "object" && !Object.keys(o.prices).length) delete o.prices; for (const k of Object.keys(o)) if (o[k] == null) delete o[k]; return o; }
+function cleanInp(i) { const o = { ...(i || {}) }; delete o.haveImp; delete o.haveCos; delete o.havePick; delete o.haveScreed; delete o.haveWas; if (o.prices && typeof o.prices === "object" && !Object.keys(o.prices).length) delete o.prices; for (const k of Object.keys(o)) if (o[k] == null) delete o[k]; return o; }
 const saveSig = (x) => JSON.stringify(x.flat ? [x.tier, x.flat.map(({ id, ...f }) => ({ ...f, inp: cleanInp(f.inp) }))] : [cleanInp(x.inp), x.tier]);
 const GONE_KEY = "remont:savesGone";
 function goneSigs() { try { const a = JSON.parse(localStorage.getItem(GONE_KEY) || "[]"); return Array.isArray(a) ? a.filter((g) => g && Date.now() - g.at < 864e5).map((g) => g.sig) : []; } catch { return []; } }
@@ -2858,7 +2905,8 @@ const cleanTail = (s) => s.replace(/[\uD800-\uDFFF]/g, (c, i, str) => (/[\uD800-
 function shareLink() {
   const i = S.inp, sc = { ...defaultScope(i), ...(i.scope || {}) };
   const bits = SCOPE_KEYS.map((k) => (sc[k] ? 1 : 0)).join("");
-  const q = [cityCode(i.city), i.room, i.width, i.length, i.height, i.windows, i.doors, i.condition, bits, (sc.wallFinish === "wallpaper" ? "w" : "p")[hasWallpaper(i) ? "toUpperCase" : "toString"](), S.tier, sc.ceilingType === "paint" ? "c" : "s", (sc.floorType === "tile" ? "t" : "l")[S.results?.[S.tier]?.materials?.some((m) => m.id === "molding") ? "toUpperCase" : "toString"](), i.whitebox ? (i.laborOnly ? "x" : "w") : i.laborOnly ? "o" : "m",
+  // «.0» у дверей — метка нового формата: в нём всегда 15+ полей, короче — значит, мессенджер обрезал (старые сайты читают «1.0» как 1; круг 58)
+  const q = [cityCode(i.city), i.room, i.width, i.length, i.height, i.windows, `${i.doors}.0`, i.condition, bits, (sc.wallFinish === "wallpaper" ? "w" : "p")[hasWallpaper(i) ? "toUpperCase" : "toString"](), S.tier, sc.ceilingType === "paint" ? "c" : "s", (sc.floorType === "tile" ? "t" : "l")[S.results?.[S.tier]?.materials?.some((m) => m.id === "molding") ? "toUpperCase" : "toString"](), i.whitebox ? (i.laborOnly ? "x" : "w") : i.laborOnly ? "o" : "m",
     "", "", ""];
   const pr = Object.entries(i.prices || {}).filter(([k, v]) => /^[a-z_]+@(econ|mid|premium)$/.test(k) && +v > 0).map(([k, v]) => `${k}.${Math.round(v)}`).join(",");
   const br = activeBrand() ? `${activeBrand().name}|${(activeBrand().phone || "").replace(/[^\d+]/g, "")}` : "";
@@ -2948,7 +2996,7 @@ function openShared() {
   if (S.photo && saveTimer) { clearTimeout(saveTimer); save.run?.(); } // фото уже закодировано (setPhoto) — запись синхронная
   if (S.photo) { orphanGo(); URL.revokeObjectURL(S.photo.url); S.photo = null; S.renders = {}; S.gen++; S.roomId = null; renderBuy(); }
   // хвост обрезан (сумма не сходится) — свои цены и мастера не берём: лучше рыночные цены, чем искажённые
-  S.linkCut = false;
+  S.linkCut = /\.0$/.test(p[6]) && p.length < 15;
   S.flatAsk = false;
   if (sum && sum !== tailSum(`${p[15] || ""}~${cleanTail(p[16] || "")}`)) { p[15] = ""; p[16] = ""; S.linkCut = true; }
   if (p[15]) {
@@ -2997,7 +3045,7 @@ function openShared() {
   resetRoomExtras();
   if (svd && !S.ownLink && !S.example && svd.inp) { S.inp = JSON.parse(JSON.stringify(svd.inp)); if (TIERS.includes(svd.tier)) S.tier = svd.tier; }
   // своя ссылка: цифры — из неё, а режим «ремонт есть» в ссылку не пишется — берём из своей записи
-  else if (svd && S.ownLink && svd.inp?.have) for (const k of ["have", "haveView", "haveDesign", "havePick", "haveImp", "haveCos", "haveScreed"]) if (k in svd.inp) S.inp[k] = JSON.parse(JSON.stringify(svd.inp[k]));
+  else if (svd && S.ownLink && svd.inp?.have) for (const k of ["have", "haveView", "haveDesign", "havePick", "haveImp", "haveCos", "haveScreed", "haveWas"]) if (k in svd.inp) S.inp[k] = JSON.parse(JSON.stringify(svd.inp[k]));
   // ссылку открыли посреди анализа своего фото — анализ уже не нужен, форма должна работать
   S.cityFrom = S.inp.city; // город ссылки: «＋ Добавить» в свою квартиру не переносит её туда (круг 57)
   S.analyzing = false; setFormWait(false);
@@ -3455,7 +3503,9 @@ function showPrevPic(img, note, meta) {
   for (const e of document.querySelectorAll(".prev-pic")) e.remove();
   if (img && !S.photo) { const p = prevList[0]; toast(t().drawnPrevPhoto, { label: t().drawnPrevPhotoBtn, ms: 60000, fn: () => { if (INAPP) { fetch(p.u || p.src).then((x) => x.blob()).then((b) => inappSave(b, prevName(p), true)).catch(() => {}); return; } const a = document.createElement("a"); a.href = p.u || p.src; a.download = prevName(p); document.body.append(a); a.click(); a.remove(); } }); }
   let at = $("#compare");
+  if (prevList.length < 4) showPrevPic.all = false;
   prevList.forEach((p, i) => {
+    if (i > 1 && prevList.length > 3 && !showPrevPic.all) return; // шесть плашек занимали весь экран телефона — две и «ещё N» (круг 58)
     const el = document.createElement("div"); if (!i) el.id = "prevPic"; el.className = "prev-pic"; el.setAttribute("role", "status"); at.after(el); at = el;
     el.innerHTML = `<img alt=""><span></span><a class="btn"></a><button type="button" class="pp-x">×</button>`;
     el.querySelector("img").src = p.src; el.querySelector("span").textContent = (p.n && t()[p.n]) || t().drawnPrevPhoto;
@@ -3465,6 +3515,7 @@ function showPrevPic(img, note, meta) {
     const x = el.querySelector(".pp-x"); x.setAttribute("aria-label", t().aria.close);
     x.onclick = () => { const had = el.contains(document.activeElement); if (p.u) URL.revokeObjectURL(p.u); prevList = prevList.filter((o) => o !== p); prevKeep(); showPrevPic(); if (had) ($(".prev-pic .pp-x") || $("#retry"))?.focus(); };
   });
+  if (prevList.length > 3 && !showPrevPic.all) { const el = document.createElement("div"), b = document.createElement("button"); el.className = "prev-pic pp-more"; b.type = "button"; b.className = "chip-btn"; b.textContent = t().prevMore(prevList.length - 2); b.onclick = () => { showPrevPic.all = true; showPrevPic(); document.querySelectorAll(".prev-pic .btn")[2]?.focus({ preventScroll: true }); }; el.append(b); at.after(el); }
 }
 function toastEl() { return (toastEl.el ||= document.getElementById("toast")); } // список «Мои сметы» перерисовывается — тост держим по ссылке (круг 45)
 function dropToast() { clearTimeout(toast.t); toastEl().hidden = true; } // «Отменить» относится к прошлому экрану
@@ -3734,7 +3785,7 @@ function renderPlan() {
     }).join("");
     const dk = doneKey(s), dn = isDone(done, s);
     return `<li class="pl-st${dn ? " done" : ""}"><label class="pl-done"><input type="checkbox" data-done="${esc(dk)}"${dn ? " checked" : ""} aria-label="${esc(L.planDone + ": " + (L.planSt[s.key] || s.key))}"><span>${esc(L.planDone)}</span></label><div class="pl-h"><b>${esc(L.planSt[s.key] || s.key)}</b><span class="pl-d">${esc(L.planDays(s.from, s.to))} · ${esc(String(when).replace(/(\d) /g, "$1\u00a0"))}</span></div>
-      ${s.wait ? `<p class="q pl-wait">${esc(L.planWait(s.wait))}</p>` : ""}
+      ${s.wait ? `<p class="q pl-wait">${esc(L.planWait(s.wait, s.waitBy))}</p>` : ""}
       ${works ? `<p class="q">${esc(works)}${s.dry ? ` · ${esc(L.planDry(s.dry))}` : ""}</p>` : ""}
       ${(() => { const pay = stagePay(r, s), ch = L.planChecks?.[s.key]; return (pay.sum > 0 ? `<p class="pl-pay">${esc(L.planPay(fmt(pay.sum)))} <span>· ${esc(L.planPayPct(pay.pct))}</span></p>` : "")
         + (ch && (s.works.length || s.key === "ceiling") ? `<details class="pl-chk" data-st="${esc(s.key)}"${openChk.has(s.key) ? " open" : ""}><summary>${esc(L.planChk)}</summary><ul>${ch.map((c) => `<li>${esc(c)}</li>`).join("")}</ul></details>` : ""); })()}
@@ -3775,7 +3826,7 @@ function renderProgress(p, start) {
   box.hidden = !p.stages.length || (!g.started && !any);
   if (box.hidden) return;
   $("#planBar").style.width = g.pct + "%";
-  $("#planProgText").textContent = g.allDone ? L.planAllDone : L.planProg(g.pct) + (g.now ? " · " + L.planNow(g.waiting ? L.planWaitNow : L.planSt[g.now.key] || g.now.key) : "");
+  $("#planProgText").textContent = g.allDone ? L.planAllDone : L.planProg(g.pct) + (g.now ? " · " + L.planNow(g.waiting ? L.planWaitNow(g.now.waitBy) : L.planSt[g.now.key] || g.now.key) : "");
 }
 function welcomeBack(tries = 0) {
   if (tries < 8 && ((!S.shared && !S.results) || !toastEl().hidden)) return void setTimeout(() => welcomeBack(tries + 1), 1500);
@@ -3785,7 +3836,7 @@ function welcomeBack(tries = 0) {
   if (!g.started || g.allDone || !g.now) return;
   const L = t();
   track("welcome_back");
-  toast(L.welcomeBack(g.waiting ? L.planWaitNow : L.planSt[g.now.key] || g.now.key, g.pct), { label: L.planOpenBtn, fn: () => { $("#planBox").open = true; renderPlan(); $("#planBox").scrollIntoView({ behavior: SM(), block: "start" }); } });
+  toast(L.welcomeBack(g.waiting ? L.planWaitNow(g.now.waitBy) : L.planSt[g.now.key] || g.now.key, g.pct), { label: L.planOpenBtn, fn: () => { $("#planBox").open = true; renderPlan(); $("#planBox").scrollIntoView({ behavior: SM(), block: "start" }); } });
 }
 function renderPlanLeft() {
   const L = t(), r = S.results?.[S.tier];
@@ -3857,7 +3908,7 @@ function planIcs() {
     const buys = s.buy.map((m) => `${L.mat[m.id] || m.name}: ${fmtNum(m.qty)} ${matUnit(m)} — ${fmt(m.sum)}`).join("\n");
     const pay = stagePay(r, s), ch = s.works.length || s.key === "ceiling" ? L.planChecks?.[s.key] || [] : [];
     const payTxt = [pay.sum > 0 ? `${L.planPay(fmt(pay.sum))} · ${L.planPayPct(pay.pct)}` : "", ch.length ? `${L.planChk}:\n${ch.map((c) => "— " + c).join("\n")}` : ""].filter(Boolean).join("\n");
-    const desc = [s.wait ? L.planWait(s.wait) : "", works, payTxt, buys ? `${L.planBuyBy(fmtDate(from, S.lang, { year: false, dative: true }))}:\n${buys}` : ""].filter(Boolean).join("\n\n");
+    const desc = [s.wait ? L.planWait(s.wait, s.waitBy) : "", works, payTxt, buys ? `${L.planBuyBy(fmtDate(from, S.lang, { year: false, dative: true }))}:\n${buys}` : ""].filter(Boolean).join("\n\n");
     // рабочие дни этапа подряд, без воскресений
     const runs = [];
     for (let n = Math.floor(s.from); n <= Math.max(Math.floor(s.from), Math.ceil(s.to)); n++) {
@@ -4400,7 +4451,7 @@ function bind() {
   }
   addEventListener("resize", zoomFit);
   $("#zoomClose").onclick = () => $("#zoom").close();
-  $("#zoom").addEventListener("close", () => { $("#zoomImg").removeAttribute("src"); $("#zoomImg").style.width = ""; $("#zoomImg").style.height = ""; $("#zoomBox").classList.remove("z2"); $("#zoomHold").classList.remove("on"); });
+  $("#zoom").addEventListener("close", () => { markFit(); $("#zoomImg").removeAttribute("src"); $("#zoomImg").style.width = ""; $("#zoomImg").style.height = ""; $("#zoomBox").classList.remove("z2"); $("#zoomHold").classList.remove("on"); });
   // закрываем по подложке, только если и нажали на ней: зажали «Было», отпустили над картинкой — click достаётся dialog
   { let downBg = false; $("#zoom").addEventListener("pointerdown", (e) => { downBg = e.target === $("#zoom"); });
     $("#zoom").onclick = (e) => { if (e.target === $("#zoom") && downBg) $("#zoom").close(); downBg = false; }; }
@@ -4496,8 +4547,8 @@ function bind() {
       if (done) return; done = true;
       const v = ownPrice(inp.value);
       // посмотрели и ушли — цена остаётся ценой Kaspi, а не «вашей»; открылась другая смета — не в неё (круг 54)
-      if (ok && v > 0 && v < 1e8 && String(v) !== v0 && S.inp === i0) { S.inp.prices = { ...(S.inp.prices || {}), [`${id}@${pt}`]: v }; track("own_price"); }
-      recalc();
+      if (ok && v > 0 && v < 1e8 && String(v) !== v0 && S.inp === i0) { S.inp.prices = { ...(S.inp.prices || {}), [`${id}@${pt}`]: v }; track("own_price"); recalc(); ownAll(`${id}@${pt}`, v); }
+      else recalc();
       // нажали на другую цену или уровень, пока было открыто поле: пересчёт пересобрал смету, и нажатие ушло в пустоту — повторяем его
       if (next && !next.isConnected) { const sel = next.dataset?.own ? `#details [data-own="${CSS.escape(next.dataset.own)}"]` : next.dataset?.tier ? `[data-tier="${CSS.escape(next.dataset.tier)}"]` : next.dataset?.ftier ? `[data-ftier="${CSS.escape(next.dataset.ftier)}"]` : next.dataset?.edit ? `#flatList [data-edit="${CSS.escape(next.dataset.edit)}"]` : next.matches?.("#flatList .rm, .rm") && next.dataset?.id ? `#flatList .rm[data-id="${CSS.escape(next.dataset.id)}"]` : ""; const el = sel && document.querySelector(sel); if (el) { el.click(); return; } }
       if (!next && (inp.matches(":focus") || document.activeElement === document.body)) $(`#details [data-own="${id}"]`)?.focus();
@@ -4519,7 +4570,7 @@ function bind() {
     if (S.shared) { location.href = home + "?home"; return; } // смотрели чужую/пример — свой расчёт не трогаем
     // картинка ещё рисуется и уже засчитана — расчёт не стираем, уходим на главную с «Вернуться к расчёту» (круг 47б: терялась купленная)
     if (S.photo && (S.rendering || S.resumeKey)) { if (!confirm(t().restartDrawing)) return; if (saveTimer) { clearTimeout(saveTimer); save.run?.(); } location.href = home + "?home"; return; }
-    if (!confirm(S.photo ? t().restartConfirm : t().restartConfirmManual)) return;
+    if (!confirm((S.photo ? t().restartConfirm : t().restartConfirmManual) + (prevList.length ? " " + t().restartPrev : ""))) return;
     // начать заново: забываем последний расчёт (квартира остаётся) и возвращаемся на главную
     clearTimeout(saveTimer); S.noSave = true;
     try { localStorage.removeItem(SAVE_KEY); sessionStorage.removeItem(SAVE_KEY); sessionStorage.removeItem(PREV_KEY); } catch {}
@@ -4748,7 +4799,7 @@ function bind() {
     const v = b.dataset.v, pk = havePick();
     // смета идёт за картинкой: на «С нуля» нарисован полный ремонт — и считаем полный (17.12: картинка новой кухни шла со сметой «покрасить стены»)
     const sw = v === "full" ? pk !== "full" && pk !== null : pk === "full";
-    if (sw) { if (v === "full") S.viewPrev = pk; applyVariant(v === "full" ? "full" : S.viewPrev === "cosmetic" ? "cosmetic" : "improve"); buildScope(); syncForm(); recalc(); }
+    if (sw) { applyVariant(v === "full" ? "full" : S.inp.haveWas === "cosmetic" ? "cosmetic" : "improve"); buildScope(); syncForm(); recalc(); }
     setView(v); track("have_view");
     if (sw) toast(t().viewEst[v === "full" ? "full" : "improve"]);
     $(`#viewSeg [data-v="${v}"]`)?.focus(); // кнопки перерисованы — фокус не теряем
@@ -5127,10 +5178,12 @@ window.addEventListener("popstate", () => { if (!S.shared && S.sharedFromHero &&
       if (S.popSpot) { S.popSpot = false; return; }
       if (st().rw === "spot") { S.popSkip = true; history.back(); } // закрыли крестиком, точкой или «Скрыть точки» — шаг из истории убираем
     }).observe(sc, { attributes: true, attributeFilter: ["hidden"] }); }
+  // «Крупно» поверх карточки точки закрывало карточку, а её шаг в истории оставался: одно «Назад» уходило впустую (круг 58)
+  const deadSpot = () => { if (st().rw === "spot" && $("#spotCard")?.hidden) { S.popSkip = true; history.back(); } };
   window.addEventListener("popstate", () => {
-    if (S.popSkip) { S.popSkip = false; return; }
+    if (S.popSkip) { S.popSkip = false; deadSpot(); return; }
     const d = document.querySelector("dialog[open]");
-    if (d) { S.popDlg = true; d.close(); return; }
+    if (d) { S.popDlg = true; d.close(); deadSpot(); return; }
     if (spotOpen && !$("#spotCard").hidden) { S.popSpot = true; showSpot(spotOpen); return; }
     if (!$("#work").hidden && !S.shared && !S.sharedFromHero && !location.hash && !st().rw) {
       if (saveTimer) { clearTimeout(saveTimer); save.run?.(); }

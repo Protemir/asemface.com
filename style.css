@@ -1960,3 +1960,13 @@ details.more.sum-box .monthly { margin-top: 10px; }
 .dock.two { flex-wrap: wrap; gap: 4px; }
 .dock.two .dock-sum, .dock.two .dock-cta { flex: 1 1 100%; max-width: none; }
 .dock.two .dock-sum span { white-space: nowrap; display: block; }
+.prev-pic.pp-more { justify-content: center; padding: 4px; }
+/* круг 58: в печати у карточек нет отступов — рамка оценки ремонта ложилась прямо на текст и суммы */
+@media print { .grade { border: 0; margin-bottom: 14px; } .site-new { display: none !important; } }
+/* телефон боком + широкое фото: рядом с картинкой на стили оставалось 50–70 px на плитку — «Тёплый минимализм» вылезал из кнопки на соседнюю, страница ездила вбок. Плитки не уже 92 px, рядов больше (круг 58) */
+@media (orientation: landscape) and (max-height: 500px) and (min-width: 560px) and (max-width: 999px) {
+  .chips#styles { grid-template-columns: repeat(auto-fit, minmax(max(92px, calc((100% - 24px) / 4)), 1fr)); }
+  .chips#styles button { grid-template-columns: minmax(0, 1fr); padding: 5px 5px 8px; text-align: center; row-gap: 5px; align-content: start; }
+  .chips#styles button img { grid-row: auto; width: 100%; height: auto; aspect-ratio: 4 / 3; }
+  .chips#styles .st-n, .chips#styles .st-d, .chips#styles button:not(.drawn) .st-n { grid-column: 1; grid-row: auto; }
+}

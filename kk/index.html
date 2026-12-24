@@ -45,6 +45,36 @@
   (function () { var q = window.__early = { at: 0 }; function f(e) { var x = window.__early, b = e.target && e.target.closest && e.target.closest(e.type === "click" ? "button" : "select"); if (!x || !b) return; x.at = Date.now(); if (e.type === "click") x.btn = b; else { x.sel = b; x.val = b.value; } } addEventListener("click", f, true); addEventListener("change", f, true); })();
 </script>
 <script>
+  // круг 58: app.js или его часть не загрузились (обрыв, смесь старых и новых файлов сразу после выкладки) — кнопки мёртвые, а страница молчала.
+  // Говорим об этом и даём «Обновить»: перечитывает файлы мимо кэша браузера. __early = null ставит app.js, когда запустился
+  (function () {
+    var el = null, bad = false, t0 = Date.now(), kk = document.documentElement.lang === "kk";
+    function on() { return !window.__early; }
+    function show(txt) {
+      if (!document.body) return;
+      if (!el) {
+        el = document.createElement("div"); el.id = "bootErr"; el.className = "site-new"; el.setAttribute("role", "alert");
+        var b = document.createElement("button"); b.type = "button"; b.className = "chip-btn"; b.textContent = kk ? "Бетті жаңарту" : "Обновить страницу";
+        b.onclick = function () {
+          var go = function () { location.reload(); }; b.disabled = true; setTimeout(go, 8000);
+          Promise.all(["app", "i18n", "estimate", "cities", "price-table", "quote-lines"].map(function (f) { return fetch("/" + f + ".js", { cache: "reload" }).then(function (r) { return r.text(); }); })).then(go, go);
+        };
+        el.appendChild(document.createElement("span")); el.appendChild(b); document.body.insertBefore(el, document.body.firstChild);
+      }
+      el.firstChild.textContent = txt + " "; document.documentElement.classList.remove("rs");
+    }
+    function fail() { if (on()) return; bad = true; show(kk ? "Бет толық жүктелмеді, түймелер жұмыс істемейді." : "Страница загрузилась не полностью, кнопки не работают."); }
+    window.__bootFail = fail;
+    addEventListener("error", function (e) { if (/\/(app|i18n|estimate|cities|price-table|quote-lines)\.js/.test(String(e.filename || ""))) fail(); });
+    var iv = setInterval(function () {
+      if (bad) { clearInterval(iv); return; }
+      if (on()) { clearInterval(iv); if (el) el.remove(); return; }
+      var f = document.getElementById("file"), ms = Date.now() - t0; // нажали или выбрали фото, а ответа нет — говорим раньше
+      if (!el && (ms > 20000 || (ms > 5000 && (window.__early.at || (f && f.files && f.files.length))))) show(kk ? "Интернет баяу, бет әлі жүктеліп жатыр." : "Интернет медленный, страница ещё загружается.");
+    }, 1000);
+  })();
+</script>
+<script>
   // ошибки JavaScript у посетителей — счётчиком в админку (до 3 за заход; адрес API как в app.js)
   (function () {
     var n = 0, api = /(\.workers\.dev|^localhost|^127\.0\.0\.1)$/.test(location.hostname) ? "" : "https://remont-ai.protemir.workers.dev";
@@ -155,7 +185,7 @@
 <div class="seg pt-city" role="radiogroup" aria-label="Қала"><button type="button" role="radio" data-city="astana" aria-checked="true">Астана</button><button type="button" role="radio" data-city="almaty" aria-checked="false">Алматы</button></div>
 <div class="pt-wrap"><table class="pt">
 <thead><tr><th scope="col">Бөлме</th><th scope="col">Эконом</th><th scope="col">Орташа</th><th scope="col">Премиум</th></tr></thead>
-<tbody><tr><th scope="row">Жатын бөлме 14 м², әрлеусіз қабырға</th><td data-label="Эконом">608 мың ₸</td><td data-label="Орташа">891 мың ₸</td><td data-label="Премиум">1,82 млн ₸</td></tr><tr><th scope="row">Қонақ бөлме 20 м², ескі жөндеу</th><td data-label="Эконом">477 мың ₸</td><td data-label="Орташа">870 мың ₸</td><td data-label="Премиум">1,87 млн ₸</td></tr><tr><th scope="row">Ас үй 9 м², ескі жөндеу</th><td data-label="Эконом">364 мың ₸</td><td data-label="Орташа">640 мың ₸</td><td data-label="Премиум">1,3 млн ₸</td></tr><tr><th scope="row">Жуынатын бөлме 4 м², әрлеусіз қабырға</th><td data-label="Эконом">459 мың ₸</td><td data-label="Орташа">655 мың ₸</td><td data-label="Премиум">1,49 млн ₸</td></tr><tr><th scope="row">Жатын бөлме 12 м², жаңарту</th><td data-label="Эконом">174 мың ₸</td><td data-label="Орташа">328 мың ₸</td><td data-label="Премиум">616 мың ₸</td></tr></tbody></table></div>
+<tbody><tr><th scope="row">Жатын бөлме 14 м², әрлеусіз қабырға</th><td data-label="Эконом">608 мың ₸</td><td data-label="Орташа">891 мың ₸</td><td data-label="Премиум">1,82 млн ₸</td></tr><tr><th scope="row">Қонақ бөлме 20 м², ескі жөндеу</th><td data-label="Эконом">477 мың ₸</td><td data-label="Орташа">878 мың ₸</td><td data-label="Премиум">1,88 млн ₸</td></tr><tr><th scope="row">Ас үй 9 м², ескі жөндеу</th><td data-label="Эконом">367 мың ₸</td><td data-label="Орташа">647 мың ₸</td><td data-label="Премиум">1,31 млн ₸</td></tr><tr><th scope="row">Жуынатын бөлме 4 м², әрлеусіз қабырға</th><td data-label="Эконом">459 мың ₸</td><td data-label="Орташа">655 мың ₸</td><td data-label="Премиум">1,49 млн ₸</td></tr><tr><th scope="row">Жатын бөлме 12 м², жаңарту</th><td data-label="Эконом">174 мың ₸</td><td data-label="Орташа">328 мың ₸</td><td data-label="Премиум">616 мың ₸</td></tr></tbody></table></div>
 <p class="muted small">Алматыда — шамамен осындай. Материал бағасы — Kaspi, 2026 ж. 21 желтоқсан; жұмыстар — бригадалар прайсының орташа бағасы. Жиыны ±15%: нақтысын өлшеуші айтады.</p><!--prices:end--></section>
     <p class="seo-links"><a id="ptMore" href="/kk/remont/" data-t="ptMore">Бөлмелер мен пәтерлер бағасы →</a> <a id="aiMore" href="/kk/remont/dizayn-interera-neyroset/" data-t="aiMore">Нейрожелімен интерьер дизайны →</a> <a id="ckMore" href="/kk/remont/priemka-remonta/" data-t="ckMore">Жөндеуді қабылдау чек-листі →</a> <a id="idxMore" href="/kk/remont/indeks-cen/" data-t="idxMore">Жөндеу бағасының индексі →</a></p>
     </details>
@@ -496,6 +526,6 @@
 
 <div class="toast" id="toast" role="status" hidden></div>
 
-<script type="module" src="/app.js" onerror="try{navigator.sendBeacon((/(\.workers\.dev|^localhost|^127\.0\.0\.1)$/.test(location.hostname)?'':'https://remont-ai.protemir.workers.dev')+'/api/event',new Blob([JSON.stringify({e:'js_error',m:'module load'})],{type:'text/plain'}))}catch(e){}"></script>
+<script type="module" src="/app.js" onerror="window.__bootFail&&__bootFail();try{navigator.sendBeacon((/(\.workers\.dev|^localhost|^127\.0\.0\.1)$/.test(location.hostname)?'':'https://remont-ai.protemir.workers.dev')+'/api/event',new Blob([JSON.stringify({e:'js_error',m:'module load'})],{type:'text/plain'}))}catch(e){}"></script>
 </body>
 </html>

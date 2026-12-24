@@ -133,8 +133,9 @@ export function estimate(inp, tier, P) {
   // --- демонтаж: старая отделка снимается там, где кладём новую; вывоз мусора — только если что-то сняли ---
   const apronArea = kitchen && s.apron ? Math.min(r1(Math.min(3.6, Math.max(+inp.length, +inp.width)) * 0.65), r1(g.walls)) : 0;
   let demo = 0;
-  if (c === "needs_full") demo = (s.floor ? g.floor : 0) + (s.walls ? g.walls : apronArea); // фартук входит в площадь стен
-  else if (c === "needs_cosmetic" || c === "good") demo = (s.floor ? g.floor : 0) + (s.walls && bath ? g.walls : 0) + apronArea // старую плитку перед новой снимают
+  const oldFloor = s.floor || s.screed ? g.floor : 0; // стяжка без «Пола» — старое покрытие под неё всё равно снимают (круг 58)
+  if (c === "needs_full") demo = oldFloor + (s.walls ? g.walls : apronArea); // фартук входит в площадь стен
+  else if (c === "needs_cosmetic" || c === "good") demo = oldFloor + (s.walls && bath ? g.walls : 0) + apronArea // старую плитку перед новой снимают
     + (s.walls && !bath && hasWallpaper(inp) ? Math.max(0, g.walls - apronArea) : 0); // и старые обои перед покраской или новыми обоями (walls_now из анализа фото)
   if (demo > 0) { work("demolition", demo); work("debris", 1); }
 
@@ -172,6 +173,7 @@ export function estimate(inp, tier, P) {
     let plasterShare = inp.whitebox ? 0 : c === "bare" ? 1 : c === "needs_full" ? (tier === "econ" ? 0.3 : 1) : 0;
     const plasterArea = g.walls * plasterShare;
     if (plasterArea > 0) {
+      primerArea += plasterArea; // грунт под саму штукатурку: слой до неё, дальше — под шпаклёвку и под отделку (Ceresit CT 17: «перед нанесением штукатурок», 0,1–0,2 л/м² за слой; круг 58)
       mat("plaster", plasterArea * cons("plaster", "plaster_kg_m2"), { per: "kg" });
       work("plaster_walls", plasterArea, plasterShare < 1 ? { share: plasterShare, full: r1(g.walls) } : undefined); // share: объём — допущение «часть стен», сверка сметы бригады сравнит с полной площадью
     }
@@ -345,6 +347,9 @@ const round1000 = (x) => Math.round(x / 1000) * 1000;
 // Покрытие на свежую стяжку сразу не кладут: ламинат — неделя на каждый см (45 мм ≈ 5 недель, Quick-Step), плитка — 28 дней (Ceresit CM 16);
 // в «Премиуме» быстрая смесь Topcem Pronto: ламинат через 4 дня, плитка через сутки (входит в dry). Дни календарные.
 export const SCREED_WAIT = { laminate: (t) => (t === "premium" ? 4 : 35), tile: (t) => (t === "premium" ? 0 : 28) };
+// Шпаклёвка, плитка и гидроизоляция — по сухой штукатурке: гипсовая при 10 мм сохнет около 7 суток (Knauf Rotband, knauf.com/kk-KZ/p/onim/knauf-rotband-10001_0268),
+// под мастику влажность не больше 1 % (Ceresit CL 51). Стяжку заливают раньше — через dry (круг 58)
+export const PLASTER_WAIT = 7;
 const STAGES = [
   { key: "demo", work: ["demolition", "debris"], buy: [] },
   { key: "electric", work: ["electric_point", "cable_lay"], buy: ["cable"] },
@@ -393,16 +398,18 @@ export function plan(r) {
   }
   // идём по дням с дробным курсором t: короткие этапы делят день с соседними,
   // этап с сушкой (штукатурка, стяжка, шпаклёвка) заканчивается целым днём + дни сушки — следующий начинается после
-  let t = 0, poured = 0;
+  let t = 0, poured = 0, plastered = 0;
   for (const x of out) {
     const cal = !poured ? 0 : x.key === "floor" ? SCREED_WAIT.laminate(tier) : tiled && (x.key === "waterproof" || x.key === "tile") ? SCREED_WAIT.tile(tier) : 0;
-    if (cal) { // календарные дни → рабочие (6 в неделю): 35 → 30, 28 → 24
-      const ready = poured + Math.ceil((cal * 6) / 7 - 1e-9) - 1;
-      if (ready > t + 1e-9) { if (ready >= t + 1) x.wait = cal; t = ready; }
+    const pl = plastered && (["putty", "waterproof"].includes(x.key) || (x.key === "tile" && has("tile"))) ? PLASTER_WAIT : 0; // плитке только на полу стены не мешают
+    for (const [by, n, day] of [["plaster", pl, plastered], ["screed", cal, poured]]) if (n) { // календарные дни → рабочие (6 в неделю): 35 → 30, 28 → 24, 7 → 6
+      const ready = day + Math.ceil((n * 6) / 7 - 1e-9) - 1;
+      if (ready > t + 1e-9) { if (ready >= t + 1) { x.wait = n; x.waitBy = by; } t = ready; }
     }
     x.from = Math.floor(t + 1e-9) + 1;
     let end = t + x.raw;
     if (x.key === "screed" && x.works.length) poured = Math.ceil(end - 1e-9);
+    if (x.key === "plaster" && x.works.length) plastered = Math.ceil(end - 1e-9);
     if (x.dry) end = Math.ceil(end - 1e-9) + x.dry;
     x.to = Math.max(x.from, Math.ceil(end - 1e-9));
     t = x.dry ? x.to : end;
