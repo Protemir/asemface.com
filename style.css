@@ -1970,3 +1970,4 @@ details.more.sum-box .monthly { margin-top: 10px; }
   .chips#styles button img { grid-row: auto; width: 100%; height: auto; aspect-ratio: 4 / 3; }
   .chips#styles .st-n, .chips#styles .st-d, .chips#styles button:not(.drawn) .st-n { grid-column: 1; grid-row: auto; }
 }
+body.opening .upload-btn { opacity: .7; } /* фото открывается — кнопка сразу отвечает на выбор (24.12) */
