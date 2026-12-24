@@ -141,6 +141,12 @@ export function estimate(inp, tier, P) {
   // --- пол ---
   if (s.screed) { work("screed", g.floor); mat("screed_mix", g.floor * cons("screed_mix", "screed_kg_m2"), { per: "kg" }); } // стяжка — своя галочка; смесь — если она есть в базе цен (круг 46)
   const floorTile = s.floor && (bath || s.floorType === "tile");
+  // плинтус — по периметру минус двери; к ламинату и к плитке (в санузле плитка на стенах до пола — плинтуса нет)
+  const skirting = () => {
+    const skirt = Math.max(0, g.perim - (+inp.doors || 0) * 0.9) * 1.05;
+    mat("skirting", skirt, { per: "m" });
+    work("skirting_mount", skirt / 1.05);
+  };
   if (s.floor) {
     if (floorTile) {
       // плитку пола кладут вместе со стенами — работа одной строкой ниже
@@ -149,9 +155,7 @@ export function estimate(inp, tier, P) {
       if (tier !== "premium" || !/spc|кварц|винил/i.test(P.materials?.laminate?.tiers?.premium?.product || ""))
         mat("underlay", g.floor * 1.05, { per: "m2" });
       work("laminate_lay", g.floor);
-      const skirt = Math.max(0, g.perim - (+inp.doors || 0) * 0.9) * 1.05;
-      mat("skirting", skirt, { per: "m" });
-      work("skirting_mount", skirt / 1.05);
+      skirting();
     }
   }
 
@@ -221,6 +225,7 @@ export function estimate(inp, tier, P) {
     }
     mat("tile_glue", tileAll * cons("tile_glue", "glue_kg_m2"), { per: "kg" });
     mat("grout", tileAll * cons("grout", "grout_kg_m2"), { per: "kg" });
+    if (floorTile && !bath) skirting();
   }
   // санузел: под плитку пола — гидроизоляция с заходом на стены 20 см
   if (bath && floorTile && g.floor > 0) {
@@ -362,7 +367,9 @@ export function plan(r) {
     let d = 0;
     for (const l of works) d += l.id === "debris" ? 0.5 : RATE[l.id] ? l.qty / (RATE[l.id] * CARE[tier]) : 0;
     d = d / CREW[tier] + (st.fixed && (works.length || buy.length) ? st.fixed : 0);
-    out.push({ key: st.key, raw: d, dry: works.length && st.dry ? st.dry(tier) : 0, works: works.map((l) => l.id), buy });
+    // пол из плитки: ламината в этапе нет — это «Плинтус», со своей проверкой перед оплатой
+    const key = st.key === "floor" && !works.some((l) => l.id === "laminate_lay") && !buy.some((m) => m.id === "laminate") ? "skirting" : st.key;
+    out.push({ key, raw: d, dry: works.length && st.dry ? st.dry(tier) : 0, works: works.map((l) => l.id), buy });
   }
   // этап без работ (например, грунтовка при косметике без штукатурки) — его покупки к следующему этапу с работами
   for (let i = 0; i < out.length; i++) {
