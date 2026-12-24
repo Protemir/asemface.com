@@ -3685,6 +3685,7 @@ function renderPlan() {
     }).join("");
     const dk = doneKey(s), dn = isDone(done, s);
     return `<li class="pl-st${dn ? " done" : ""}"><label class="pl-done"><input type="checkbox" data-done="${esc(dk)}"${dn ? " checked" : ""} aria-label="${esc(L.planDone + ": " + (L.planSt[s.key] || s.key))}"><span>${esc(L.planDone)}</span></label><div class="pl-h"><b>${esc(L.planSt[s.key] || s.key)}</b><span class="pl-d">${esc(L.planDays(s.from, s.to))} · ${esc(String(when).replace(/(\d) /g, "$1\u00a0"))}</span></div>
+      ${s.wait ? `<p class="q pl-wait">${esc(L.planWait(s.wait))}</p>` : ""}
       ${works ? `<p class="q">${esc(works)}${s.dry ? ` · ${esc(L.planDry(s.dry))}` : ""}</p>` : ""}
       ${(() => { const pay = stagePay(r, s), ch = L.planChecks?.[s.key]; return (pay.sum > 0 ? `<p class="pl-pay">${esc(L.planPay(fmt(pay.sum)))} <span>· ${esc(L.planPayPct(pay.pct))}</span></p>` : "")
         + (ch && (s.works.length || s.key === "ceiling") ? `<details class="pl-chk" data-st="${esc(s.key)}"${openChk.has(s.key) ? " open" : ""}><summary>${esc(L.planChk)}</summary><ul>${ch.map((c) => `<li>${esc(c)}</li>`).join("")}</ul></details>` : ""); })()}
@@ -3717,7 +3718,7 @@ function progressOf(p, start) {
   const ok = p.stages.filter((s) => isDone(done, s)).reduce((a, s) => a + (s.to - s.from + 1), 0);
   const n = todayWorkday(start);
   const now = n ? p.stages.find((s) => !isDone(done, s) && s.from <= n && n <= s.to) || p.stages.find((s) => !isDone(done, s) && s.from > n) : null;
-  return { pct: Math.round((ok / all) * 100), now, started: n > 0, allDone: p.stages.every((s) => isDone(done, s)) };
+  return { pct: Math.round((ok / all) * 100), now, waiting: !!(now?.wait && now.from > n), started: n > 0, allDone: p.stages.every((s) => isDone(done, s)) };
 }
 function renderProgress(p, start) {
   const L = t(), box = $("#planProg");
@@ -3725,7 +3726,7 @@ function renderProgress(p, start) {
   box.hidden = !p.stages.length || (!g.started && !any);
   if (box.hidden) return;
   $("#planBar").style.width = g.pct + "%";
-  $("#planProgText").textContent = g.allDone ? L.planAllDone : L.planProg(g.pct) + (g.now ? " · " + L.planNow(L.planSt[g.now.key] || g.now.key) : "");
+  $("#planProgText").textContent = g.allDone ? L.planAllDone : L.planProg(g.pct) + (g.now ? " · " + L.planNow(g.waiting ? L.planWaitNow : L.planSt[g.now.key] || g.now.key) : "");
 }
 function welcomeBack(tries = 0) {
   if (tries < 8 && ((!S.shared && !S.results) || !toastEl().hidden)) return void setTimeout(() => welcomeBack(tries + 1), 1500);
@@ -3735,7 +3736,7 @@ function welcomeBack(tries = 0) {
   if (!g.started || g.allDone || !g.now) return;
   const L = t();
   track("welcome_back");
-  toast(L.welcomeBack(L.planSt[g.now.key] || g.now.key, g.pct), { label: L.planOpenBtn, fn: () => { $("#planBox").open = true; renderPlan(); $("#planBox").scrollIntoView({ behavior: SM(), block: "start" }); } });
+  toast(L.welcomeBack(g.waiting ? L.planWaitNow : L.planSt[g.now.key] || g.now.key, g.pct), { label: L.planOpenBtn, fn: () => { $("#planBox").open = true; renderPlan(); $("#planBox").scrollIntoView({ behavior: SM(), block: "start" }); } });
 }
 function renderPlanLeft() {
   const L = t(), r = S.results?.[S.tier];
@@ -3807,7 +3808,7 @@ function planIcs() {
     const buys = s.buy.map((m) => `${L.mat[m.id] || m.name}: ${fmtNum(m.qty)} ${matUnit(m)} — ${fmt(m.sum)}`).join("\n");
     const pay = stagePay(r, s), ch = s.works.length || s.key === "ceiling" ? L.planChecks?.[s.key] || [] : [];
     const payTxt = [pay.sum > 0 ? `${L.planPay(fmt(pay.sum))} · ${L.planPayPct(pay.pct)}` : "", ch.length ? `${L.planChk}:\n${ch.map((c) => "— " + c).join("\n")}` : ""].filter(Boolean).join("\n");
-    const desc = [works, payTxt, buys ? `${L.planBuyBy(fmtDate(from, S.lang, { year: false, dative: true }))}:\n${buys}` : ""].filter(Boolean).join("\n\n");
+    const desc = [s.wait ? L.planWait(s.wait) : "", works, payTxt, buys ? `${L.planBuyBy(fmtDate(from, S.lang, { year: false, dative: true }))}:\n${buys}` : ""].filter(Boolean).join("\n\n");
     // рабочие дни этапа подряд, без воскресений
     const runs = [];
     for (let n = Math.floor(s.from); n <= Math.max(Math.floor(s.from), Math.ceil(s.to)); n++) {

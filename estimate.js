@@ -342,6 +342,9 @@ const round1000 = (x) => Math.round(x / 1000) * 1000;
 
 // ---------- план по дням: этапы в порядке работ, что купить к каждому этапу ----------
 // Длительность этапов — по выработке RATE; r.days = plan().total (одно число везде).
+// Покрытие на свежую стяжку сразу не кладут: ламинат — неделя на каждый см (45 мм ≈ 5 недель, Quick-Step), плитка — 28 дней (Ceresit CM 16);
+// в «Премиуме» быстрая смесь Topcem Pronto: ламинат через 4 дня, плитка через сутки (входит в dry). Дни календарные.
+export const SCREED_WAIT = { laminate: (t) => (t === "premium" ? 4 : 35), tile: (t) => (t === "premium" ? 0 : 28) };
 const STAGES = [
   { key: "demo", work: ["demolition", "debris"], buy: [] },
   { key: "electric", work: ["electric_point", "cable_lay"], buy: ["cable"] },
@@ -382,12 +385,24 @@ export function plan(r) {
     const sock = r.materials.find((m) => m.id === "socket"), el = out.find((x) => x.key === "electric");
     if (sock && el && !el.buy.includes(sock)) el.buy.push(sock);
   }
+  // пока стяжка сохнет под плитку, бригада шпаклюет — раньше гидроизоляции и плитки
+  const sc = out.findIndex((x) => x.key === "screed" && x.works.length), tiled = has("floor_tile");
+  if (sc >= 0 && tiled && SCREED_WAIT.tile(tier)) {
+    const i = out.findIndex((x) => x.key === "putty"), j = out.findIndex((x) => x.key === "waterproof" || x.key === "tile");
+    if (j > sc && i > j) out.splice(j, 0, ...out.splice(i, 1));
+  }
   // идём по дням с дробным курсором t: короткие этапы делят день с соседними,
   // этап с сушкой (штукатурка, стяжка, шпаклёвка) заканчивается целым днём + дни сушки — следующий начинается после
-  let t = 0;
+  let t = 0, poured = 0;
   for (const x of out) {
+    const cal = !poured ? 0 : x.key === "floor" ? SCREED_WAIT.laminate(tier) : tiled && (x.key === "waterproof" || x.key === "tile") ? SCREED_WAIT.tile(tier) : 0;
+    if (cal) { // календарные дни → рабочие (6 в неделю): 35 → 30, 28 → 24
+      const ready = poured + Math.ceil((cal * 6) / 7 - 1e-9) - 1;
+      if (ready > t + 1e-9) { if (ready >= t + 1) x.wait = cal; t = ready; }
+    }
     x.from = Math.floor(t + 1e-9) + 1;
     let end = t + x.raw;
+    if (x.key === "screed" && x.works.length) poured = Math.ceil(end - 1e-9);
     if (x.dry) end = Math.ceil(end - 1e-9) + x.dry;
     x.to = Math.max(x.from, Math.ceil(end - 1e-9));
     t = x.dry ? x.to : end;
