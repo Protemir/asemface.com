@@ -509,6 +509,7 @@ function haveVariants() {
   const mats = { wallFinish: cur.wallFinish, ceilingType: cur.ceilingType, floorType: cur.floorType };
   const mk = (c) => {
     const x = { ...i, condition: c }; x.scope = { ...defaultScope(x), ...mats };
+    if (c === "needs_full" && cur.screed) x.scope.screed = true; // отметил стяжку — «С нуля» её не теряет (было дешевле «Улучшить», круг 55)
     // санузел «почти новое» по умолчанию — ничего: улучшение там хотя бы потолок со светом
     haveFill(x.scope, { ...x, have: true });
     if (c !== "needs_full") { const w = gradeWeak(); if (w.length) for (const k of SCOPES) x.scope[k] = w.includes(k); }
@@ -840,6 +841,7 @@ async function loadPhoto(file, { next = false } = {}) {
   if (!blob) return toast(t().tooBig);
   lastOrphan(); // на главной после «Начать заново»/логотипа/«Назад», а картинка прошлого расчёта ещё рисовалась — дадим её сохранить (r41 №3)
   try { localStorage.removeItem(SAVE_KEY); sessionStorage.removeItem(SAVE_KEY); } catch {}
+  if (!prevPic) try { sessionStorage.removeItem(PREV_KEY); } catch {}
   if (curRender()) showPrevPic(curRender()); // картинку прошлого фото (может, купленную) можно сохранить
   // размеры, введённые рулеткой без фото, не затираем оценкой ИИ; комнату квартиры, которую правили, фото заменяет, а не добавляет вторую
   flushSaves();
@@ -1054,6 +1056,7 @@ const DRAWN_KEY = "remont:drawn";
 const drawnList = () => { try { const a = JSON.parse(localStorage.getItem(DRAWN_KEY) || "[]"); return Array.isArray(a) ? a.filter((x) => typeof x === "string") : []; } catch { return []; } };
 const drawnHas = (key) => !!S.photoSig && drawnList().includes(S.photoSig + "|" + key);
 function drawnAdd(key) { if (!S.photoSig) return; const id = S.photoSig + "|" + key, a = drawnList().filter((x) => x !== id); a.push(id); try { localStorage.setItem(DRAWN_KEY, lsJSON(a.slice(-200))); } catch {} }
+const drawTakes = () => S.rendering && !S.renderPeek && S.credit === S.renderCr;
 const noMoney = (cr) => !!cr && !(cr.credits > 0) && cr.freeLeft === 0 && cr.freeWhy !== "";
 // стиль идёт в смету: неоклассика с нуля — молдинги на стенах, как на картинке
 function setStyle(st) {
@@ -1075,7 +1078,7 @@ function orphanGo(late = null) { // late — ответ оборвался, ко
       const r = await fetch(API + "/api/render?peek=1", { method: "POST", body: o.fd, headers: admH(), signal: AbortSignal.timeout?.(30000) }); // ?peek — видно в логах и тестах: это не новое рисование
       if (r.status === 409 || r.status >= 500) { if (++n < 30) setTimeout(tick, 5000); return; }
       const j = await r.json().catch(() => ({}));
-      if (j.image) { showPrevPic(j.image, "", o.metaAt); refreshCredits(); }
+      if (j.image) { showPrevPic(j.image, o.note || "", o.metaAt); refreshCredits(); }
     } catch { if (++n < 30) setTimeout(tick, 5000); }
   };
   setTimeout(tick, 1500);
@@ -1155,7 +1158,7 @@ async function render(style, again = false, from, ok = false, peek = false) {
     renderAsk(); renderDesign(); save();
   };
   // бесплатная сейчас рисуется, оплата выключена — на вторую картинку сегодня не хватит: не ставим в очередь, которая кончится окном поверх первой картинки (24.12)
-  if (S.rendering && !ADM && !peek && noPay() && S.resumeKey !== key && (again || !drawnHas(key)) && (S.credit.freeLeft || 0) <= 1 && (S.credit.credits || 0) - (S.credit.freeLeft > 0 ? 0 : 1) <= 0 && !(!again && key === S.renderingKey && S.renderGen === S.gen)) {
+  if (S.rendering && !ADM && !peek && noPay() && S.resumeKey !== key && (again || !drawnHas(key)) && (S.credit.freeLeft || 0) + (S.credit.credits || 0) - (drawTakes() ? 1 : 0) <= 0 && !(!again && key === S.renderingKey && S.renderGen === S.gen)) {
     S.pending = null; S.payWant = { style, gen: S.gen, again, key }; backAny();
     if (!$("#pay").open) openPay("limit");
     return;
@@ -1181,7 +1184,7 @@ async function render(style, again = false, from, ok = false, peek = false) {
   // в очередь — последний нарисованный стиль: тот, что сейчас рисуется, может и не выйти
   if (S.rendering && !again && key === S.renderingKey && S.renderGen === S.gen) { S.pending = null; busy("rendering"); save(); return; }
   if (S.rendering) { S.pending = { style, again, peek, prev: S.pending ? S.pending.prev : S.renders[renderKey(prev)] ? prev : S.renderPrev ?? prev }; busy("rendering"); renderAsk(); save(); return; }
-  S.rendering = true; S.renderPrev = prev; S.renderingKey = key;
+  S.rendering = true; S.renderCr = S.credit; S.renderPeek = peek; S.renderPrev = prev; S.renderingKey = key;
   S.renderInp = { room: S.inp.room, width: S.inp.width, length: S.inp.length }; // плашка «Рисую…» — про то, что рисуется, а не про новый выбор (r41 №10)
   dropDrawToast(key); // старая ошибка над новым «Рисую…» (r41 №9)
   busy("rendering"); renderDesign(); renderAsk(); save(); // 2: перезагрузили, пока рисуется, — после перезагрузки предложим нарисовать
@@ -1351,6 +1354,7 @@ function renderAsk(scroll = false) {
   const wasHidden = el.hidden, ae = document.activeElement, keepA = el.contains(ae) ? ae.dataset?.a : null;
   const refocus = () => { const b = keepA ? el.querySelector(`[data-a="${keepA}"]${ae.dataset.v ? `[data-v="${ae.dataset.v}"]` : ""}`) : (wasHidden && (!ae || ae === document.body || ae.id === "compare")) ? el.querySelector('[data-a="go"], [data-a="retryAn"], [data-a="room"]') : null; if (b && !el.hidden) b.focus({ preventScroll: true }); };
   if ($("#retry")) $("#retry").hidden = !curRender();
+  if (S.ask?.again && S.ask.key !== renderKey()) S.ask = null;
   const pendHere = S.pending && renderKey(S.pending.style) === renderKey();
   const show = !!S.photo && !S.analyzing && !S.notRoom && !(S.notRoomMsg && !S.askAny && !S.roomOk) /* не комната — карточку покажем, когда человек сам нажмёт стиль */ && !drawingNow() && !pendHere && S.peekWhy !== renderKey() /* после F5 сначала спрашиваем сервер о готовой */ && (S.ask?.again ? S.ask.key === renderKey() : !curRender());
   el.hidden = !show; renderBad(); updateDock();
@@ -1373,8 +1377,8 @@ function renderAsk(scroll = false) {
   }
   // другая картинка сейчас рисуется за купленную — она уже занята (было «1 из 3», хотя одна списывается)
   // пока рисуется бесплатная — бесплатная тоже занята: было «бесплатно», а после «Да» — окно оплаты (r41 №6)
-  const other = S.rendering && !ADM && (S.renderingKey !== renderKey() || S.renderGen !== S.gen), fl = (cr.freeLeft || 0) - (other && cr.freeLeft > 0 ? 1 : 0);
-  const n = other && !(cr.freeLeft > 0) ? Math.max(0, n0 - 1) : n0;
+  const other = S.rendering && !ADM && (S.renderingKey !== renderKey() || S.renderGen !== S.gen), takes = other && drawTakes(), fl = (cr.freeLeft || 0) - (takes && cr.freeLeft > 0 ? 1 : 0);
+  const n = takes && !(cr.freeLeft > 0) ? Math.max(0, n0 - 1) : n0;
   // «без списания» — только условно: готовую сервер отдаст даром, если она есть (обрыв, F5); твёрдо не обещаем (r41 №4, pay №4)
   const rk = renderKey(), maybe = S.resumeKey === rk || (!S.ask?.again && drawnHas(rk) && !goneHas(rk));
   const cost = ADM ? L.askTest : maybe ? L.askMaybe : aiOutToday() ? L.askMorning /* квота на сегодня кончилась у всех — «бесплатно» было неправдой */ : fl > 0 ? L.askFree : n > 0 ? L.askBal(n) : noMoney(cr) || n0 > 0 || other ? (cr.pay?.provider === "none" ? L.askMorning : L.askPayFrom(minPackPrice())) : ""; /* оплата ещё не подключена — цену, которую нельзя заплатить, не обещаем */ // круг 45: цена из тех же пакетов, что в окне оплаты, вместо «нужна оплата»
@@ -1382,8 +1386,8 @@ function renderAsk(scroll = false) {
   const err = S.askErr && S.askErr.gen === S.gen && S.askErr.k === rk ? `<p class="ask-warn ask-err" role="alert">${escA(S.askErr.s)}</p>` : ""; // круг 45: сбой рисования — в карточке, тост закрывал «Да, нарисовать»
   const items = askItems(), keepNote = items.some(([, b]) => b === L.askKeep) ? `<p class="ask-note">${escA(L.askKeepNote)}</p>` : ""; // ИИ держит то, что хорошо видно; закрытое мебелью может додумать
   el.innerHTML = `<h3 id="askDrawH">${escA(S.ask?.again ? L.drawTitleAgain : L.drawStyleTitle ? L.drawStyleTitle(L.styles[S.style] || S.style) : L.drawTitle)}</h3>${warn}<dl>${items.filter((x, j) => j > 0 || S.ask?.again).map(([a, b]) => { const v = String(b || ""), V = v.charAt(0).toUpperCase() + v.slice(1); return `<div><dt>${escA(a)}</dt><dd>${escA(V)}</dd></div>`; }).join("")}</dl>${keepNote}${err}
-    <div class="ask-btns ask-one"><button type="button" class="primary" data-a="go">${escA(cost === L.askMorning && noPay() && !aiOutToday() ? L.wantBtn : S.ask?.again ? L.askGoAgain || L.askGo : L.askGoStyle || L.askGo)}${cost ? `<small>${escA(cost)}</small>` : ""}</button></div><button type="button" class="link ask-edit" data-a="edit">${escA(L.askEdit)}</button>`;
-  refocus();
+    <div class="ask-btns ask-one"><button type="button" class="primary" data-a="go"${cost === L.askMorning && noPay() && !aiOutToday() ? " data-want" : ""}>${escA(cost === L.askMorning && noPay() && !aiOutToday() ? L.wantBtn : S.ask?.again ? L.askGoAgain || L.askGo : L.askGoStyle || L.askGo)}${cost ? `<small>${escA(cost)}</small>` : ""}</button></div><button type="button" class="link ask-edit" data-a="edit">${escA(L.askEdit)}</button>`;
+  updateDock(); refocus();
   if (scroll && innerWidth < 1000) requestAnimationFrame(() => { const r = el.getBoundingClientRect(); const g = el.querySelector('[data-a="go"]')?.getBoundingClientRect(); if (r.bottom > innerHeight - 90 || r.top < 60) el.scrollIntoView({ behavior: SM(), block: r.height > innerHeight - 144 && g && g.bottom - r.top + 72 <= innerHeight - 8 ? "start" : "center" }); }); // боком карточка почти во весь экран: по центру её заголовок уходил под шапку (круг 53)
   // компьютер: нижней панели нет — подводим к карточке, иначе «Да, нарисовать» оказывалось под краем окна (круг 45)
   else if (scroll) requestAnimationFrame(() => { const go = el.querySelector('[data-a="go"]'), r = el.getBoundingClientRect(), g = go?.getBoundingClientRect(); if (!g || (g.bottom <= innerHeight - 12 && g.top >= 64)) return; (r.height <= innerHeight - 90 ? el : go).scrollIntoView({ behavior: SM(), block: r.height <= innerHeight - 90 ? "nearest" : "center" }); });
@@ -2363,7 +2367,7 @@ async function restore() {
     S.anNetInp = S.anNet ? JSON.stringify(S.inp) : null; // после F5 кнопка «Повторить анализ» на месте, вернётся связь — повторим сами (r44 №2)
     buildScope(); syncForm(); showIssues(); setHint();
     if (d.anPending && d.an && typeof d.an === "object") { const h = d.an.hk, ok = h && ["width", "length", "height"].every((k) => typeof h[k] === "number" && h[k] > 0); S.handKeep = ok ? (({ width, length, height }) => ({ width, length, height }))(sanitizeInp({ ...S.inp, ...h })) : null; S.haveNow = !!d.an.have; S.nextPhoto = !!d.an.next; if (S.roomId && !S.flat.some((f) => f.id === S.roomId)) S.roomId = null; }
-    if (d.anPending) { setTimeout(() => runAnalyze(), 0); return true; } // F5 посреди «Смотрю на комнату…»
+    if (d.anPending) { prevBack(); setTimeout(() => runAnalyze(), 0); return true; } // F5 посреди «Смотрю на комнату…»
     // картинки «улучшения» до круга 25 — без работ в ключе: относим их к нынешним галочкам сметы
     if (!(d.kv >= 25)) { const ws = worksSig(); if (ws) for (const k of Object.keys(S.renders)) if (/:i(?::|$)/.test(k) && !k.includes("w=")) { const nk = k + (k.endsWith(":i") ? ":" : "|") + ws; S.renders[nk] ??= S.renders[k]; } }
     // до круга 54 ключ «с нуля» считался от состояния комнаты: переносим, чтобы готовые картинки не пропали
@@ -2375,7 +2379,8 @@ async function restore() {
       if (pk && pk !== renderKey() && STYLES.includes(st)) { S.resumeKey = pk;
         if (renderKey(st) === pk && !S.renders[pk]) { S.peekWhy = pk; S.peekMsg = "peekFail"; const g0 = S.gen;
           setTimeout(() => { if (g0 !== S.gen || S.resumeKey !== pk || S.rendering || !S.photo) { if (S.peekWhy === pk) S.peekWhy = null; return; }
-            const cur = S.style; render(st, false, cur, true, true); if (cur !== st) { setStyle(cur); if (curRender()) showAfter(curRender()); else showNone(); renderAsk(true); save(); } }, 300); } } }
+            const cur = S.style; render(st, false, cur, true, true); if (cur !== st) { setStyle(cur); if (curRender()) showAfter(curRender()); else showNone(); renderAsk(true); save(); } }, 300); }
+        else if (!S.renders[pk] && d.pend.f && typeof d.pend.f === "object") { const fd = new FormData(); fd.append("photo", blob, "room.jpg"); for (const [k, v] of Object.entries(d.pend.f)) if (typeof v === "string") fd.append(k, v); orphanGo({ fd, metaAt: d.pend.metaAt, note: "drawnOldRoom" }); } } }
     if (curRender()) {
       showAfter(curRender()); if (fb2Get(FB2_N)) setTimeout(fb2Show, 2500); // перезагрузили раньше, чем успели спросить
       // F5 посреди платного «Ещё вариант»: новый вариант списан — даём забрать его без второго списания
@@ -3907,6 +3912,11 @@ function noCount(s) {
 function parseSum(v) {
   // «1 500 000 - 10%» давало 10 ₸, «миллион» — 0 (круг 54)
   { const x = String(v || ""), d = x.match(/^(.*\d.*?)\s*(?:[-–—−]|минус|скидка|жеңілдік)\s*(\d{1,2}(?:[.,]\d)?)\s*%\s*$/i); if (d) return Math.round(parseSum(d[1]) * (1 - parseFloat(d[2].replace(",", ".")) / 100)); if (/^\s*(?:один\s+|бір\s+)?(?:миллион|млн)\.?\s*(?:тенге|теңге|тг|₸)?\.?\s*$/i.test(x)) return 1e6; }
+  { // «работа 500 000 материал 300 000» — складываем; «… итого 800 000» — берём итог (круг 55)
+    const x = String(v || ""), N = "(\\d[\\d\\s\\u00a0.,]*(?:тыс[а-я]*\\.?|мың|млн|к(?![а-яё])|т(?![а-яё]))?)", W = "(?:работ[а-яё]*|жұмыс[а-яәіңғүұқөһ]*)", T = "материал[а-яәіңғүұқөһё]*", G = "[\\s:=—–-]*";
+    const it = x.match(/\d.*(?:итого|всего|барлы[ғг]ы|жиыны)\D{0,12}(\d[\s\S]*)$/i); if (it) return parseSum(it[1]);
+    if (!/только|отдельно|не вход|без\s|бөлек|тек\s|м²|м2/i.test(x)) for (const r of [W + G + N + "[^\\d]{0,12}?" + T + G + N, T + G + N + "[^\\d]{0,12}?" + W + G + N, "^\\D*" + N + "[^\\d+%]{0,20}\\+\\s*[^\\d%]{0,20}" + N + "(?!\\s*%)"]) { const m = x.match(new RegExp(r, "i")); if (m) return parseSum(m[1]) + parseSum(m[2]); }
+  }
   const s0 = noCount(String(v || "").toLowerCase()).replace(/\s|\u00a0/g, "");
   // «₸», «тг.», точка после «тыс.»/«млн.» мешали найти диапазон: «от 500 тыс. до 700 тыс.», «1 500 000 ₸ – 2 000 000 ₸»;
   // kk: «500 мыңнан 700 мыңға дейін» → «500мың-700мың»
@@ -3966,8 +3976,11 @@ function budgetPlan(B) {
   const keys = SCOPES.filter((k) => sc[k] && (k !== "apron" || S.inp.room === "kitchen"));
   const none = Object.fromEntries(SCOPES.map((k) => [k, false]));
   let best = null, min = Infinity;
+  // отложенное не должно ломать сделанное: электрика → стены и стяжка → потолок, двери, пол, фартук (круг 55)
+  const wait = (on, k) => keys.includes(k) && !on.includes(k), wet = ["bare", "needs_full"].includes(S.inp.condition); // «освежить»: без штукатурки пол и двери можно и до покраски
   for (let m = 1; m < 1 << keys.length; m++) {
     const on = keys.filter((_, i) => m & (1 << i));
+    if ((on.some((k) => k !== "electric" && k !== "screed") && wait(on, "electric")) || (on.some((k) => ["floor", "ceiling", "doors", "apron"].includes(k)) && ((wet && wait(on, "walls")) || wait(on, "screed")))) continue;
     const sum = estimate({ ...S.inp, scope: { ...sc, ...none, ...Object.fromEntries(on.map((k) => [k, true])) } }, "econ", S.prices).total;
     if (on.length === 1) min = Math.min(min, sum);
     if (sum <= B && (!best || sum > best.sum || (sum === best.sum && on.length > best.on.length))) best = { on, sum };
@@ -4049,8 +4062,8 @@ function ourLabor() {
   // часть квартиры — сравниваем со всей квартирой (бригада обычно присылает смету целиком)
   const flat = flatOn(); // ручная квартира и квартира из фото (круг 48)
   if (!flat) return { flat, labor: S.results[S.tier].labor };
-  const m = new Map();
-  for (const f of S.flat) for (const l of estimate(f.inp, S.tier, S.prices).labor) { const o = m.get(l.id); if (o) { o.qty = Math.round((o.qty + l.qty) * 10) / 10; o.sum += l.sum; } else m.set(l.id, { ...l }); }
+  const m = new Map(), full = (x) => x.full ?? x.qty;
+  for (const f of S.flat) for (const l of estimate(f.inp, S.tier, S.prices).labor) { const o = m.get(l.id); if (o) { if (o.share || l.share) { o.full = Math.round((full(o) + full(l)) * 10) / 10; o.share = o.share || l.share; } o.qty = Math.round((o.qty + l.qty) * 10) / 10; o.sum += l.sum; } else m.set(l.id, { ...l }); }
   return { flat, labor: [...m.values()] };
 }
 const plainLine = (s) => String(s).replace(/\*\*|__|`/g, "").replace(/^\s*\|/, "").replace(/\|\s*$/, "").replace(/\s*\|\s*/g, " · ").trim().replace(/^\s*(?:[-*•–—]|\d{1,3}[.)])\s+/, "").replace(/^(?:\d{1,3} · )/, "").replace(/(?: · )+/g, " · ").trim().replace(/^·\s*|\s*·$/g, "");
@@ -4059,7 +4072,7 @@ function checkQuoteLines(byUser = false) {
   if (!S.results || !S.prices) return;
   if (!txt.trim()) { out.hidden = true; return; }
   const ours = ourLabor();
-  const res = checkLines(txt, { P: S.prices, city: S.inp.city, ours: { labor: ours.labor } });
+  const res = checkLines(txt, { P: S.prices, city: S.inp.city, ours: { labor: ours.labor, floor: ours.flat ? flatArea() : S.results[S.tier].geo?.floor } });
   const items = res.rows.filter((r) => r.kind === "labor" || r.kind === "mat" || r.kind === "unknown");
   if (!res.found) { out.hidden = false; out.className = "quote-out ql-out bad"; out.textContent = L.qlEmpty; if (byUser) track("quote_lines"); return; }
   const U = L.qlUnits, unitTxt = (u) => U[u] ?? "";
@@ -4156,9 +4169,9 @@ function updateDock() {
   const go = asking && $('#askDraw [data-a="go"]').getBoundingClientRect();
   askVisible = !!go && go.bottom > 0 && go.top < innerHeight - 76;
   const on = !!r && r.total > 0 && !S.analyzing /* новое фото ещё смотрим — на плашке была бы смета прошлой комнаты (круг 53) */ && !$("#work").hidden && !actionsVisible && !(asking && askVisible) && !(S.shared && S.askLink && !S.ownLink && !S.example) && !(S.flatAsk && inFlat()); // родственнику по «Спросить близких» мастер не нужен — он выбирает вариант (круг 44)
-  const lead = $("#dockLead");
-  if (asking !== lead.classList.contains("draw")) { lead.classList.toggle("draw", asking); lead.textContent = asking ? t().dockDraw : (lead.dataset.lead || t().dockLead); }
-  else if (asking && lead.textContent !== t().dockDraw) lead.textContent = t().dockDraw; // смена языка вписывала «Отправить в WhatsApp», а кнопка рисовала (24.12)
+  const lead = $("#dockLead"), draw = asking && $('#askDraw [data-a="go"]').hasAttribute("data-want") ? t().wantBtn : t().dockDraw; // бесплатная потрачена — внизу то же «Хочу ещё картинку», а не «Нарисовать» (круг 55)
+  if (asking !== lead.classList.contains("draw")) { lead.classList.toggle("draw", asking); lead.textContent = asking ? draw : (lead.dataset.lead || t().dockLead); }
+  else if (asking && lead.textContent !== draw) lead.textContent = draw; // смена языка вписывала «Отправить в WhatsApp», а кнопка рисовала (24.12)
   $("#dock").hidden = !r;
   $("#dock").classList.toggle("on", on);
   $("#dock").inert = !on;
