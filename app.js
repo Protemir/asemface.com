@@ -815,9 +815,9 @@ function brighten(c) {
 // 24.12: пока большое фото открывалось (2 с на слабом телефоне), на экране ничего не менялось — казалось, что не загрузилось, и его выбирали ещё раз
 async function loadPhoto(file, o) {
   if (!file) return;
-  const my = (loadPhoto.n = (loadPhoto.n || 0) + 1), up = $("#uploadT"), busyOn = !file.type || /^image\//.test(file.type);
-  if (busyOn) { up.textContent = t().opening; document.body.classList.add("opening"); toast(t().opening, { ms: 60000 }); }
-  const off = () => { if (my !== loadPhoto.n) return; up.textContent = t().upload; document.body.classList.remove("opening"); if (!toastEl().hidden && toast.last?.s === t().opening) dropToast(); };
+  const my = (loadPhoto.n = (loadPhoto.n || 0) + 1), up = $("#uploadT"), say = t().opening, busyOn = !file.type || /^image\//.test(file.type);
+  if (busyOn) { up.textContent = say; document.body.classList.add("opening"); toast(say, { ms: 60000 }); }
+  const off = () => { if (my !== loadPhoto.n) return; up.textContent = t().upload; document.body.classList.remove("opening"); if (!toastEl().hidden && toast.last?.s === say) dropToast(); };
   loadPhoto.off = off;
   try { return await openPhoto(file, o); } finally { off(); }
 }
@@ -909,7 +909,7 @@ async function runAnalyze() {
   if (gen !== S.gen) return; // пока смотрели, человек выбрал другое фото (у него свой анализ)
   S.analyzing = false;
   setFormWait(false);
-  S.guess = S.manual || S.notRoom ? rawKey(S.inp) : null; S.rawNew = true;
+  S.guess = S.manual || S.notRoom ? rawKey(S.inp) : null; S.rawNew = rawKey(S.inp); // сразу, а не при записи: правку в первые 1,5 с принимали за ответ ИИ, и то же фото её затирало (круг 59)
   recalc();
   track("estimate");
   save();
@@ -981,10 +981,10 @@ async function analyze() {
   try {
     if (SRC0) fd.append("src", SRC0);
     fd.append("device", deviceId()); // с купленными картинками лимит анализов по устройству, а не по IP
-    let r;
+    let r; const t0 = Date.now(), late = () => Date.now() - t0 > 20000; // долго думал и сорвался — сами не повторяем: ждать пришлось бы почти 3 минуты (круг 59)
     for (let i = 0; ; i++) { // связь моргнула или сервер ответил сбоем — один раз повторяем сами (24.12)
-      try { r = await fetch(API + "/api/analyze", { method: "POST", body: fd, headers: admH(), signal: AbortSignal.timeout?.(90000) }); if (r.status < 500 || i) break; }
-      catch (e) { if (i || e?.name !== "TypeError" || !navigator.onLine) throw e; }
+      try { r = await fetch(API + "/api/analyze", { method: "POST", body: fd, headers: admH(), signal: AbortSignal.timeout?.(90000) }); if (r.status < 500 || i || late()) break; }
+      catch (e) { if (i || late() || e?.name !== "TypeError" || !navigator.onLine) throw e; }
       await new Promise((ok) => setTimeout(ok, 1500));
       if (gen !== S.gen) return;
     }
@@ -2381,14 +2381,14 @@ function save() {
     if (S.analyzing || S.noSave) return;
     S.savedAt = Date.now();
     // смета без фото тоже переживает перезагрузку (только поля, без картинок)
-    if (!S.photo && S.manualMode) { try { localStorage.setItem(SAVE_KEY, lsJSON({ v: 1, at: Date.now(), manualMode: true, inp: S.inp, tier: S.tier, roomId: S.roomId, flatEdit: S.flatEdit || null, saveId: S.saveId || null, recOff: !!S.recOff, flatAsk: !!S.flatAsk, handDims: !!S.handDims, cityFrom: S.cityFrom || null })); } catch { if (!S.fullWarned) { S.fullWarned = true; toast(t().storageFull, { ms: 12000 }); } } return; }
+    if (!S.photo && S.manualMode) { try { localStorage.setItem(SAVE_KEY, lsJSON({ v: 1, at: Date.now(), manualMode: true, inp: S.inp, tier: S.tier, roomId: S.roomId, flatEdit: S.flatEdit || null, saveId: S.saveId || null, recOff: S.recOff || null, flatAsk: !!S.flatAsk, handDims: !!S.handDims, cityFrom: S.cityFrom || null })); } catch { if (!S.fullWarned) { S.fullWarned = true; toast(t().storageFull, { ms: 12000 }); } } return; }
     if (!S.photo) return;
     try {
       // фото перекодируем один раз на снимок, а не на каждое изменение размеров
       const ph = S.photo; const photo = ph.data ||= await blobToData(ph.blob);
       if (S.analyzing || S.noSave || ph !== S.photo) return; // пока кодировали — сменили фото
       const going = [S.rendering && S.renderGen === S.gen ? S.renderingKey : null, S.resumeKey].filter(Boolean), here = going.includes(renderKey());
-      const base = { v: 1, kv: 26, at: Date.now(), photo, w: ph.w, h: ph.h, inp: S.inp, tier: S.tier, style: S.style, layout: S.layout, issues: S.issues, grade: S.grade, manual: !!S.manual, anNet: !!(S.manual && S.anNet), roomOk: !!S.roomOk, roomId: S.roomId, flatEdit: S.flatEdit || null, flatSync: S.flatSync || null, saveId: S.saveId || null, recOff: !!S.recOff, guess: S.guess || null, drawing: here && !curRender(), drawAgain: here && !!curRender(),
+      const base = { v: 1, kv: 26, at: Date.now(), photo, w: ph.w, h: ph.h, inp: S.inp, tier: S.tier, style: S.style, layout: S.layout, issues: S.issues, grade: S.grade, manual: !!S.manual, anNet: !!(S.manual && S.anNet), roomOk: !!S.roomOk, roomId: S.roomId, flatEdit: S.flatEdit || null, flatSync: S.flatSync || null, saveId: S.saveId || null, recOff: S.recOff || null, guess: S.guess || null, drawing: here && !curRender(), drawAgain: here && !!curRender(),
         fl: { notRoom: !!S.notRoomMsg, askAny: !!S.askAny, cond: !!S.condHand, dims: !!S.dimsGuess, skip: !!S.gradeSkip, q: S.photoQ || "", lq: S.photoLocal || "" } }; // круг 49: предупреждения о фото и ручной выбор не теряются после F5
       // r41: запрос недорисованной картинки — забрать её после «Начать заново» → новое фото (lastOrphan); «Плохо получилось» — переживает F5; текущая нарисована — после F5 забрать с сервера, если не влезла сюда
       base.pend = S.pendFd && going.includes(S.pendFd.key) ? S.pendFd : null; // и когда на экране уже другой стиль: после F5 оплаченная картинка пропадала (круг 54)
@@ -2461,7 +2461,7 @@ async function restore() {
   try { d = JSON.parse(localStorage.getItem(SAVE_KEY) || sessionStorage.getItem(SAVE_KEY) || "null"); } catch { return false; } // sessionStorage — запас, когда память браузера полна (save)
   if (!d || d.v !== 1 || Date.now() - d.at > 14 * 864e5) return false;
   S.saveId = d.saveId && loadSaves().some((s) => s.id === d.saveId) ? d.saveId : null;
-  S.recOff = !S.saveId && (!!d.recOff || (!!d.saveId && goneId(d.saveId))); // удалили на главной или до F5
+  S.recOff = S.saveId ? null : typeof d.recOff === "string" ? d.recOff : !!d.recOff || (!!d.saveId && goneId(d.saveId)); // удалили на главной или до F5
   if (d.manualMode && d.inp) {
     Object.assign(S, { inp: sanitizeInp({ ...S.inp, ...d.inp }), tier: TIERS.includes(d.tier) ? d.tier : "mid", roomId: d.roomId || null });
     S.flatEdit = d.flatEdit && S.flat.some((f) => f.id === d.flatEdit) ? d.flatEdit : null;
@@ -2560,9 +2560,13 @@ function storeSaves(a) {
   catch { try { const d = JSON.parse(localStorage.getItem(SAVE_KEY) || "null"); if (d?.renders) { d.renders = {}; localStorage.setItem(SAVE_KEY, lsJSON(d)); } localStorage.setItem(SAVES_KEY, lsJSON(a)); } catch {} }
 }
 let savesTimer = 0, savesFullTold = 0;
-const rawKey = (i) => JSON.stringify([i.room, i.width, i.length, i.height, i.windows, i.doors, i.condition, i.scope || null, i.prices || null]);
+const rawKey = (i) => JSON.stringify([i.room, i.width, i.length, i.height, i.windows, i.doors, i.condition, i.scope || null, i.prices || null, !!i.laborOnly, +i.reserve || 0]);
+// что удалили: одна комната или вся квартира (перешли к другой комнате — это ещё не правка)
+const recKey = () => { const id = S.flatEdit || (S.photo && flatOn() ? S.roomId : null); return id && S.flat.length > 1 ? S.flat.map((f) => rawKey(f.id === id && S.flatEdit ? S.inp : f.inp)).join() : rawKey(S.inp); };
+// удалённая не возвращается сама; поправили размеры или работы — это уже новая смета, её пишем: раньше правки после удаления терялись (круг 59)
+const recGone = () => { if (!S.recOff || S.saveId) return false; if (S.recOff === true) S.recOff = recKey(); if (S.recOff === recKey()) return true; S.recOff = null; return false; };
 // анализ сорвался или на фото не комната: размеры — наша догадка. Пока человек ничего не поправил, в «Мои сметы» не пишем: после второй попытки там было две (24.12)
-const recSkip = () => { const has = S.saveId && loadSaves().some((x) => x.id === S.saveId); return !has && ((S.recOff && !S.saveId) || (!!S.photo && !!S.guess && !S.roomId && !S.roomOk && !S.askAny && S.guess === rawKey(S.inp))); };
+const recSkip = () => { const has = S.saveId && loadSaves().some((x) => x.id === S.saveId); return !has && (recGone() || (!!S.photo && !!S.guess && !S.roomId && !S.roomOk && !S.askAny && S.guess === rawKey(S.inp))); };
 // то же фото загрузили ещё раз, а прошлую смету по нему не правили — это она и есть, а не вторая
 const sameRec = () => (S.photo && S.photoSig && !S.roomId && !S.flatEdit ? loadSaves().find((x) => !x.flat && !x.name && x.ph === S.photoSig && x.raw === rawKey(x.inp))?.id : 0);
 function autoSave() {
@@ -2586,7 +2590,7 @@ function writeSaves() {
     // r45 logic №2: фото поверх комнаты квартиры, а в квартиру его ещё не взяли (flatSync ≠ roomId) — на экране квартира с прежней комнатой;
     // пишем в запись её же, иначе при открытии из «Моих смет» комната молча заменялась комнатой с фото
     const fr = flat && !S.flatEdit && S.flatSync !== fe ? flat.find((f) => f.id === fe) : null;
-    const item = { id: S.saveId, at: Date.now(), name: old?.name || "", src: S.shared && S.ownLink ? S.sharedSrc || "" : old?.src || (S.shared ? S.sharedSrc || "" : ""), inp: JSON.parse(JSON.stringify(fr ? fr.inp : S.inp)), tier: S.tier, flat, total: tot, flatEdit: flat ? fe : null, ...(S.photo && S.photoSig && !flat ? { ph: S.photoSig, raw: old?.ph === S.photoSig && old.raw && !S.rawNew ? old.raw : rawKey(S.inp) } : {}) }; S.rawNew = false;
+    const item = { id: S.saveId, at: Date.now(), name: old?.name || "", src: S.shared && S.ownLink ? S.sharedSrc || "" : old?.src || (S.shared ? S.sharedSrc || "" : ""), inp: JSON.parse(JSON.stringify(fr ? fr.inp : S.inp)), tier: S.tier, flat, total: tot, flatEdit: flat ? fe : null, ...(S.photo && S.photoSig && !flat ? { ph: S.photoSig, raw: old?.ph === S.photoSig && old.raw && !S.rawNew ? old.raw : S.rawNew || rawKey(S.inp) } : {}) }; S.rawNew = null;
     // та же смета ещё раз (дважды «2-комн», та же ссылка) — без копий в списке; переименованные не трогаем
     const sig = saveSig;
     if (!old && goneSigs().includes(sig(item))) return; // эту смету удалили — без изменений не сохраняем снова
@@ -2652,7 +2656,7 @@ function openSave(id) {
   S.resumeKey = null; S.busyTry = 0;
   if (S.analyzing) { S.analyzing = false; setFormWait(false); busy(null); } // анализ прошлого фото больше не нужен
   S.pending = null; if (S.busyMode) busy(null);
-  const prev = S.flat.slice(), ps = { inp: S.inp, tier: S.tier, roomId: S.roomId, flatEdit: S.flatEdit, saveId: S.saveId };
+  const prev = S.flat.slice(), ps = { inp: S.inp, tier: S.tier, roomId: S.roomId, flatEdit: S.flatEdit, saveId: S.saveId, recOff: S.recOff };
   S.inp = JSON.parse(JSON.stringify(x.inp)); S.tier = TIERS.includes(x.tier) ? x.tier : "mid";
   S.saveId = x.id; S.recOff = null; S.roomId = null; S.flatEdit = null; S.cityFrom = S.inp.city; // город записи, а не выбранный сейчас руками (addRoom0)
   if (x.flat && x.flat.length) { S.flat = JSON.parse(JSON.stringify(x.flat)); saveFlat(); S.flatEdit = S.roomId = x.flatEdit && S.flat.some((f) => f.id === x.flatEdit) ? x.flatEdit : null; }
@@ -2691,7 +2695,7 @@ const onSavesClick = (e) => {
     const a = loadSaves(), i = a.findIndex((s) => String(s.id) === rm.dataset.sv); if (i < 0) return;
     const [gone] = a.splice(i, 1); storeSaves(a); markGone(saveSig(gone), true, gone.id);
     const wasCur = gone.id === S.saveId;
-    if (wasCur) { clearTimeout(savesTimer); savesTimer = 0; S.saveId = null; S.recOff = true; save(); } // удалили открытую — сама собой (сменил уровень, дорисовалась картинка) она не возвращается (24.12)
+    if (wasCur) { clearTimeout(savesTimer); savesTimer = 0; S.saveId = null; S.recOff = recKey(); save(); } // удалили открытую — сама собой (сменил уровень, дорисовалась картинка) она не возвращается (24.12)
     const list = e.currentTarget;
     renderSaves();
     // удалили последнюю — список скрылся; фокус на видимый соседний элемент, иначе он падал на BODY и «Вернуть» было не найти
@@ -2754,7 +2758,7 @@ function startFlat(k, c, o = null, say = "") {
   if (S.analyzing) { S.analyzing = false; setFormWait(false); busy(null); }
   const prev = S.flat.slice(), city = c || S.inp.city || "astana", t0 = Date.now();
   if (c) S.cityPicked = true;
-  const ps = { inp: S.inp, roomId: S.roomId, flatEdit: S.flatEdit, saveId: S.saveId, tier: S.tier, flatAsk: !!S.flatAsk, linkPrices: S.linkPrices, linkMaster: S.linkMaster };
+  const ps = { inp: S.inp, roomId: S.roomId, flatEdit: S.flatEdit, saveId: S.saveId, recOff: S.recOff, tier: S.tier, flatAsk: !!S.flatAsk, linkPrices: S.linkPrices, linkMaster: S.linkMaster };
   if (own && prev.length > 1 && !ps.flatEdit && S.prices) try { // квартира по фото без «правите сейчас» в «Мои сметы» не попадала (круг 45)
     const a = loadSaves(), fl = JSON.parse(JSON.stringify(prev));
     const ids = (x) => x.map((f) => f.id).join(), was = a.find((x) => x.flat && ids(x.flat) === ids(fl)), total = flatJoin(fl.map((f) => estimate(f.inp, S.tier, S.prices))).total;
@@ -5020,7 +5024,13 @@ window.addEventListener("storage", (e) => {
       const b = JSON.parse(e.newValue || "{}"); if (!b || typeof b !== "object" || Array.isArray(b)) return;
       if (e.key === BOUGHT_KEY) bought = b; else done = b;
       if ($("#planBox")?.open) renderPlan();
-    } else if (e.key === SAVES_KEY) renderSaves();
+    } else if (e.key === SAVES_KEY || e.key === GONE_KEY) {
+      // открытую здесь смету удалили в другой вкладке — эта её сама не возвращает; там нажали «Вернуть» — снова та же запись (круг 59)
+      const has = (id) => loadSaves().some((x) => x.id === id);
+      if (S.saveId && goneId(S.saveId) && !has(S.saveId)) { clearTimeout(savesTimer); savesTimer = 0; S.goneWas = S.saveId; S.saveId = null; S.recOff = recKey(); save(); }
+      else if (!S.saveId && S.recOff && S.goneWas && has(S.goneWas)) { S.saveId = S.goneWas; S.recOff = null; save(); }
+      renderSaves();
+    }
     else if (e.key === SAVE_KEY) { extSave = JSON.parse(e.newValue || "null"); pullSave(); }
   } catch {}
 });
