@@ -271,7 +271,14 @@ function dn(v) { return String(v).replace(".", ","); } // 3.7 → «3,7» в п�
 function focusHead(sel = "#work h2") { const h = [...document.querySelectorAll(sel)].find((x) => x.offsetParent); if (h) { h.setAttribute("tabindex", "-1"); h.focus({ preventScroll: true }); } }
 
 // «3 500» с чертежа — это 3500 мм: по первому числу выходило 3 м (круг 57)
-const dimNum = (x) => { const m = String(x).match(/^\s*(\d{1,2})\s(\d{3})(?!\d)/); const c = String(x).match(/^\s*(\d{1,2})\s*(?:м|m)\s*(\d{2})(?!\d)/i); /* «3м 50» — это 3,50, а не 3 (круг 58) */ return m ? +m[1] + m[2] / 1000 : c ? +c[1] + c[2] / 100 : parseFloat(String(x).replace(",", ".")); };
+// «3,,5», «3, 5», «3..5» — лишняя запятая или пробел с телефона: выходило молча 3 м (круг 63)
+const num1 = (x) => parseFloat(String(x).replace(/(\d)\s*[.,][.,\s]*(?=\d)/, "$1."));
+const dimNum = (x) => {
+  const s = String(x), m = s.match(/^\s*(\d{1,2})\s(\d{3})(?!\d)/); if (m) return +m[1] + m[2] / 1000;
+  const c = s.match(/^\s*(\d{1,2})\s*(?:м(?:етр[а-яё]*)?|m)\.?\s*(?:(\d{2})(?!\d)|(\d)\s*(?:см|cm))/i); if (c) return +c[1] + (c[2] || c[3]) / 100; // «3м 50», «3 метра 5 см» — а не 3 (круги 58, 63)
+  const g = s.match(/^\s*(\d{1,2})[\s-]+(\d{1,2})\s*(?:м\.?|m)?\s*$/i); if (g) return parseFloat(g[1] + "." + g[2]); // «3 50», «3-50», «3 5» — вместо запятой пробел
+  return num1(s);
+};
 function readForm() {
   // «340» — это сантиметры (было: молча 15 м и смета в 8 раз больше): 100…1500 делим на 100; в поле метры покажет уход из поля (focusout → syncForm).
   // Поле на каждой клавише не переписываем: «150» → «1,5», и следующий «0» дописывался к «1,5» (круг 48)
@@ -525,7 +532,8 @@ function haveVariants() {
   return {
     improve: pick === "improve" ? { ...i, scope: cur } : imp,
     cosmetic: pick === "cosmetic" ? { ...i, scope: cur } : i.haveCos && i.haveCos.room === i.room && i.haveCos.scope && typeof i.haveCos.scope === "object" ? { ...i, condition: "needs_cosmetic", scope: { ...i.haveCos.scope, ...mats } } : mk("needs_cosmetic"), // и выбор в «Освежить» не теряется
-    full: pick === "full" ? { ...i, scope: cur } : mk("needs_full"),
+    // и выбор работ в «С нуля»: посмотрел «Освежить», вернулся — снятые галочки стояли снова (круг 63)
+    full: pick === "full" ? { ...i, scope: cur } : i.haveFull && i.haveFull.room === i.room && i.haveFull.scope && typeof i.haveFull.scope === "object" ? { ...i, condition: "needs_full", scope: { ...i.haveFull.scope, ...mats, ...(cur.screed ? { screed: true } : {}) } } : mk("needs_full"),
   };
 }
 function applyVariant(v) {
@@ -545,6 +553,7 @@ function renderHave() {
   if (!on || !S.prices) return;
   if (havePick() === "improve") S.inp.haveImp = { condition: S.inp.condition, room: S.inp.room, scope: { ...defaultScope(S.inp), ...(S.inp.scope || {}) } };
   if (havePick() === "cosmetic") S.inp.haveCos = { room: S.inp.room, scope: { ...defaultScope(S.inp), ...(S.inp.scope || {}) } };
+  if (havePick() === "full") S.inp.haveFull = { room: S.inp.room, scope: { ...defaultScope(S.inp), ...(S.inp.scope || {}) } };
   const L = t(), tab = S.haveTab === "compare" ? "compare" : "improve";
   renderHavePlus(L, tab);
   for (const b of box.querySelectorAll(".have-tabs button")) { const sel = b.dataset.v === tab; b.setAttribute("aria-selected", String(sel)); b.tabIndex = sel ? 0 : -1; }
@@ -895,7 +904,7 @@ async function openPhoto(file, { next = false } = {}) {
   fb2Hide(); orphanGo(); S.gen++; S.cityHand = false; S.resumeKey = null; S.busyTry = 0; S.renders = {}; S.layout = ""; S.issues = []; S.grade = null; S.photoQ = ""; S.photoLocal = localQ || ""; S.ask = null; S.badKey = null; S.notRoomMsg = false; S.askAny = false; S.roomOk = false; S.dimsGuess = false; S.gradeSkip = false; S.pending = null; S.noAI = false; S.manual = false; S.roomId = null; S.flatSync = null; S.flatAsk = false;
   if (wasFlat && S.flat.some((f) => f.id === wasFlat)) S.roomId = wasFlat; else S.saveId = null; S.recOff = null; // фото поверх комнаты квартиры — запись, отметки и дата остаются (круг 51)
   S.haveNow = !!S.haveIntent && Date.now() - S.haveIntent < 3 * 60e3; S.haveIntent = 0;
-  S.inp.have = S.haveNow || keepHave; S.inp.haveView = "improve"; S.inp.haveDesign = null; S.inp.havePick = null; S.inp.haveImp = null; S.inp.haveCos = null; S.inp.haveScreed = null; S.inp.haveWas = null; // дизайн и выбор прошлого фото к новому не относятся
+  S.inp.have = S.haveNow || keepHave; S.inp.haveView = "improve"; S.inp.haveDesign = null; S.inp.havePick = null; S.inp.haveImp = null; S.inp.haveCos = null; S.inp.haveFull = null; S.inp.haveScreed = null; S.inp.haveWas = null; // дизайн и выбор прошлого фото к новому не относятся
   if (S.haveNow) S.haveTab = "improve";
   renderGrade(); renderView(); if (S.results) renderHave(); // пока идёт анализ, переключатель и варианты не показывают выбор прошлого фото
   resetRoomExtras();
@@ -2618,7 +2627,7 @@ function writeSaves() {
   }
 }
 // служебное (что запомнено в «Улучшить», пустые поля) смету не меняет
-function cleanInp(i) { const o = { ...(i || {}) }; delete o.haveImp; delete o.haveCos; delete o.havePick; delete o.haveScreed; delete o.haveWas; if (o.prices && typeof o.prices === "object" && !Object.keys(o.prices).length) delete o.prices; for (const k of Object.keys(o)) if (o[k] == null) delete o[k]; return o; }
+function cleanInp(i) { const o = { ...(i || {}) }; delete o.haveImp; delete o.haveCos; delete o.haveFull; delete o.havePick; delete o.haveScreed; delete o.haveWas; if (o.prices && typeof o.prices === "object" && !Object.keys(o.prices).length) delete o.prices; for (const k of Object.keys(o)) if (o[k] == null) delete o[k]; return o; }
 const saveSig = (x) => JSON.stringify(x.flat ? [x.tier, x.flat.map(({ id, ...f }) => ({ ...f, inp: cleanInp(f.inp) }))] : [cleanInp(x.inp), x.tier]);
 const GONE_KEY = "remont:savesGone";
 function goneSigs() { try { const a = JSON.parse(localStorage.getItem(GONE_KEY) || "[]"); return Array.isArray(a) ? a.filter((g) => g && Date.now() - g.at < 864e5).map((g) => g.sig) : []; } catch { return []; } }
@@ -3098,7 +3107,7 @@ function openShared() {
   resetRoomExtras();
   if (svd && !S.ownLink && !S.example && svd.inp) { S.inp = JSON.parse(JSON.stringify(svd.inp)); if (TIERS.includes(svd.tier)) S.tier = svd.tier; }
   // своя ссылка: цифры — из неё, а режим «ремонт есть» в ссылку не пишется — берём из своей записи
-  else if (svd && S.ownLink && svd.inp?.have) for (const k of ["have", "haveView", "haveDesign", "havePick", "haveImp", "haveCos", "haveScreed", "haveWas"]) if (k in svd.inp) S.inp[k] = JSON.parse(JSON.stringify(svd.inp[k]));
+  else if (svd && S.ownLink && svd.inp?.have) for (const k of ["have", "haveView", "haveDesign", "havePick", "haveImp", "haveCos", "haveFull", "haveScreed", "haveWas"]) if (k in svd.inp) S.inp[k] = JSON.parse(JSON.stringify(svd.inp[k]));
   // ссылку открыли посреди анализа своего фото — анализ уже не нужен, форма должна работать
   S.cityFrom = S.inp.city; // город ссылки: «＋ Добавить» в свою квартиру не переносит её туда (круг 57)
   S.analyzing = false; setFormWait(false);
@@ -3677,7 +3686,7 @@ const untilText = (days) => t().until(fmtDate(addWorkdays(days, planStartDate())
 // ---------- знаю только площадь: делаем комнату в пропорции нынешних размеров ----------
 const areaMin = () => (S.inp.room === "bathroom" ? 1 : 2); // отдельный туалет — 1–1,5 м² (круг 57: становился 2 м²)
 function fromArea() {
-  const a = parseFloat(String($("#areaIn").value).replace(",", "."));
+  const a = num1($("#areaIn").value);
   const mw = minW(S.inp.room);
   if (!(a >= areaMin() && a <= 150)) return;
   // набирают «20» — после «2» комната уже 2 м², и пропорции брались от неё: набранное и вставленное давали разные суммы (круг 57)
@@ -4110,9 +4119,16 @@ const MLN_W = { "один": 1, "полтора": 1.5, "два": 2, "три": 3, 
 const HUN_W = { "сто": 100, "двести": 200, "триста": 300, "четыреста": 400, "пятьсот": 500, "шестьсот": 600, "семьсот": 700, "восемьсот": 800, "девятьсот": 900 };
 const MLN_RE = new RegExp("(^|[\\s:=–—-])(" + Object.keys(MLN_W).join("|") + ")[\\s-]*(?=миллион|млн)", "gi"), MLN1_RE = /(^|[^\d\s])(\s*)(?=миллион(?![а-яёәіңғүұқөһ]))/gi; // «работа миллион» — один; «пара миллионов» — не число
 const HUN_RE = new RegExp("((?:миллион|млн)[а-яё]*\\.?\\s+)(" + Object.keys(HUN_W).join("|") + ")(?![а-яё])", "gi");
+// «пятьсот тысяч», «миллион двести пятьдесят», «бес жүз мың» — тысячи словами давали «введите сумму» (круг 63)
+const NUM_W = { ...HUN_W, "один": 1, "одна": 1, "два": 2, "две": 2, "три": 3, "четыре": 4, "пять": 5, "шесть": 6, "семь": 7, "восемь": 8, "девять": 9, "десять": 10, "одиннадцать": 11, "двенадцать": 12, "тринадцать": 13, "четырнадцать": 14, "пятнадцать": 15, "шестнадцать": 16, "семнадцать": 17, "восемнадцать": 18, "девятнадцать": 19, "двадцать": 20, "тридцать": 30, "сорок": 40, "пятьдесят": 50, "шестьдесят": 60, "семьдесят": 70, "восемьдесят": 80, "девяносто": 90,
+  "бір": 1, "екі": 2, "үш": 3, "төрт": 4, "бес": 5, "алты": 6, "жеті": 7, "сегіз": 8, "тоғыз": 9, "он": 10, "жиырма": 20, "отыз": 30, "қырық": 40, "елу": 50, "алпыс": 60, "жетпіс": 70, "сексен": 80, "тоқсан": 90, "жүз": 100 };
+const NUM_1 = "(?:" + Object.keys(NUM_W).sort((a, b) => b.length - a.length).join("|") + ")", NUM_S = "(" + NUM_1 + "(?:\\s+" + NUM_1 + "){0,4})", NUM_E = "(?![а-яёәіңғүұқөһ])";
+const THOU_RE = new RegExp("(^|[^а-яёәіңғүұқөһ\\d])" + NUM_S + "\\s+(?=тысяч|тыс|тыщ|мың)", "gi"), AFT_RE = new RegExp("((?:миллион|млн)[а-яё]*\\.?\\s+)" + NUM_S + NUM_E, "gi");
+const wordN = (w) => { let n = 0; for (const k of w.toLowerCase().split(/\s+/)) { const v = NUM_W[k]; n = v === 100 && k === "жүз" && n % 10 ? n - (n % 10) + (n % 10) * 100 : n + v; } return n; };
 function wordSum(x) {
+  x = x.replace(THOU_RE, (_, b, w) => b + wordN(w) + " ");
   if (!/миллион|млн/i.test(x)) return x;
-  return x.replace(/([а-яё]+)\s+с\s+половиной\s+(?=миллион|млн)/gi, (all, w) => { const n = MLN_W[w.toLowerCase()]; return n >= 1 ? n + 0.5 + " " : all; }).replace(HUN_RE, (_, m, w) => m + HUN_W[w.toLowerCase()]).replace(MLN_RE, (_, b, w) => b + MLN_W[w.toLowerCase()] + " ").replace(MLN1_RE, "$1$2 1 ");
+  return x.replace(AFT_RE, (all, m, w) => (wordN(w) >= 100 ? m + wordN(w) : all)).replace(/([а-яё]+)\s+с\s+половиной\s+(?=миллион|млн)/gi, (all, w) => { const n = MLN_W[w.toLowerCase()]; return n >= 1 ? n + 0.5 + " " : all; }).replace(HUN_RE, (_, m, w) => m + HUN_W[w.toLowerCase()]).replace(MLN_RE, (_, b, w) => b + MLN_W[w.toLowerCase()] + " ").replace(MLN1_RE, "$1$2 1 ");
 }
 // «650к тг с материалом», «940к ₸ предоплата», «2 700 т. тг»: «к» и «т» слипались со следующим словом, и выходило 650 ₸ (круг 61).
 // «51 000 т» — это тенге; «2к», «2 к. кв» — комнаты
@@ -4123,8 +4139,11 @@ const noRooms = (x) => String(x || "").replace(/(^|[^\d.,])[1-9]\s*-?\s*[кk](?:
 // «900 тыс, предоплата 300 тыс» / «предоплата 30%» — это не часть цены
 const noPrepay = (x) => x.replace(/(?:предоплат[а-яё]*|аванс[а-яё]*|алдын\s+ала(?:\s+төлем)?)[\s:=–—-]*\d[\d\s\u00a0.,]*(?:%|(?:тыс[а-я]*|мың|млн|миллион[а-яё]*|к(?![а-яё]))\.?)?|(\d\D{1,40}?)\d{1,3}\s*%\s*(?:предоплат[а-яё]*|аванс[а-яё]*)/gi, (all, b) => (b || "") + " ");
 function parseSum(v) {
-  v = String(v || ""); { const x = noPrepay(v); if (/\d|миллион|млн/i.test(x)) v = x; }
-  v = ktSum(wordSum(noRooms(v)));
+  // «60 м², 900 тыс» — площадь прибавлялась к сумме; «3 ляма», «500 косарей» — миллионы и тысячи (круг 63)
+  v = String(v || "").replace(M2_RE, (all, n, u) => { const a = n ? parseFloat(n.replace(/[\s\u00a0]/g, "").replace(",", ".")) : NaN; return a > 0 && a <= 500 && !/^(?:за|per|\/)/i.test(u) ? " " : all; })
+    .replace(/(^|[^а-яё])(?:лям|лимон)[а-яё]{0,3}(?![а-яё])/gi, "$1 миллион").replace(/(^|[^а-яё])косар[а-яё]{1,3}(?![а-яё])/gi, "$1 тыс");
+  { const x = noPrepay(v); if (/\d|миллион|млн/i.test(x)) v = x; }
+  v = ktSum(wordSum(noRooms(v.replace(/(\d)\s*(?:\.{2,3}|…)\s*(?=\d)/g, "$1–"))));
   // «1 500 000 - 10%» давало 10 ₸, «миллион» — 0 (круг 54)
   { const x = String(v || ""), d = x.match(/^(.*\d.*?)\s*(?:[-–—−]|минус|скидка|жеңілдік)\s*(\d{1,2}(?:[.,]\d)?)\s*%\s*$/i); if (d) return Math.round(parseSum(d[1]) * (1 - parseFloat(d[2].replace(",", ".")) / 100)); if (/^\s*(?:один\s+|бір\s+)?(?:миллион|млн)\.?\s*(?:тенге|теңге|тг|₸)?\.?\s*$/i.test(x)) return 1e6; }
   { // «работа 500 000 материал 300 000» — складываем; «… итого 800 000» — берём итог (круг 55)
@@ -4135,10 +4154,10 @@ function parseSum(v) {
   const s0 = noCount(String(v || "").toLowerCase()).replace(/\s|\u00a0/g, "");
   // «₸», «тг.», точка после «тыс.»/«млн.» мешали найти диапазон: «от 500 тыс. до 700 тыс.», «1 500 000 ₸ – 2 000 000 ₸»;
   // kk: «500 мыңнан 700 мыңға дейін» → «500мың-700мың»
-  const s = s0.replace(/₸|тенге|теңге|тг\.?|kzt/g, "").replace(/тыщ[а-яё]*/g, "тыс").replace(/(\d)['’`](?=\d{3}(?!\d))/g, "$1").replace(/(тыс|тысяч[а-яё]*|млн|миллион[а-яё]*|мың)\./g, "$1")
+  const s = s0.replace(/\.{2,3}|…/g, "–").replace(/(?:₸|тенге|теңге|тг|kzt)\.?/g, "").replace(/тыщ[а-яё]*/g, "тыс").replace(/(\d)['’`](?=\d{3}(?!\d))/g, "$1").replace(/(тыс|тысяч[а-яё]*|млн|миллион[а-яё]*|мың)\./g, "$1")
     .replace(/-?(?:ға|ге|қа|ке)?дейін/g, "").replace(/(\d|мың|млн)-?(?:нан|нен|дан|ден|тан|тен)(?=\d)/g, "$1-");
   // диапазон: верхняя граница; «500–700 тыс» — единица от второго числа
-  const parts = s.replace(/(\d|[a-zа-яёәіңғүұқөһ])(?:–|—|-|\.\.|до)(?=\d)/g, "$1\u0000").split("\u0000");
+  const parts = s.replace(/(\d|[a-zа-яёәіңғүұқөһ])(?:–|—|-|до)(?=\d)/g, "$1\u0000").split("\u0000");
   if (parts.length > 1) {
     const last = parts[parts.length - 1], unit = last.match(/[a-zа-яёәіңғүұқөһ]+$/)?.[0] || "";
     return parseSum1(last) || parseSum1(parts[parts.length - 2] + unit);
@@ -4155,7 +4174,7 @@ function parseSum1(s) {
   }
   // первое число строки: цифры из «м2», «2 бригады» и т.п. больше не приклеиваются («35000тг/м2» было 350 002, круг 48)
   const m = s.match(/\d[\d.,]*/);
-  return m ? +m[0].replace(/[.,]\d{1,2}$/, "").replace(/\D/g, "") || 0 : 0;
+  return m ? +m[0].replace(/[.,]+$/, "").replace(/[.,]\d{1,2}$/, "").replace(/\D/g, "") || 0 : 0;
 }
 // цена «за м²» в поле сверки: «35 000 за м²», «35000 тг/м2», «от 30 до 40 тыс за квадрат», «5000 за кв.м», «шаршы метріне 30 000».
 // Единицу вырезаем (её цифра не клеится к числу); «квартира 60 м²» без «за» — это площадь, вырезаем вместе с числом. per — цена за метр
@@ -4716,7 +4735,7 @@ function bind() {
     }
     // площадь вне 2–150 м² (санузел — от 1) раньше молча игнорировалась — подтягиваем к границе, чтобы смета пересчиталась
     if (e.target.matches("#areaIn")) {
-      const a = parseFloat(String(e.target.value).replace(",", "."));
+      const a = num1(e.target.value);
       if (Number.isFinite(a) && !(a >= areaMin() && a <= 150)) { e.target.value = dn(Math.min(150, Math.max(areaMin(), a))); fromArea(); }
       else if (!Number.isFinite(a)) e.target.value = ""; // «abc» не оставляем: в поле видна подсказка с площадью, по которой считаем
     }
