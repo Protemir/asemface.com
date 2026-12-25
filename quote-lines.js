@@ -70,7 +70,7 @@ const LABOR = [
   ["plaster_walls", re("(?:plaster(?!\\s*board)|штукатур|выравнивани\\W* стен|<B>стен[ыа]?\\s+выравнив|<B>выровнять\\s+стен|<B>сыла)")],
   ["putty_walls", re("(?:putty|skim|spackl|filler|шпакл|шпатл|қабырға\\S*\\s+тегісте)")],
   ["paint_walls", re("(?:<B>painting<E>|<B>paint\\s+(?:the\\s+)?(?:walls?|ceiling)<E>|покраск|окраск|покрас|<B>красить<E>|<B>красим<E>|<B>бояу)")],
-  ["wallpaper_hang", re("(?:wallpaper|<B>обо[иея]|<B>обой<E>|<B>обоев|поклейк|тұсқағаз)")],
+  ["wallpaper_hang", re("(?:wallpaper|<B>обо[иея]|<B>обой(?:лар[а-яәіңғүұқөһ]*|ды|дың|ға|мен)?<E>|<B>обоев|поклейк|тұсқағаз)")],
   ["waterproof", re("(?:waterproof|гидроизол|гидрооқшау)")],
   ["tile_lay", re("(?:<B>til(?:e|es|ing)<E>|плитк|кафел|керамогранит)")],
   ["door_install", re("(?:<B>doors?<E>|двер|<B>есік)")],
@@ -107,6 +107,7 @@ const PACK = re("\\d\\s*(?:меш|ведр|вед|канистр|кан|руло
 
 function numbers(line) {
   let s = line.replace(/\d{16,}/g, " ");
+  if (/крас|бояу|шпа[кт]л|грунт|штукат/i.test(s)) s = s.replace(/(^|[^\d.,])\d\s*раза(?![а-яё])/gi, "$1 "); // «Покраска стен 2 раза 900 тг за м2 (41 м2)»: 2 — не объём (круг 61)
   s = s.replace(/(\d)['’`](?=\d{3}(?!\d))/g, "$1").replace(re("тыщ\\W*", "gi"), "тыс"); // «112'500», «450 тыщ» (круг 53)
   s = s.replace(re("(\\d+)\\s*(?:млн\\.?|миллион\\W*)\\s+(?:и\\s+)?(\\d{1,3})\\s*(?:тыс\\.?|тысяч\\W*|мың(?:нан|нен|ға|ге|ы|дан|ден)?<E>|к<E>)", "gi"), (m, a, b) => ` ${+a * 1e6 + +b * 1e3} `); // «1 млн 200 тыс» — одно число
   const noise = (m) => (/^[мm]/i.test(m) ? (/[3³]$/.test(m) ? " м³ " : " м² ") : " ");
@@ -238,7 +239,7 @@ const sentence = (l) => /[.!?…]\s*$|[.!?]\s+[А-ЯЁA-Z]/.test(l.replace(/\d[.
 const words = (l) => (l.match(/[A-Za-zА-Яа-яЁёӘәҒғҚқҢңӨөҰұҮүҺһІі]{2,}/g) || []).length;
 const PROSE = { test: (l) => PROSE_HARD.test(l) || (PROSE_SOFT.test(l) && (words(l) >= 6 || sentence(l))) };
 const DISC = /скидк|жеңілдік/i;
-const PO_RATE = /(?:^|[\s(])по\s*\d|(?:шт|штук|дана|компл|точ\S*|м²|м2|м\^2|кв\.?\s*м|п\.?\s*м|пог\.?\s*м)\.?\s*[×хx*]\s*(?:\d{3}|\d{1,3}\s\d{3})/i; // «× 2 слоя» — множитель, не цена
+const PO_RATE = /(?:^|[\s(])по\s*\d|(?:шт|штук|дана|компл|точ\S*|м²|м2|м\^2|кв\.?\s*м|п\.?\s*м|пог\.?\s*м|п\/м|м\/п)\.?\s*[×хx*]\s*(?:\d{3}|\d{1,3}[\s.,]\d{3})|\d\s*(?:₸|тг\.?|тенге|теңге|kzt)?\s*(?:\/|за\s+(?:1\s+|один\s+|одну\s+)?)\s*(?:[мm]\s*[2²]|кв|шт|дана|точк|пог|п\.?\/?\s*м|м\.?\/?\s*п|шаршы|ед\.|м(?![а-яё.]))/i; /* «4 шт, 4 350 ₸/шт» — цена за штуку (круг 61) */ // «× 2 слоя» — множитель, не цена
 // «Ламинат с укладкой», «покраска с материалом», «под ключ» — работа вместе с материалом: с вилкой одной работы не сравнить
 const COMBO = /(?:^|[\s(])(?:с|вместе\s+с|\+)\s*(?:укладк|установк|монтаж|материал(?!\S*\s+(?:заказчик|клиент)))|материал\S*\s+\d.*работ\S*\s+\d|работ\S*\s+\d.*материал\S*\s+\d|под\s+ключ|материал\S*\s*(?:и|\+)\s*работ|материал(?:ы)?мен|with\s+(?:install|material)|incl\S*\s+material/i;
 // одно число, и сразу за ним единица: «Ламинат 20 м2» — это объём, цены в строке нет
@@ -282,6 +283,10 @@ export function totalMatch(r) {
   const diff = Math.max(0, below, above);
   return { ok: below <= Math.max(1000, lo * tol) && above <= Math.max(1000, r.total * tol), diff: diff || Math.abs(r.total - r.linesSum), lo: lo < r.total ? lo : null };
 }
+// «22,7 м 2 по 1 650»: двойка отдельно (с телефона, из PDF) считалась объёмом — 2 м² вместо 22,7 (круг 61).
+// Не трогаем «Плинтус 3 м 2 шт», «высота 3 м 2 стены», «3 м 2,5 м» и «17 м 2 100» (это цена 2 100)
+const M2_GAP = /(\d\s*|\/\s*|(?:^|[\s;,(|])(?:за|кв\.?|шаршы)?\s*)м\s([23])(?![\d²³]|[.,]\d|\s\d{3}(?!\d)|\s*(?:%|шт|штук|дана|сло[йяеё]|раз|рет|қабат|рулон|меш|комн|бөлме|стен|окн|двер|точк|этаж|комплект))/gi;
+export const joinM2 = (x) => x.replace(M2_GAP, "$1м$2");
 export function checkLines(text, ctx) {
   const { P, city } = ctx;
   // ставки работы в городе: свои (Астана, Алматы) или Астана × коэффициент города (cities.js)
@@ -291,7 +296,7 @@ export function checkLines(text, ctx) {
   let total = null, prepay = null, totalNs = null, totalApprox = false;
   const src = String(text || "").replace(/\r/g, "").split(/\n/);
   const WA = /^\s*(?:\[\d{1,2}[.:\/]\d{1,2}[^\]\n]{0,24}\]|\d{1,2}[.\/]\d{1,2}[.\/]\d{2,4},?\s+\d{1,2}:\d{2}(?::\d{2})?\s*[-–—])\s*[^:\n]{1,60}:\s+/;
-  const raw = src.map((x) => unMd(x.replace(WA, ""))).map((x) => x.replace(/(?:https?:\/\/|www\.)\S+/gi, " ").replace(/^\s*\d{1,3}\s*[.)]?\t+(?=[^\t\d])/, "").replace(/\t+/g, " ; ").replace(/\s+/g, " ").trim());
+  const raw = src.map((x) => unMd(x.replace(WA, ""))).map((x) => x.replace(/(?:https?:\/\/|www\.)\S+/gi, " ").replace(/^\s*\d{1,3}\s*[.)]?\t+(?=[^\t\d])/, "").replace(/\t+/g, " ; ").replace(/\s+/g, " ").trim()).map(joinM2);
   const isHead = src.map((x) => /^\s*(?:#{1,6}\s|\*\*[^*\n]+\*\*\s*:?\s*$)/.test(x));
   const LBL = re("^\\s*(?:объ[её]м|кол-?во|количество|площадь|цена|расценка|стоимость|сумма|көлем\\W*|бағас\\W*|сомас\\W*|құн\\W*|volume|quantity|area|price|rate|cost)[^:]{0,20}:\\s*");
   const SUMLBL = re("^\\s*(?:стоимость|сумма|сомас\\W*|құн\\W*|cost)");
@@ -316,7 +321,7 @@ export function checkLines(text, ctx) {
   const known = (x) => LABOR.some(([, r]) => r.test(x)) || MATS.some(([, r]) => r.test(x));
   for (let i = 0; i < raw.length - 1; i++) {
     const head = raw[i].replace(/^\d{1,3}\s*[.)]\s+/, ""), nx = raw[i + 1];
-    if (head && !/\d/.test(head) && head.length <= 120 && !isHead[i] && known(head) && /^\d/.test(nx) && !/^\d{1,3}\s*[.)]\s/.test(nx) && !known(nx) && !TOTAL.test(nx) && !PREPAY.test(nx) && !TOTAL.test(head)) { raw[i + 1] = raw[i].replace(/[:\s–—-]+$/, "") + " " + nx; raw[i] = ""; }
+    if (head && !/\d/.test(head.replace(/\d\s*-?\s*(?:х\s+|ух\s+)?(?:сло[йяеё][а-яё]*|раза?|қабат[а-яәіңғүұқөһ]*|рет)(?![а-яё])/gi, "")) /* «в 2 слоя» — не объём (круг 61) */ && head.length <= 120 && !isHead[i] && known(head) && /^\d/.test(nx) && !/^\d{1,3}\s*[.)]\s/.test(nx) && !known(nx) && !TOTAL.test(nx) && !PREPAY.test(nx) && !TOTAL.test(head)) { raw[i + 1] = raw[i].replace(/[:\s–—-]+$/, "") + " " + nx; raw[i] = ""; }
   }
   // «Штукатурка стен» / «40 м2 x 2500» / «100 000» — сумма на третьей строке (круг 51: считалась ещё одной позицией)
   for (let i = 0; i < raw.length - 1; i++) {
@@ -327,7 +332,7 @@ export function checkLines(text, ctx) {
   }
   for (let i = 0; i < raw.length - 1; i++) {
     const head = raw[i].replace(/^\d{1,3}\s*[.)]\s+/, "");
-    if (head && !/тысяч|тенге|теңге/i.test(head) /* цена словами — это отдельная позиция, со следующей не склеиваем (круг 60) */ && (!/\d/.test(head) || /^[^\d]+ \d{1,2}$/.test(head)) && head.length <= 120 && new RegExp(`^[${L}]`).test(raw[i + 1]) && raw[i + 1][0] === raw[i + 1][0].toLowerCase() && raw[i + 1][0] !== raw[i + 1][0].toUpperCase()) { raw[i + 1] = raw[i] + " " + raw[i + 1]; raw[i] = ""; }
+    if (head && !/^(?:работ[аы]|материалы?|жұмыс(?:тар)?|материалдар)$/i.test(head) && !/тысяч|тенге|теңге/i.test(head) /* цена словами — это отдельная позиция, со следующей не склеиваем (круг 60) */ && (!/\d/.test(head) || /^[^\d]+ \d{1,2}$/.test(head)) && head.length <= 120 && new RegExp(`^[${L}]`).test(raw[i + 1]) && raw[i + 1][0] === raw[i + 1][0].toLowerCase() && raw[i + 1][0] !== raw[i + 1][0].toUpperCase()) { raw[i + 1] = raw[i] + " " + raw[i + 1]; raw[i] = ""; }
   }
   const heads = new Set();
   src.forEach((x, i) => { if (isHead[i] && raw[i]) heads.add(raw[i]); });
@@ -420,14 +425,14 @@ export function checkLines(text, ctx) {
     const wline = line.replace(/(?:^|\s)под\s+(?:покраск|обо|плитк|ламинат|тұсқағаз)\S*/gi, " ");
     let lab = LABOR.find(([, r]) => r.test(wline)), mat = MATS.find(([, r]) => r.test(wline));
     if (lab && /^[^а-яёәіңғүұқөһa-z]*(?:грунт|праймер|primer|астар|клей|желім|glue)/i.test(line)) lab = undefined; // и «Клей для обоев — 2 пачки» — материал, не поклейка // «Грунтовка стен 40 м2» — не покраска: своей вилки нет
-    if (lab?.[0] === "paint_walls" && /обо[иея]|обоев|тұсқағаз|wallpaper/i.test(line) && /поклей|наклей|клеить|клейк|жапсыр|hang/i.test(line)) lab = LABOR.find(([k]) => k === "wallpaper_hang");
+    if (lab?.[0] === "paint_walls" && /обо[иея]|обойлар|обоев|тұсқағаз|wallpaper/i.test(line) && /поклей|наклей|клеить|клейк|жапсыр|hang/i.test(line)) lab = LABOR.find(([k]) => k === "wallpaper_hang");
     if (lab?.[0] === "skirting_mount" && unit === "m2") lab = LABOR.find(([k, r]) => (k === "tile_lay" || k === "laminate_lay") && r.test(wline)) || lab;
     if (/подложк|астар|underlay/i.test(line) && !/(?:^|\s)(?:укладк|уклад|монтаж|настил)/i.test(line)) { if (lab?.[0] === "laminate_lay") lab = undefined; if (mat?.[0] === "laminate") mat = undefined; } // «Подложка для ламината 12 м² — 4 000» — не ламинат
     if (/клей|грунт|затирк|желім|glue|grout|primer|adhesive/i.test(line) && (/^[^а-яёәіңғүұқөһa-z]*(?:клей|грунт|затирк|желім|glue|grout|primer|adhesive)/i.test(line) || /(?:для|под)\s+(?:плит|кафел|керамогр)|\bfor\s+til/i.test(line)) && !/укладк|уклад|облицов|монтаж|\blay(?:ing)?\b/i.test(line)) { if (lab?.[0] === "tile_lay") lab = undefined; if (mat && (mat[0] === "tile" || mat[0] === "floor_tile")) mat = undefined; } // «Клей для плитки 20 м²», «Затирка 2 уп» — расходник, не плитка
     if (/входн|металлич|сейф|кіре ?беріс/i.test(line)) { if (lab?.[0] === "door_install") lab = undefined; if (mat?.[0] === "door") mat = undefined; }
     const qtyOnly = ns.length === 1 && QTY1.test(line) && (ns[0].v < 500 || (unit === "m" && ns[0].v < 1000)); // «Штукатурка 1800 м2» — это цена за м², а не 1800 м² (круг 55)
     // «Монтаж плинтуса — 800 тг/п.м., 18 п.м.»: первое число с «/ед.» — расценка, второе — объём (а не сумма 18 ₸)
-    const perPair = () => (ns.length === 2 && ns[0].v >= 50 && ns[1].v > 0 && ns[1].v < ns[0].v && /\d\s*(?:₸|тг\.?|тенге|kzt)?\s*(?:\/|за\s+(?:1\s*)?)\s*(?:м|п\.?\s*м|шт|кв|точк|ед|дана|орын)/i.test(line) ? { qty: ns[1].v, rate: ns[0].v } : null);
+    const perPair = () => (ns.length === 2 && ns[0].v >= 50 && ns[1].v > 0 && ns[1].v < ns[0].v && /\d\s*(?:₸|тг\.?|тенге|kzt)?\s*(?:\/|за\s+(?:1\s*)?)\s*(?:м|m[2²]|п[./]?\s*м|пог|шт|кв|шаршы|точк|ед|дана|орын)/i.test(line) ? { qty: ns[1].v, rate: ns[0].v } : null);
     // «3000 тг/м2 x 60 м2 = 280 000»: первой стоит цена — меняем местами, иначе при ошибке счёта выходило 3000 м² по 60 ₸ (круг 51)
     const rateFirst = () => (ns.length === 3 && ns[0].v >= 50 && RATE1.test(line) && !(ns[1].v > ns[0].v * 3) ? parseNums([ns[1], ns[0], ns[2]]) : null);
     // «Потолок 20м2*4500=90 000 со светильниками 6шт*3000=18000 итого 108 000»: цена — из первой формулы, сумма — общая (круг 56)
@@ -474,7 +479,7 @@ export function checkLines(text, ctx) {
       // демонтаж плитки дороже снятия обоев и ламината — сверяем со своей вилкой, а не со средним по всем покрытиям
       const tileDemo = lab[0] === "demolition" && /плитк|плиточн|кафел|керамогранит|\btiles?\b|tiling/i.test(line) && !/потол|ceiling|төбе/i.test(line) && P.labor?.demolition?.tile && cityRates(P.labor.demolition.tile, city); // у городов без своих цен — Астана × k (r42)
       // снятие обоев дешевле среднего «демонтажа покрытий» — у него своя вилка (15.12)
-      const wpDemo = lab[0] === "demolition" && !tileDemo && /обо[иейяю]|тұсқағаз|wallpaper/i.test(line) && !/стяжк|перегород|штукатур|бетон|кирпич/i.test(line) && P.labor?.demolition?.wallpaper && cityRates(P.labor.demolition.wallpaper, city);
+      const wpDemo = lab[0] === "demolition" && !tileDemo && /обо[иейяю]|обойлар|тұсқағаз|wallpaper/i.test(line) && !/стяжк|перегород|штукатур|бетон|кирпич/i.test(line) && P.labor?.demolition?.wallpaper && cityRates(P.labor.demolition.wallpaper, city);
       const noFork = /наливн/i.test(line) || (lab[0] === "demolition" && /плинтус|налични|skirting|baseboard/i.test(line)) || (lab[0] === "demolition" && !tileDemo && !wpDemo && /стяжк|перегород|штукатур|бетон|кирпич|screed|partition|plaster|concrete|brick/i.test(line)) || /^[^а-яёәіңғүұқөһa-z]*(?:затирк|grout|фуг)/i.test(line); // строка — сама затирка (а не «плитка с затиркой»)
       const misUnit = unit === "m" && (LABOR_UNIT[lab[0]] === "pcs" || LABOR_UNIT[lab[0]] === "lot"); // «Штробление 40 м 20 000»: вилка за точку, а тут метры
       const RW = noFork || misUnit ? null : tileDemo || wpDemo || cityRates(P.labor?.[lab[0]], city), R = ceil && RW ? { econ: Math.round(RW.econ * 1.3), mid: Math.round(RW.mid * 1.3), premium: Math.round(RW.premium * 1.3) } : RW;
