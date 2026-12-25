@@ -819,7 +819,16 @@ async function loadPhoto(file, o) {
   if (busyOn) { up.textContent = say; document.body.classList.add("opening"); toast(say, { ms: 60000 }); }
   const off = () => { if (my !== loadPhoto.n) return; up.textContent = t().upload; document.body.classList.remove("opening"); if (!toastEl().hidden && toast.last?.s === say) dropToast(); };
   loadPhoto.off = off;
-  try { return await openPhoto(file, o); } finally { off(); }
+  try { return await openPhoto(file, o); } finally { off(); pickEnd(); }
+}
+function pickEnd() { try { sessionStorage.removeItem(PICK_KEY); } catch {} }
+// телефону не хватило памяти, и пока была открыта камера, он выгрузил страницу: она открывалась заново без фото и молчала — «не грузится с первого раза» (круг 60)
+function pickLost() {
+  let at = 0; try { at = +sessionStorage.getItem(PICK_KEY) || 0; } catch {}
+  pickEnd();
+  if (!at || Date.now() - at > 15 * 60e3 || S.analyzing || document.body.classList.contains("opening")) return;
+  track("photo_lost");
+  toast(t().pickLost, { label: t().pickAgain, ms: 20000, fn: () => { if ($("#work").hidden) $("#file").click(); else if (newPhotoOk()) $("#file2").click(); } });
 }
 // фото из облака (Google Фото, iCloud) в первый миг не читается, а во второй раз открывается: читаем целиком и пробуем до трёх раз
 async function photoBytes(file, pick) {
@@ -890,7 +899,7 @@ async function openPhoto(file, { next = false } = {}) {
   if (S.haveNow) S.haveTab = "improve";
   renderGrade(); renderView(); if (S.results) renderHave(); // пока идёт анализ, переключатель и варианты не показывают выбор прошлого фото
   resetRoomExtras();
-  track("photo"); loadPhoto.off?.();
+  track("photo"); loadPhoto.off?.(); pickEnd();
   await runAnalyze();
 }
 // анализ фото → смета → первая картинка. Повтор — после обрыва сети или F5 посреди анализа
@@ -2349,6 +2358,7 @@ function printEstimate() {
 
 // ---------- последний расчёт: переживает перезагрузку и не тратит квоту на повтор ----------
 const SAVE_KEY = "remont:last";
+const PICK_KEY = "remont:pick"; // когда открыли камеру или галерею; снимаем, как только фото открылось или человек передумал
 // r44 №3: в localStorage — только ASCII. WebKit хранит строку с кириллицей как UTF-16 (вдвое тяжелее) — «Память браузера заполнена» уже на второй картинке.
 // Кириллицу пишем как \uXXXX (JSON остаётся JSON: читается обычным JSON.parse, старые записи — тоже).
 // Строка после replace в WebKit так и остаётся «широкой» (2 байта на знак), хоть знаки уже ASCII, — перегоняем через TextDecoder: выходит 1 байт на знак
@@ -4095,11 +4105,21 @@ function noCount(s) {
   }
   return out + s.slice(last);
 }
+// «полтора миллиона», «два млн», «полмиллиона», «миллион двести», «екі миллион» — сумма словами давала «введите цену» (круг 60)
+const MLN_W = { "один": 1, "полтора": 1.5, "два": 2, "три": 3, "четыре": 4, "пять": 5, "шесть": 6, "семь": 7, "восемь": 8, "девять": 9, "десять": 10, "бір жарым": 1.5, "бір": 1, "екі жарым": 2.5, "екі": 2, "үш": 3, "төрт": 4, "бес": 5, "алты": 6, "жеті": 7, "сегіз": 8, "тоғыз": 9, "он": 10, "жарты": 0.5, "пол": 0.5 };
+const HUN_W = { "сто": 100, "двести": 200, "триста": 300, "четыреста": 400, "пятьсот": 500, "шестьсот": 600, "семьсот": 700, "восемьсот": 800, "девятьсот": 900 };
+const MLN_RE = new RegExp("(^|[\\s:=–—-])(" + Object.keys(MLN_W).join("|") + ")[\\s-]*(?=миллион|млн)", "gi"), MLN1_RE = /(^|[^\d\s])(\s*)(?=миллион(?![а-яёәіңғүұқөһ]))/gi; // «работа миллион» — один; «пара миллионов» — не число
+const HUN_RE = new RegExp("((?:миллион|млн)[а-яё]*\\.?\\s+)(" + Object.keys(HUN_W).join("|") + ")(?![а-яё])", "gi");
+function wordSum(x) {
+  if (!/миллион|млн/i.test(x)) return x;
+  return x.replace(/([а-яё]+)\s+с\s+половиной\s+(?=миллион|млн)/gi, (all, w) => { const n = MLN_W[w.toLowerCase()]; return n >= 1 ? n + 0.5 + " " : all; }).replace(HUN_RE, (_, m, w) => m + HUN_W[w.toLowerCase()]).replace(MLN_RE, (_, b, w) => b + MLN_W[w.toLowerCase()] + " ").replace(MLN1_RE, "$1$2 1 ");
+}
 function parseSum(v) {
+  v = wordSum(String(v || ""));
   // «1 500 000 - 10%» давало 10 ₸, «миллион» — 0 (круг 54)
   { const x = String(v || ""), d = x.match(/^(.*\d.*?)\s*(?:[-–—−]|минус|скидка|жеңілдік)\s*(\d{1,2}(?:[.,]\d)?)\s*%\s*$/i); if (d) return Math.round(parseSum(d[1]) * (1 - parseFloat(d[2].replace(",", ".")) / 100)); if (/^\s*(?:один\s+|бір\s+)?(?:миллион|млн)\.?\s*(?:тенге|теңге|тг|₸)?\.?\s*$/i.test(x)) return 1e6; }
   { // «работа 500 000 материал 300 000» — складываем; «… итого 800 000» — берём итог (круг 55)
-    const x = String(v || ""), N = "(\\d[\\d\\s\\u00a0.,]*(?:тыс[а-я]*\\.?|мың|млн|к(?![а-яё])|т(?![а-яё]))?)", W = "(?:работ[а-яё]*|жұмыс[а-яәіңғүұқөһ]*)", T = "материал[а-яәіңғүұқөһё]*", G = "[\\s:=—–-]*";
+    const x = String(v || ""), N = "(\\d[\\d\\s\\u00a0.,]*(?:тыс[а-я]*\\.?|мың|миллион[а-яё]*|млн|к(?![а-яё])|т(?![а-яё]))?)", W = "(?:работ[а-яё]*|жұмыс[а-яәіңғүұқөһ]*)", T = "материал[а-яәіңғүұқөһё]*", G = "[\\s:=—–-]*";
     const it = x.match(/\d.*(?:итого|всего|барлы[ғг]ы|жиыны)\D{0,12}(\d[\s\S]*)$/i); if (it) return parseSum(it[1]);
     if (!/только|отдельно|не вход|без\s|бөлек|тек\s|м²|м2/i.test(x)) for (const r of [W + G + N + "[^\\d]{0,12}?" + T + G + N, T + G + N + "[^\\d]{0,12}?" + W + G + N, "^\\D*" + N + "[^\\d+%]{0,20}\\+\\s*[^\\d%]{0,20}" + N + "(?!\\s*%)"]) { const m = x.match(new RegExp(r, "i")); if (m) return parseSum(m[1]) + parseSum(m[2]); }
   }
@@ -4409,6 +4429,12 @@ function bind() {
   $("#file4")?.closest("label")?.addEventListener("click", (e) => { if (e.target !== $("#file4") && !newPhotoOk()) e.preventDefault(); });
   if ($("#file4")) $("#file4").onchange = (e) => { loadPhoto(e.target.files[0], { next: true }); e.target.value = ""; };
   $("#file3").onchange = (e) => { loadPhoto(e.target.files[0]); e.target.value = ""; };
+  for (const el of [$("#file"), $("#file2"), $("#file3"), $("#file4")]) if (el) {
+    el.addEventListener("click", () => { try { sessionStorage.setItem(PICK_KEY, String(Date.now())); } catch {} });
+    el.addEventListener("cancel", pickEnd);
+  }
+  for (const ev of ["pointerdown", "keydown"]) addEventListener(ev, pickEnd, true); // страница жива и ей пользуются — ждать нечего
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") setTimeout(() => { if (!document.body.classList.contains("opening")) pickEnd(); }, 3000); });
   $("#addRoom").onclick = addRoom;
   if ($("#addRoom2")) $("#addRoom2").onclick = () => { addRoom(); focusHead("#flat h2"); }; // кнопка прячется — фокус не теряем
   $("#flatList").onclick = (e) => {
@@ -5088,7 +5114,7 @@ if (!openShared()) {
   if (!flatHash || (hp && !confirm(t().openConfirm))) { flatHash = null; if (wentHome) showLastBack(); else S.restoreP = restore(); } // restoreP: тост возврата с оплаты ждёт восстановления комнаты (иначе setPhoto его гасил, r41 pay №5)
 } // restore асинхронный — иначе старое фото перекрыло бы квартиру
 else if (S.linkCut) setTimeout(() => toast(t().linkCut), 400);
-Promise.resolve(S.restoreP).catch(() => {}).finally(() => requestAnimationFrame(() => document.documentElement.classList.remove("rs"))).then(orphanBack); // r46: снять крутилку — расчёт или главная уже на месте
+Promise.resolve(S.restoreP).catch(() => {}).finally(() => requestAnimationFrame(() => document.documentElement.classList.remove("rs"))).then(orphanBack).then(() => setTimeout(pickLost, 500)); // r46: снять крутилку — расчёт или главная уже на месте
 renderSaves();
 if (/^#(flat|zhk|fl)=/.test(location.hash) && (() => { try { localStorage.setItem("remont:t", "1"); localStorage.removeItem("remont:t"); return true; } catch { return false; } })()) history.replaceState(null, "", location.pathname + location.search);
 if (flatHash) try {
