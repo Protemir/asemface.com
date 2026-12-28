@@ -111,6 +111,9 @@ const TILE_CM = new Set([10, 15, 20, 25, 30, 33, 40, 45, 50, 60, 75, 80, 90, 100
 function noSize(s) {
   if (/двер|есік/i.test(s)) s = s.replace(/(^|[^\d.,])(?:[6-9]\d0?|2[01]\d0?)\s*[xх×*]\s*(?:2[01]\d0?|[6-9]\d0?)(?!\d)/gi, "$1 ");
   if (/каб[еі]л|провод|ввг|шввп|пвс|nym|сым/i.test(s)) s = s.replace(/(^|[^\d.,])[1-5](?:\s*[xх×*]\s*(?:0[.,]75|[12][.,]5)|[xх×*](?:1|4|6|10|16))(?![\d]|[.,]\d|\s*=)/gi, "$1 ");
+  if (/профил|проф\.?\s*труб|брус|рейк|уголок/i.test(s)) s = s.replace(/(^|[^\d.,])\d{2,3}\s*[xх×*]\s*\d{2,3}(?:\s*[xх×*]\s*\d(?:[.,]\d+)?)?(?![\d]|[.,]\d|\s*=|\s\d{3}(?!\d))/gi, "$1 "); // «Профиль 60х27 2 шт по 1750»
+  // «Обои 1,06х10 м 3 рул по 13500»: размер рулона — не объём (круг 65: выходило 10 м³ × 13 500)
+  if (/обо[иейя]|обойлар|тұсқағаз|рулон|wallpaper/i.test(s)) s = s.replace(/(^|[^\d.,])(?:(?:0[.,](?:53|7|70|9|92)|1[.,](?:0|00|06))\s*(?:м\s*)?[xх×*]\s*(?:10(?:[.,]05)?|15|25)|(?:10(?:[.,]05)?|15|25)\s*(?:м\s*)?[xх×*]\s*(?:0[.,](?:53|7|70|9|92)|1[.,](?:0|00|06)))(?![\d]|[.,]\d|\s*=)(?:\s*м(?![а-яё²2/]))?/gi, "$1 ");
   if (/плит|керам|кафел|мозаик|панел|фартук/i.test(s)) s = s.replace(/(^|[^\d.,])(\d{2,4})(\s*)[xх×*](\s*)(\d{2,4})(?:\s*[xх×*]\s*\d{1,2}(?:[.,]\d)?)?(?![\d]|[.,]\d|\s*=)/gi, (m, b, x, g1, g2, y, at, all) => (tileSide(x) && tileSide(y) && !((g1 || g2) && /^\s\d{3}(?!\d)/.test(all.slice(at + m.length))) ? b + " " : m));
   return s;
 }
@@ -187,6 +190,7 @@ function pickNs(ns, line) {
   if (!ns.alts?.length || tripleOk(ns, line)) return ns;
   for (const a of ns.alts.slice(0, 3)) for (const o of a.opts) {
     const list = [...ns.slice(0, a.at), ...o, ...ns.slice(a.at + a.len)];
+    if (o.length === 3 && o[0].v === 1 && o[2].v < 1000) continue; // «1 500 500» — одно число, а не 1 × 500 = 500 (круг 65)
     if (tripleOk(list, line)) return list;
   }
   return ns;
@@ -253,7 +257,7 @@ const sentence = (l) => /[.!?…]\s*$|[.!?]\s+[А-ЯЁA-Z]/.test(l.replace(/\d[.
 const words = (l) => (l.match(/[A-Za-zА-Яа-яЁёӘәҒғҚқҢңӨөҰұҮүҺһІі]{2,}/g) || []).length;
 const PROSE = { test: (l) => PROSE_HARD.test(l) || (PROSE_SOFT.test(l) && (words(l) >= 6 || sentence(l))) };
 const DISC = /скидк|жеңілдік/i;
-const PO_RATE = /(?:^|[\s(])по\s*\d|(?:шт|штук|дана|компл|точ\S*|м²|м2|м\^2|кв\.?\s*м|п\.?\s*м|пог\.?\s*м|п\/м|м\/п)\.?\s*[×хx*]\s*(?:\d{3}|\d{1,3}[\s.,]\d{3})|\d\s*(?:₸|тг\.?|тенге|теңге|kzt)?\s*(?:\/|за\s+(?:1\s+|один\s+|одну\s+)?)\s*(?:[мm]\s*[2²]|кв|шт|дана|точк|пог|п\.?\/?\s*м|м\.?\/?\s*п|шаршы|ед\.|м(?![а-яё.]))/i; /* «4 шт, 4 350 ₸/шт» — цена за штуку (круг 61) */ // «× 2 слоя» — множитель, не цена
+const PO_RATE = /(?:^|[\s(])по\s*\d|@\s*\d|(?:шт|штук|дана|компл|точ\S*|м²|м2|м\^2|кв\.?\s*м|п\.?\s*м|пог\.?\s*м|п\/м|м\/п)\.?\s*[×хx*]\s*(?:\d{3}|\d{1,3}[\s.,]\d{3})|\d\s*(?:₸|тг\.?|тенге|теңге|kzt)?\s*(?:\/|за\s+(?:1\s+|один\s+|одну\s+)?)\s*(?:[мm]\s*[2²]|кв|шт|дана|точк|пог|п\.?\/?\s*м|м\.?\/?\s*п|шаршы|ед\.|м(?![а-яё.]))/i; /* «4 шт, 4 350 ₸/шт» — цена за штуку (круг 61) */ // «× 2 слоя» — множитель, не цена
 // «Ламинат с укладкой», «покраска с материалом», «под ключ» — работа вместе с материалом: с вилкой одной работы не сравнить
 const COMBO = /(?:^|[\s(])(?:с|вместе\s+с|\+)\s*(?:укладк|установк|монтаж|материал(?!\S*\s+(?:заказчик|клиент)))|материал\S*\s+\d.*работ\S*\s+\d|работ\S*\s+\d.*материал\S*\s+\d|под\s+ключ|материал\S*\s*(?:и|\+)\s*работ|материал(?:ы)?мен|with\s+(?:install|material)|incl\S*\s+material/i;
 // одно число, и сразу за ним единица: «Ламинат 20 м2» — это объём, цены в строке нет
@@ -299,7 +303,7 @@ export function totalMatch(r) {
 }
 // «22,7 м 2 по 1 650»: двойка отдельно (с телефона, из PDF) считалась объёмом — 2 м² вместо 22,7 (круг 61).
 // Не трогаем «Плинтус 3 м 2 шт», «высота 3 м 2 стены», «3 м 2,5 м» и «17 м 2 100» (это цена 2 100)
-const M2_GAP = /(\d\s*|\/\s*|(?:^|[\s;,(|])(?:за|кв\.?|шаршы)?\s*)м\s([23])(?![\d²³]|[.,]\d|\s\d{3}(?!\d)|\s*(?:%|шт|штук|дана|сло[йяеё]|раз|рет|қабат|рулон|меш|комн|бөлме|стен|окн|двер|точк|этаж|комплект))/gi;
+const M2_GAP = /(\d\s*|\/\s*|(?:^|[\s;,(|])(?:за|кв\.?|шаршы)?\s*)м\s([23])(?![\d²³]|[.,]\d|\s\d{3}(?!\d)|\s*(?:%|шт|штук|дана|сло[йяеё]|раз|рет|қабат|рул|орам|лист|ведр|уп|меш|комн|бөлме|стен|окн|двер|точк|этаж|комплект))/gi;
 export const joinM2 = (x) => x.replace(M2_GAP, "$1м$2");
 export function checkLines(text, ctx) {
   const { P, city } = ctx;
@@ -400,7 +404,7 @@ export function checkLines(text, ctx) {
     if (/(?:^|\D)\d{4}([ -]?)\d{4}\1\d{4}\1\d{4}(?!\d)/.test(line) && !known(line)) continue; // номер карты (круг 55)
     if (total != null && !known(line) && !TOTAL.test(line) && PAYSTEP.test(line)) continue; // график оплаты под «Итого» (круг 55)
     if (RECAP.test(line) && rows.some((r) => r.kind !== "prepay")) continue; // пересказ того, что уже разобрали
-    const ns = pickNs(numbers(line), line).slice(-8); // в строке сметы больше 8 чисел не бывает; без предела перебор q×r=s зависал на мусоре
+    const ns = (TOTAL_START.test(line) && !known(line) ? numbers(line) : pickNs(numbers(line), line)).slice(-8); // в строке сметы больше 8 чисел не бывает; без предела перебор q×r=s зависал на мусоре
     if (!ns.length) continue;
     const hasItem = LABOR.some(([, r]) => r.test(line)) || MATS.some(([, r]) => r.test(line));
     const loOf = (v) => (v ? ns.find((x) => x.v === v && x.lo)?.lo : undefined);
@@ -442,7 +446,7 @@ export function checkLines(text, ctx) {
     if (lab && /^[^а-яёәіңғүұқөһa-z]*(?:грунт|праймер|primer|астар|клей|желім|glue)/i.test(line)) lab = undefined; // и «Клей для обоев — 2 пачки» — материал, не поклейка // «Грунтовка стен 40 м2» — не покраска: своей вилки нет
     if (lab?.[0] === "paint_walls" && /обо[иея]|обойлар|обоев|тұсқағаз|wallpaper/i.test(line) && /поклей|наклей|клеить|клейк|жапсыр|hang/i.test(line)) lab = LABOR.find(([k]) => k === "wallpaper_hang");
     if (lab?.[0] === "skirting_mount" && unit === "m2") lab = LABOR.find(([k, r]) => (k === "tile_lay" || k === "laminate_lay") && r.test(wline)) || lab;
-    if (/подложк|астар|underlay/i.test(line) && !/(?:^|\s)(?:укладк|уклад|монтаж|настил)/i.test(line)) { if (lab?.[0] === "laminate_lay") lab = undefined; if (mat?.[0] === "laminate") mat = undefined; } // «Подложка для ламината 12 м² — 4 000» — не ламинат
+    if (/подложк|астар|underlay/i.test(line) && !/(?:^|\s)(?:укладк|уклад|монтаж|настил)/i.test(line) && !/ламинат\S*\s*(?:\+|и|с|со|мен)\s*подлож/i.test(line)) { if (lab?.[0] === "laminate_lay") lab = undefined; if (mat?.[0] === "laminate") mat = undefined; } // «Подложка для ламината 12 м² — 4 000» — не ламинат
     if (/клей|грунт|затирк|желім|glue|grout|primer|adhesive/i.test(line) && (/^[^а-яёәіңғүұқөһa-z]*(?:клей|грунт|затирк|желім|glue|grout|primer|adhesive)/i.test(line) || /(?:для|под)\s+(?:плит|кафел|керамогр)|\bfor\s+til/i.test(line)) && !/укладк|уклад|облицов|монтаж|\blay(?:ing)?\b/i.test(line)) { if (lab?.[0] === "tile_lay") lab = undefined; if (mat && (mat[0] === "tile" || mat[0] === "floor_tile")) mat = undefined; } // «Клей для плитки 20 м²», «Затирка 2 уп» — расходник, не плитка
     if (/входн|металлич|сейф|кіре ?беріс/i.test(line)) { if (lab?.[0] === "door_install") lab = undefined; if (mat?.[0] === "door") mat = undefined; }
     const qtyOnly = ns.length === 1 && QTY1.test(line) && (ns[0].v < 500 || (unit === "m" && ns[0].v < 1000)); // «Штукатурка 1800 м2» — это цена за м², а не 1800 м² (круг 55)
@@ -463,7 +467,7 @@ export function checkLines(text, ctx) {
       const mx = Math.max(...ns.map((n) => n.v));
       // служебные строки (срок, дата, гарантия, телефон), мелкие числа, год («Смета 2026»), номера — не позиции сметы
       const qxr = ns.length === 2 && /\d\s*(?:м2|м²|кв\.?\s*м|п\.?\s*м|м|шт)?\.?\s*[xх×*]\s*\d/i.test(line) && ns[0].v * ns[1].v >= 1000 || ns.length === 2 && ns[1].v >= 50 && ns[0].v * ns[1].v >= 1000 && !SERVICE.test(line) && /\d\s*(?:м\s*[2²]|кв\.?\s*м?|п\.?\s*м|м\.?\s*\/?\s*п|пог\.?\s*м|м|шт)\.?\)?\s*(?:[-–—=:;|,]|по|за)?\s*\d{2,3}\s*(?:₸|тг\.?|тенге|т)?\s*(?:(?:\/|за\s)\s*\S+)?\s*$/i.test(line); // «Грунтовка 40 м2 х 300» — позиция на 12 000
-      if (PROSE.test(line) || SERVICE.test(line) || (mx < 1000 && !qxr) || mx >= 1e10 || (ns.length === 1 && mx >= 1990 && mx <= 2100 && !ns[0].money)) continue;
+      if (PROSE.test(line) || SERVICE.test(line) || (mx < 1000 && !qxr) || mx >= 1e10 || (ns.length === 1 && mx >= 2015 && mx <= 2040 && /(?:^|\D)20\d\d(?!\d)/.test(line) && !ns[0].money) /* «Грунтовка 2 100» — цена, а не год (круг 65) */) continue;
     }
     // «Розетки 6 шт по 2500» без глагола: если цена похожа на работу — работа
     if (kind === "labor" && mat && !verb) {
@@ -505,9 +509,9 @@ export function checkLines(text, ctx) {
       if (n.x != null) {
         if (R && n.qty) alt = pick(n, R.econ, R.premium);
         // без «за м²/за шт» в строке число выше полутора верхних цен — скорее сумма («Гидроизоляция 8000» в санузле)
-        else if (R && n.x >= R.econ * 0.3 && n.x <= R.premium * (/\/|за\s*(?:1\s*)?(?:м|шт|кв|точк)|per\s|\bа?ед\b|бірлі|үшін/i.test(line) ? 3 : 1.5)) n.rate = n.x;
+        else if (R && n.x >= R.econ * 0.3 && n.x <= R.premium * (/\/|за\s*(?:1\s*)?(?:м|шт|кв|точк)|per\s|\bа?ед\b|бірлі|үшін/i.test(line) ? 3 : 1.5)) { n.rate = n.x; if (!/\/|(?:^|[^а-яё])(?:за|по)\s*(?:\d|м|шт|кв|точк)|per\s|бірл|үшін/i.test(line)) alt = { sum: n.x, rate: 0 }; } // «Монтаж плинтуса 3 000» без объёма: цена или сумма — решит «Итого» (круг 65)
         else if (!R && n.qty && /\d\s*(?:м2|м²|кв\.?\s*м|п\.?\s*м|м|шт)?\.?\s*[xх×*]\s*\d/i.test(line)) n.rate = n.x; // без вилки: «12 м2 х 1 000» — это цена за м²
-        else if (!R && n.qty > 1 && unit) { const per = n.x / n.qty < 150; n[per ? "rate" : "sum"] = n.x; alt = per ? { sum: n.x, rate: Math.round(n.x / n.qty) } : { rate: n.x, sum: Math.round(n.x * n.qty) }; } // «Наливной пол 20м2 1500»: 75 ₸ за м² не бывает — это цена за м² (круг 53)
+        else if (!R && n.qty > 1 && unit) { const per = PO_RATE.test(line) || n.x / n.qty < 150; n[per ? "rate" : "sum"] = n.x; alt = per ? { sum: n.x, rate: Math.round(n.x / n.qty) } : { rate: n.x, sum: Math.round(n.x * n.qty) }; } // «Наливной пол 20м2 1500»: 75 ₸ за м² не бывает — это цена за м² (круг 53)
         else n.sum = n.x;
       }
       if (LABOR_UNIT[lab[0]] === "lot" && n.qty == null) n.qty = 1;
@@ -555,7 +559,7 @@ export function checkLines(text, ctx) {
       let sum = n.sum ?? null;
       if (sum == null && n.x != null) {
         if (n.qty != null) { // «Откосы 6 п.м 18 000» — скорее сумма; «… 6 п.м по 3000» — цена
-          const per = n.x < 1000 || re("(?:<B>по|<B>за)\\s*\\d").test(line);
+          const per = n.x < 1000 || re("(?:<B>по|<B>за|@)\\s*\\d").test(line);
           sum = per ? Math.round(n.qty * n.x) : n.x; alt = { sum: per ? n.x : Math.round(n.qty * n.x) };
         } else sum = n.x;
       }

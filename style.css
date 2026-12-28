@@ -828,7 +828,7 @@ details.more.mini > summary { min-height: 44px; }
 .crumbs a { color: var(--muted); }
 .lang a { display: inline-flex; align-items: center; padding: 6px 12px; min-height: 36px; border-radius: 999px; font-size: 14px; font-weight: 600; color: var(--muted); text-decoration: none; }
 .lang a[aria-current="page"] { background: var(--ink); color: var(--on-ink); }
-a.btn { text-decoration: none; display: flex; align-items: center; justify-content: center; color: inherit; }
+a.btn { text-decoration: none; display: flex; align-items: center; justify-content: center; text-align: center; color: inherit; }
 a.primary.btn { color: #fff; flex: 1.3; }
 .cta-card .row-btns { flex-wrap: wrap; }
 .cta-card .row-btns > * { min-width: min(220px, 100%); } /* 250 px: кнопка 220 при месте 218 — страница ездила вбок (круг 41) */
