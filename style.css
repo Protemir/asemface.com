@@ -1971,3 +1971,18 @@ details.more.sum-box .monthly { margin-top: 10px; }
   .chips#styles .st-n, .chips#styles .st-d, .chips#styles button:not(.drawn) .st-n { grid-column: 1; grid-row: auto; }
 }
 body.opening .upload-btn { opacity: .7; } /* фото открывается — кнопка сразу отвечает на выбор (24.12) */
+/* крупный шрифт в телефоне (130 % и больше): сумма квартиры наезжала на «Квартира · Премиум» — не помещается рядом, встаёт строкой ниже (круг 66) */
+.box-total.flat:not([hidden]) { display: flex; flex-wrap: wrap; }
+.box-total.flat span { flex: 1 1 80px; }
+.box-total.flat b { flex: 0 0 auto; max-width: 100%; white-space: normal; overflow-wrap: anywhere; } /* шрифт 200 % на 320–360: сумма вылезала за рамку */
+.box-total.flat small { flex: 1 0 100%; }
+@media (max-width: 340px) { .box-total.flat span { flex-basis: 100%; } }
+@media print { .box-total.flat:not([hidden]) { display: none !important; } }
+/* список покупок: «Штукатурк/а», «выключат/ели» — слово целиком не влезало рядом с ценой, теперь цена уходит строкой ниже (круг 66) */
+.pl-buy { display: flex; flex-wrap: wrap; }
+.pl-buy input { flex: none; margin-inline: 0 4px; }
+.pl-buy > span:not(.s) { flex: 1 1 0; min-width: min-content; max-width: calc(100% - 32px); overflow-wrap: break-word; }
+@supports (flex-basis: min-content) { .pl-buy > span:not(.s) { flex-basis: min-content; min-width: 0; } } /* шрифт 200 %: min-width сильнее max-width — «интерьерная» вылезала за край */
+.pl-buy a { overflow-wrap: break-word; }
+.pl-buy .s { margin-inline-start: auto; }
+@media (max-width: 340px) { .pl-buy .s { flex: 0 0 calc(100% - 32px); } } /* как было: цена под названием */

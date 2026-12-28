@@ -127,8 +127,9 @@ function applyLang() {
   if (document.getElementById("prevPic")) showPrevPic(); // подпись прежнего варианта — на новом языке (круг 45)
   // открытый тост — тоже на новом языке (круг 47в): ищем его текст среди строк обоих языков
   { const lt = toast.last, el = toastEl(); if (lt && !el.hidden) { const key = (v) => Object.keys(T.ru).find((k) => T.ru[k] === v || T.kk[k] === v);
-      const k = key(lt.s), kb = lt.action?.label ? key(lt.action.label) : null;
-      if (k && typeof L[k] === "string") { const b = el.querySelector("button"); el.firstChild && el.firstChild.nodeType === 3 ? (el.firstChild.textContent = L[k]) : null; lt.s = L[k];
+      const k = key(lt.s), kb = lt.action?.label ? key(lt.action.label) : null, ns = k && typeof L[k] === "string" ? L[k] : toastTr(lt.s);
+      if (!ns && !lt.action?.label && !k) dropToast();
+      if (ns) { const b = el.querySelector("button"); el.firstChild && el.firstChild.nodeType === 3 ? (el.firstChild.textContent = ns) : null; lt.s = ns;
         if (b && kb && typeof L[kb] === "string") { b.textContent = L[kb]; lt.action.label = L[kb]; } } } }
   // главная: / ↔ /kk/ (на localhost /kk/ может не быть собрана — там адрес не трогаем)
   if (!isLocal() && /^\/(index\.html)?$|^\/kk(\/(index\.html)?)?$/.test(location.pathname)) {
@@ -180,7 +181,8 @@ function applyLang() {
   renderBuy();
   renderBrand(false);
   if ($("#pay").open) renderPay();
-  if (curRender()) { $("#imgAfter").alt = L.afterAlt(L.styles[S.style]); setSlider(+$("#slider").value); }
+  if ($("#imgAfter").dataset.src) $("#imgAfter").alt = L.afterAlt(L.styles[S.style]);
+  if (curRender()) { setSlider(+$("#slider").value); }
   remark();
   // невидимые подписи — тоже на новом языке (круг 47)
   if ($("#zoomImg").getAttribute("src")) $("#zoomImg").alt = $("#zoomHold").classList.contains("on") ? L.aria?.photoBefore || L.before : L.afterAlt(L.styles[S.style]);
@@ -272,9 +274,12 @@ function focusHead(sel = "#work h2") { const h = [...document.querySelectorAll(s
 
 // «3 500» с чертежа — это 3500 мм: по первому числу выходило 3 м (круг 57)
 // «3,,5», «3, 5», «3..5» — лишняя запятая или пробел с телефона: выходило молча 3 м (круг 63)
-const num1 = (x) => parseFloat(String(x).replace(/(\d)\s*[.,][.,\s]*(?=\d)/, "$1."));
+const num1 = (x) => parseFloat(String(x).replace(/^[^\d.,]+/, "").replace(/^,/, ".").replace(/(\d)\s*[.,][.,\s]*(?=\d)/, "$1."));
 const dimNum = (x) => {
-  const s = String(x), m = s.match(/^\s*(\d{1,2})\s(\d{3})(?!\d)/); if (m) return +m[1] + m[2] / 1000;
+  // «ширина 3,5», «~3,5» — слово впереди; «90 см» было 15 м, «900 мм» — 9 м: единица написана — по ней и считаем (круг 66)
+  const s = String(x).replace(/^[^\d.,]+/, ""), u = s.match(/^(\d[\d\s]*(?:[.,]\d+)?)\s*(см|cm|сантим|мм|mm|миллим)/i); if (u) return parseFloat(u[1].replace(/\s/g, "").replace(",", ".")) / (/^[сc]/i.test(u[2]) ? 100 : 1000);
+  const h = s.match(/^(\d{1,2})\s*(?:м(?:етр[а-яё]*)?\s*)?(?:с\s+половиной|жарым|½)/i); if (h) return +h[1] + 0.5;
+  const m = s.match(/^\s*(\d{1,2})\s(\d{3})(?!\d)/); if (m) return +m[1] + m[2] / 1000;
   const c = s.match(/^\s*(\d{1,2})\s*(?:м(?:етр[а-яё]*)?|m)\.?\s*(?:(\d{2})(?!\d)|(\d)\s*(?:см|cm))/i); if (c) return +c[1] + (c[2] || c[3]) / 100; // «3м 50», «3 метра 5 см» — а не 3 (круги 58, 63)
   const g = s.match(/^\s*(\d{1,2})[\s-]+(\d{1,2})\s*(?:м\.?|m)?\s*$/i); if (g) return parseFloat(g[1] + "." + g[2]); // «3 50», «3-50», «3 5» — вместо запятой пробел
   return num1(s);
@@ -322,6 +327,7 @@ function recalc() {
 }
 
 function renderBudget() {
+  queueMicrotask(renderVia); // мастер — от открытой сметы
   const L = t();
   checkSumRender();
   { const fo = flatOn() && S.results, h = $("#budget h2"), n = $("#budgetFlatNote");
@@ -542,7 +548,7 @@ function applyVariant(v) {
   const V = haveVariants()[v], pk = havePick();
   if (v === "full" && (pk === "improve" || pk === "cosmetic")) S.inp.haveWas = pk; // откуда ушли на «С нуля»: после F5 «Улучшение» возвращало не «Освежить», а «Улучшить» — смета другая, картинка «по прежней смете» (круг 58)
   if (v !== "full") S.inp.haveWas = v === "cosmetic" ? "cosmetic" : null;
-  if (S.inp.whitebox) { S.wbWas = S.flatEdit || "one"; delete S.inp.whitebox; } // как в «Состоянии»: вернутся на голые стены — снова предчистовая
+  if (S.inp.whitebox) { S.inp.wbWas = true; delete S.inp.whitebox; } // как в «Состоянии»: вернутся на голые стены — снова предчистовая
   S.inp.condition = V.condition; S.inp.scope = V.scope;
   S.inp.havePick = v;
 }
@@ -906,7 +912,7 @@ async function openPhoto(file, { next = false } = {}) {
   const keepHave = !next && !!S.inp.have; // уже в режиме «ремонт есть» — новое фото, скорее всего, той же комнаты
   setPhoto({ blob, w, h });
   // новое фото: старые картинки и очередь рендера больше не относятся к нему
-  fb2Hide(); orphanGo(); S.gen++; S.cityHand = false; S.resumeKey = null; S.busyTry = 0; S.renders = {}; S.layout = ""; S.issues = []; S.grade = null; S.photoQ = ""; S.photoLocal = localQ || ""; S.ask = null; S.badKey = null; S.notRoomMsg = false; S.askAny = false; S.roomOk = false; S.dimsGuess = false; S.gradeSkip = false; S.pending = null; S.noAI = false; S.manual = false; S.roomId = null; S.flatSync = null; S.flatAsk = false;
+  fb2Hide(); orphanGo(); S.gen++; S.cityHand = false; S.resumeKey = null; S.peekWhy = null; S.autoAgain = null; S.busyTry = 0; S.renders = {}; S.layout = ""; S.issues = []; S.grade = null; S.photoQ = ""; S.photoLocal = localQ || ""; S.ask = null; S.badKey = null; S.notRoomMsg = false; S.askAny = false; S.roomOk = false; S.dimsGuess = false; S.gradeSkip = false; S.pending = null; S.noAI = false; S.manual = false; S.roomId = null; S.flatSync = null; S.flatAsk = false;
   if (wasFlat && S.flat.some((f) => f.id === wasFlat)) S.roomId = wasFlat; else S.saveId = null; S.recOff = null; // фото поверх комнаты квартиры — запись, отметки и дата остаются (круг 51)
   S.haveNow = !!S.haveIntent && Date.now() - S.haveIntent < 3 * 60e3; S.haveIntent = 0;
   S.inp.have = S.haveNow || keepHave; S.inp.haveView = "improve"; S.inp.haveDesign = null; S.inp.havePick = null; S.inp.haveImp = null; S.inp.haveCos = null; S.inp.haveFull = null; S.inp.haveScreed = null; S.inp.haveWas = null; // дизайн и выбор прошлого фото к новому не относятся
@@ -977,7 +983,7 @@ function setPhoto(p, restored = false) {
     let c = null; try { c = localStorage.getItem(CITY_KEY); } catch {}
     if (CITY[c]) S.inp.city = c; else if (S.geoCity) S.inp.city = S.geoCity;
     if ($("#citySel")) $("#citySel").value = cityId(S.inp.city); cityPickRender(); } }
-  if (!restored) delete S.inp.whitebox; // «предчистовая» из ЖК — не про эту комнату; после F5 / «Вернуться к расчёту» — та же комната, флаг из анализа держим (r45 logic №1)
+  if (!restored) { delete S.inp.whitebox; delete S.inp.wbWas; } // «предчистовая» из ЖК — не про эту комнату; после F5 / «Вернуться к расчёту» — та же комната, флаг из анализа держим (r45 logic №1)
   S.manualMode = false; S.flatEdit = null; S.sharedStart = null; S.sharedNoStart = false; S.openPlan = false; dropToast(); // дата из чужой ссылки с планом к своему фото не относится
   $(".visual").classList.remove("no-photo");
   setHint();
@@ -1063,6 +1069,7 @@ function showIssues() {
   if (S.gradeFocus && S.grade && !S.manual) { S.gradeFocus = false; setTimeout(() => { const g = $("#gradeBox"); if (g && !g.hidden) { g.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); g.tabIndex = -1; g.focus({ preventScroll: true }); } }, 60); }
   else if (S.manual) S.gradeFocus = false;
   const el = $("#issues");
+  if (!S.photo) { el.textContent = ""; el.hidden = true; return; } // дефекты и «размеры по фото» — только при своём фото: оставались под чужой сметой из «Моих смет» (круг 66)
   const net = netFail(); // r44 №2: анализ сорвался из-за сети — кнопка повтора стоит здесь, пока не повторили (тост на 20 с затирался и не переживал F5)
   el.textContent = S.notRoomMsg ? t().notRoom : S.manual ? (net ? t().anNoNet : t().manual) : [S.issues.length && (S.issuesLang || S.lang) === S.lang ? `${t().issues}: ${S.issues.join(" · ")}` : "", S.dimsGuess ? t().dimsGuess : "", S.gradeSkip ? t().gradeSkip : ""].filter(Boolean).join(". ");
   if (net && !$("#askDraw")?.hidden && $("#askDraw [data-a=\"retryAn\"]")) { el.textContent = ""; el.hidden = true; return; } // круг 45: повтор уже в карточке
@@ -1347,7 +1354,7 @@ async function render(style, again = false, from, ok = false, peek = false) {
           if (S.busyTry === 1) toast(t().renderBusy, { ms: 6000 });
           setTimeout(() => {
             if (gen === S.gen && S.resumeKey === key && !S.rendering && renderKey() === key) render(style, again, from, true, peek);
-            else if (S.waitKey === key) { S.waitKey = null; if (gen === S.gen && !S.rendering) { busy(null); renderAsk(); } } // выбрали другой стиль — ждать нечего, «без списания» останется
+            else if (S.waitKey === key) { S.waitKey = null; if (S.peekWhy === key) S.peekWhy = null; if (gen === S.gen && !S.rendering) { busy(null); renderAsk(); } } // выбрали другой стиль — ждать нечего, «без списания» останется
           }, 5000);
         } else toast(t().renderCut, { label: t().renderCutBtn, ms: 20000, fn: () => { S.busyTry = 0; render(style, again, from, true, peek); } });
       } else orphanGo({ fd, metaAt });
@@ -1367,7 +1374,7 @@ async function render(style, again = false, from, ok = false, peek = false) {
       wait = true; S.resumeKey = key; S.waitKey = key; S.waitGen = gen;
       setTimeout(() => {
         if (gen === S.gen && S.resumeKey === key && !S.rendering && renderKey() === key) render(style, again, from, true, peek);
-        else if (S.waitKey === key) { S.waitKey = null; if (gen === S.gen && !S.rendering) { busy(null); renderAsk(); } }
+        else if (S.waitKey === key) { S.waitKey = null; if (S.peekWhy === key) S.peekWhy = null; if (gen === S.gen && !S.rendering) { busy(null); renderAsk(); } }
       }, 3000);
       return;
     }
@@ -1391,7 +1398,8 @@ async function render(style, again = false, from, ok = false, peek = false) {
     if (renderKey() === key) { if (peek) dropDrawToast(key); else dropToast(); showAfter(j.image, true); /* peek после F5 — тост возврата с оплаты не гасим (r41 pay №5) */ if (!S.prices) setTimeout(pricesToast, 900); } // «цены не загрузились» не прячем картинкой
     else if (key.includes(":i") && renderKey().startsWith(key.split(":").slice(0, 3).join(":"))) // пока рисовали, поменяли галочки сметы — картинка за деньги не должна потеряться
       toast(JSON.stringify(S.inp.scope ?? null) === JSON.stringify(JSON.parse(was).sc) ? t().drawnOldDesign : t().drawnOld, { label: t().drawnOldBtn, ms: 20000, fn: () => { const w = JSON.parse(was); S.inp.condition = w.c; S.inp.havePick = w.p; if (w.sc) S.inp.scope = w.sc; else delete S.inp.scope; if (w.d) S.inp.haveDesign = w.d; else delete S.inp.haveDesign; buildScope(); syncForm(); recalc(); renderDesign(); renderHave(); } });
-    else if (!key.includes(":i") && renderKey(style) === key) toast(t().drawnOther(t().styles[style] || style), { label: t().drawnOtherBtn, ms: 20000, fn: () => render(style) }); // сменили стиль, пока рисовался купленный вариант (круг 45)
+    else if (renderKey(style) === key) toast(t().drawnOther(t().styles[style] || style), { label: t().drawnOtherBtn, ms: 20000, fn: () => render(style) }); // сменили стиль, пока рисовался купленный вариант (круг 45)
+    else if (S.inp.have && keyFor(style, key.includes(":i") ? "improve" : "full") === key) { const v = key.includes(":i") ? "improve" : "full"; toast(t().drawnView(v === "full" ? t().viewFull : t().viewImprove), { label: t().drawnOtherBtn, ms: 20000, fn: () => { if (S.style !== style) setStyle(style); const b = $(`#viewSeg [data-v="${v}"]`); if (b && b.getAttribute("aria-checked") !== "true") b.click(); else showCur(); } }); } // сменили «Улучшение / С нуля»
     else if (!prevImg && staleRender() !== j.image) showPrevPic(j.image, "drawnOldRoom", metaAt); // сменили комнату и т.п.: картинка за прежний выбор — сохранить (круг 47б)
     // «Ещё вариант» заменил прежнюю картинку — прежнюю можно сохранить (она тоже оплачена)
     if (prevImg && prevImg !== j.image) showPrevPic(prevImg, "againPrev", metaAt);
@@ -1421,7 +1429,7 @@ async function render(style, again = false, from, ok = false, peek = false) {
       render(p.style, p.again, moved ? cur : p.prev, true, !!p.peek);
       if (moved) { // и когда рисовать не стали (картинки кончились): на экране остаётся то, что человек смотрит, без внезапной оплаты (круг 54)
         setStyle(cur); if (curRender()) showAfter(curRender()); else showNone();
-        if (!S.rendering) { busy(null); renderView(); renderDesign(); }
+        if (!S.rendering) { if (!S.analyzing) busy(null); renderView(); renderDesign(); }
         renderAsk(true); save(); }
     }
     else if (gen === S.gen) { busy(drawingNow() ? "rendering" : null); renderView(); renderDesign(); renderAsk(!!other && !curRender()); save(); } // у нового фото свой оверлей «смотрю на комнату» — не трогаем
@@ -2407,14 +2415,14 @@ function save() {
     if (S.analyzing || S.noSave) return;
     S.savedAt = Date.now();
     // смета без фото тоже переживает перезагрузку (только поля, без картинок)
-    if (!S.photo && S.manualMode) { try { localStorage.setItem(SAVE_KEY, lsJSON({ v: 1, at: Date.now(), manualMode: true, inp: S.inp, tier: S.tier, roomId: S.roomId, flatEdit: S.flatEdit || null, saveId: S.saveId || null, recOff: S.recOff || null, flatAsk: !!S.flatAsk, handDims: !!S.handDims, cityFrom: S.cityFrom || null, lp: S.linkPrices || null, lm: !!S.linkMaster })); } catch { if (!S.fullWarned) { S.fullWarned = true; toast(t().storageFull, { ms: 12000 }); } } return; }
+    if (!S.photo && S.manualMode) { try { localStorage.setItem(SAVE_KEY, lsJSON({ v: 1, at: Date.now(), manualMode: true, inp: S.inp, tier: S.tier, roomId: S.roomId, flatEdit: S.flatEdit || null, saveId: S.saveId || null, recOff: S.recOff || null, flatAsk: !!S.flatAsk, handDims: !!S.handDims, cityFrom: S.cityFrom || null, lp: S.linkPrices || null, lm: !!S.linkMaster, ht: S.haveTab || null })); } catch { if (!S.fullWarned) { S.fullWarned = true; toast(t().storageFull, { ms: 12000 }); } } return; }
     if (!S.photo) return;
     try {
       // фото перекодируем один раз на снимок, а не на каждое изменение размеров
       const ph = S.photo; const photo = ph.data ||= await blobToData(ph.blob);
       if (S.analyzing || S.noSave || ph !== S.photo) return; // пока кодировали — сменили фото
       const going = [S.rendering && S.renderGen === S.gen ? S.renderingKey : null, S.resumeKey].filter(Boolean), here = going.includes(renderKey());
-      const base = { v: 1, kv: 26, at: Date.now(), photo, w: ph.w, h: ph.h, inp: S.inp, tier: S.tier, style: S.style, layout: S.layout, issues: S.issues, grade: S.grade, manual: !!S.manual, anNet: !!(S.manual && S.anNet), roomOk: !!S.roomOk, roomId: S.roomId, flatEdit: S.flatEdit || null, flatSync: S.flatSync || null, saveId: S.saveId || null, recOff: S.recOff || null, guess: S.guess || null, drawing: here && !curRender(), drawAgain: here && !!curRender(), lp: S.linkPrices || null, lm: !!S.linkMaster,
+      const base = { v: 1, kv: 26, at: Date.now(), photo, w: ph.w, h: ph.h, inp: S.inp, tier: S.tier, style: S.style, layout: S.layout, issues: S.issues, grade: S.grade, manual: !!S.manual, anNet: !!(S.manual && S.anNet), an: S.manual && S.anNet ? { hk: S.handKeep || null, have: !!S.haveNow } : undefined, roomOk: !!S.roomOk, roomId: S.roomId, flatEdit: S.flatEdit || null, flatSync: S.flatSync || null, saveId: S.saveId || null, recOff: S.recOff || null, guess: S.guess || null, drawing: here && !curRender(), drawAgain: here && !!curRender(), lp: S.linkPrices || null, lm: !!S.linkMaster, ch: !!S.cityHand, ht: S.haveTab || null,
         fl: { notRoom: !!S.notRoomMsg, askAny: !!S.askAny, cond: !!S.condHand, dims: !!S.dimsGuess, skip: !!S.gradeSkip, il: S.issuesLang || "", q: S.photoQ || "", lq: S.photoLocal || "" } }; // круг 49: предупреждения о фото и ручной выбор не теряются после F5
       // r41: запрос недорисованной картинки — забрать её после «Начать заново» → новое фото (lastOrphan); «Плохо получилось» — переживает F5; текущая нарисована — после F5 забрать с сервера, если не влезла сюда
       base.pend = S.pendFd && going.includes(S.pendFd.key) ? S.pendFd : null; // и когда на экране уже другой стиль: после F5 оплаченная картинка пропадала (круг 54)
@@ -2488,6 +2496,8 @@ async function restore() {
   if (!d || d.v !== 1 || Date.now() - d.at > 14 * 864e5) return false;
   S.saveId = d.saveId && loadSaves().some((s) => s.id === d.saveId) ? d.saveId : null;
   S.recOff = S.saveId ? null : typeof d.recOff === "string" ? d.recOff : !!d.recOff || (!!d.saveId && goneId(d.saveId)); // удалили на главной или до F5
+  if (S.recOff && d.saveId && goneId(d.saveId)) S.goneWas = d.saveId; // «Вернуть» после «Вернуться к расчёту» — снова та же запись
+  if (d.ht === "compare" || d.ht === "improve") S.haveTab = d.ht;
   if (d.manualMode && d.inp) {
     Object.assign(S, { inp: sanitizeInp({ ...S.inp, ...d.inp }), tier: TIERS.includes(d.tier) ? d.tier : "mid", roomId: d.roomId || null });
     S.flatEdit = d.flatEdit && S.flat.some((f) => f.id === d.flatEdit) ? d.flatEdit : null;
@@ -2507,11 +2517,12 @@ async function restore() {
     { const fl = d.fl && typeof d.fl === "object" ? d.fl : {}, q = (v) => (typeof v === "string" && /^[a-z]{1,12}$/.test(v) ? v : "");
       S.notRoomMsg = !!fl.notRoom; S.askAny = !!fl.askAny; S.condHand = !!fl.cond; S.dimsGuess = !!fl.dims; S.gradeSkip = !!fl.skip; S.issuesLang = q(fl.il); S.photoQ = q(fl.q); S.photoLocal = q(fl.lq); }
     S.guess = typeof d.guess === "string" ? d.guess : null; S.linkPrices = d.lp && typeof d.lp === "object" ? d.lp : undefined; S.linkMaster = !!d.lm;
-    if (!d.anPending) S.cityPicked = true; // как у сметы без фото
+    S.cityHand = !!d.ch; if (!d.anPending) S.cityPicked = true; // как у сметы без фото
     setPhoto({ blob, w: d.w, h: d.h }, true);
-    S.anNetInp = S.anNet ? JSON.stringify(S.inp) : null; // после F5 кнопка «Повторить анализ» на месте, вернётся связь — повторим сами (r44 №2)
+    S.anNetInp = S.anNet ? JSON.stringify(S.inp) : null;
+    if (S.anNet && S.guess && S.guess !== rawKey(S.inp)) try { const g = JSON.parse(S.guess); S.anNetInp = JSON.stringify({ width: g[1], length: g[2], height: g[3] }); } catch {} // размеры после сбоя поправили руками — повтор их не затирает и после F5 // после F5 кнопка «Повторить анализ» на месте, вернётся связь — повторим сами (r44 №2)
     buildScope(); syncForm(); showIssues(); setHint();
-    if (d.anPending && d.an && typeof d.an === "object") { const h = d.an.hk, ok = h && ["width", "length", "height"].every((k) => typeof h[k] === "number" && h[k] > 0); S.handKeep = ok ? (({ width, length, height }) => ({ width, length, height }))(sanitizeInp({ ...S.inp, ...h })) : null; S.haveNow = !!d.an.have; S.nextPhoto = !!d.an.next; if (S.roomId && !S.flat.some((f) => f.id === S.roomId)) S.roomId = null; }
+    if ((d.anPending || S.anNet) && d.an && typeof d.an === "object") { const h = d.an.hk, ok = h && ["width", "length", "height"].every((k) => typeof h[k] === "number" && h[k] > 0); S.handKeep = ok ? (({ width, length, height }) => ({ width, length, height }))(sanitizeInp({ ...S.inp, ...h })) : null; S.haveNow = !!d.an.have; S.nextPhoto = !!d.an.next; if (d.anPending && S.roomId && !S.flat.some((f) => f.id === S.roomId)) S.roomId = null; }
     if (d.anPending) { prevBack(); setTimeout(() => runAnalyze(), 0); return true; } // F5 посреди «Смотрю на комнату…»
     // картинки «улучшения» до круга 25 — без работ в ключе: относим их к нынешним галочкам сметы
     if (!(d.kv >= 25)) { const ws = worksSig(); if (ws) for (const k of Object.keys(S.renders)) if (/:i(?::|$)/.test(k) && !k.includes("w=")) { const nk = k + (k.endsWith(":i") ? ":" : "|") + ws; S.renders[nk] ??= S.renders[k]; } }
@@ -2575,8 +2586,9 @@ function flatTotals() {
 }
 // ---------- мои сметы: последние 10 смет, сохраняются сами (без фото) ----------
 const SAVES_KEY = "remont:saves";
-function loadSaves() {
-  try { const a = JSON.parse(localStorage.getItem(SAVES_KEY) || "[]"); return Array.isArray(a) ? a.filter((x) => x && typeof x === "object" && okId(x.id) && x.inp && typeof x.inp === "object").slice(0, 10).map((x) => {
+function loadSaves() { try { return cleanSaves(JSON.parse(localStorage.getItem(SAVES_KEY) || "[]")); } catch { return []; } }
+function cleanSaves(a) {
+  try { return Array.isArray(a) ? a.filter((x) => x && typeof x === "object" && okId(x.id) && x.inp && typeof x.inp === "object").slice(0, 10).map((x) => {
     const flat = sanitizeFlat(x.flat);
     return { ...x, inp: sanitizeInp(x.inp), flat: flat.length > 1 ? flat : null, total: Number.isFinite(+x.total) ? +x.total : 0, at: Number.isFinite(+x.at) ? +x.at : Date.now(), name: typeof x.name === "string" ? x.name : "" };
   }) : []; } catch { return []; }
@@ -2592,12 +2604,21 @@ const recKey = () => { const id = S.flatEdit || (S.photo && flatOn() ? S.roomId 
 // удалённая не возвращается сама; поправили размеры или работы — это уже новая смета, её пишем: раньше правки после удаления терялись (круг 59)
 const recGone = () => { if (!S.recOff || S.saveId) return false; if (S.recOff === true) S.recOff = recKey(); if (S.recOff === recKey()) return true; S.recOff = null; return false; };
 // анализ сорвался или на фото не комната: размеры — наша догадка. Пока человек ничего не поправил, в «Мои сметы» не пишем: после второй попытки там было две (24.12)
-const recSkip = () => { const has = S.saveId && loadSaves().some((x) => x.id === S.saveId); return !has && (recGone() || (!!S.photo && !!S.guess && !S.roomId && !S.roomOk && !S.askAny && S.guess === rawKey(S.inp))); };
+// в плане отметили этап, покупку или дату — смету уже ведут: такую пишем, даже если точно такую же когда-то удалили, иначе после обновления страницы отметки терялись (круг 66)
+const hasMarks = () => { if (!S.saveId) return false; const a = "s" + S.saveId, own = (o) => Object.keys(o).some((k) => o[k] && (k.startsWith(a + "|") || k.startsWith(a + "."))); if (own(bought) || own(done)) return true; const o = loadStarts(); return !!o[a] && o[a] !== o["l" + S.saveId]; /* дата из самой ссылки — не отметка: удалённая присланная смета возвращалась сама */ };
+const markRec = () => { if (S.saveId && !loadSaves().some((x) => x.id === S.saveId)) autoSave(); };
+// смету удалили, а план на экране отмечают дальше — это новая смета со своим номером: без номера отметки и дата пропадали после первой же правки размера (круг 66)
+const newRec = () => { if (S.saveId || !(S.recOff || (S.photo && S.guess)) || (S.shared && S.example)) return false; S.recNew = S.saveId = Date.now(); S.recOff = null; save(); /* без записи после F5 номер терялся, а с ним отметки */ return true; };
+// «Вернуть» после таких отметок: отметки и дата — на прежний номер, новее — важнее
+const marksBack = (from, to) => { marksTo(`s${from}|`, `s${to}|`); marksTo(`s${from}.`, `s${to}.`); const o = loadStarts(), d = o["s" + from]; if (d) { delete o["s" + to]; o["s" + to] = d; saveStarts(o); } };
+const recSkip = () => { const has = S.saveId && loadSaves().some((x) => x.id === S.saveId); return !has && !hasMarks() && (recGone() || (!!S.photo && !!S.guess && !S.roomId && !S.roomOk && !S.askAny && S.guess === rawKey(S.inp))); };
 // то же фото загрузили ещё раз, а прошлую смету по нему не правили — это она и есть, а не вторая
 const sameRec = () => (S.photo && S.photoSig && !S.roomId && !S.flatEdit ? loadSaves().find((x) => !x.flat && !x.name && x.ph === S.photoSig && x.raw === rawKey(x.inp))?.id : 0);
 function autoSave() {
   if (!S.results || (S.shared && S.example) || S.analyzing || recSkip()) return;
-  S.saveId ||= sameRec() || Date.now();
+  S.saveId ||= sameRec() || Date.now(); keepSharedStart();
+  // человек сам ввёл размеры или выбрал типовую квартиру — это новая смета, даже если точно такую же он вчера удалил: она молча не попадала в «Мои сметы» (круг 66)
+  const ek = recKey(); if (S.ek?.id !== S.saveId) S.ek = { id: S.saveId, key: ek, ed: !!S.pickNew }; else if (S.ek.key !== ek) S.ek.ed = true; S.pickNew = false;
   clearTimeout(savesTimer);
   savesTimer = setTimeout(writeSaves, 1500);
 }
@@ -2616,14 +2637,14 @@ function writeSaves() {
     // r45 logic №2: фото поверх комнаты квартиры, а в квартиру его ещё не взяли (flatSync ≠ roomId) — на экране квартира с прежней комнатой;
     // пишем в запись её же, иначе при открытии из «Моих смет» комната молча заменялась комнатой с фото
     const fr = flat && !S.flatEdit && S.flatSync !== fe ? flat.find((f) => f.id === fe) : null;
-    const item = { id: S.saveId, at: Date.now(), name: old?.name || "", src: S.shared && S.ownLink ? S.sharedSrc || "" : old?.src || (S.shared ? S.sharedSrc || "" : ""), inp: JSON.parse(JSON.stringify(fr ? fr.inp : S.inp)), tier: S.tier, flat, total: tot, flatEdit: flat ? fe : null, ...(S.linkPrices && Object.keys(S.linkPrices).length ? { lp: S.linkPrices, lm: !!S.linkMaster } : {}), ...(S.photo && S.photoSig && !flat ? { ph: S.photoSig, raw: old?.ph === S.photoSig && old.raw && !S.rawNew ? old.raw : S.rawNew || rawKey(S.inp) } : {}) }; S.rawNew = null;
+    const item = { id: S.saveId, at: Date.now(), name: old?.name || "", src: flat ? "" : S.shared && S.ownLink ? S.sharedSrc || "" : old?.src || (S.shared ? S.sharedSrc || "" : ""), inp: JSON.parse(JSON.stringify(fr ? fr.inp : S.inp)), tier: S.tier, flat, total: tot, flatEdit: flat ? fe : null, ...(!flat && (S.shared ? S.ownLink : old?.own) ? { own: 1 } : {}), ...(S.handDims && !S.photo && !flat ? { hd: 1 } : {}), ...(S.linkPrices && Object.keys(S.linkPrices).length ? { lp: S.linkPrices, lm: !!S.linkMaster } : {}), ...(S.photo && S.photoSig && !flat ? { ph: S.photoSig, raw: old?.ph === S.photoSig && old.raw && !S.rawNew ? old.raw : S.rawNew || rawKey(S.inp) } : {}) }; S.rawNew = null;
     // та же смета ещё раз (дважды «2-комн», та же ссылка) — без копий в списке; переименованные не трогаем
     const sig = saveSig;
-    if (!old && goneSigs().includes(sig(item))) return; // эту смету удалили — без изменений не сохраняем снова
+    if (!old && !(S.ek?.id === S.saveId && S.ek.ed) && goneSigs().includes(sig(item)) && !hasMarks()) return; // эту смету удалили — без изменений не сохраняем снова
     // просто открыли старую смету: дату и место в списке не трогаем; сумма — по сегодняшним ценам (её и видно на экране)
-    if (old && sig(old) === sig(item)) { if (old.total !== item.total) { old.total = item.total; storeSaves(a); renderSaves(); } return; }
+    if (old && sig(old) === sig(item)) { const mv = flat && old.flatEdit !== item.flatEdit; /* в квартире перешли в другую комнату — из списка откроется она, а не прежняя (круг 66) */ if (old.total !== item.total || !!old.own !== !!item.own || mv) { if (mv) { old.flatEdit = item.flatEdit; old.inp = item.inp; } old.total = item.total; if (item.own) old.own = 1; else delete old.own; storeSaves(a); renderSaves(); } return; }
     // начали такую же комнату и поправили — прежняя запись пропадала из списка: помним вытесненную и возвращаем, когда сметы разошлись (круг 64)
-    if (!S.twins) try { S.twins = JSON.parse(localStorage.getItem("remont:twins") || "null"); } catch {}
+    if (!S.twins) try { const w = JSON.parse(localStorage.getItem("remont:twins") || "null"); if (w && Array.isArray(w.a)) S.twins = { id: w.id, a: cleanSaves(w.a) }; } catch {} // испорченная запись роняла сохранение (круг 66)
     const same = (x) => !x.name && sig(x) === sig(item), hid = S.twins?.id === S.saveId ? S.twins.a.filter((x) => !a.some((y) => y.id === x.id)) : [];
     S.twins = { id: S.saveId, a: [...hid, ...a].filter((x) => x.id !== S.saveId && same(x)) };
     try { localStorage.setItem("remont:twins", lsJSON(S.twins)); } catch {}
@@ -2639,7 +2660,7 @@ function writeSaves() {
   }
 }
 // служебное (что запомнено в «Улучшить», пустые поля) смету не меняет
-function cleanInp(i) { const o = { ...(i || {}) }; delete o.haveImp; delete o.haveCos; delete o.haveFull; delete o.havePick; delete o.haveScreed; delete o.haveWas; if (o.prices && typeof o.prices === "object" && !Object.keys(o.prices).length) delete o.prices; for (const k of Object.keys(o)) if (o[k] == null) delete o[k]; return o; }
+function cleanInp(i) { const o = { ...(i || {}) }; delete o.haveImp; delete o.haveCos; delete o.haveFull; delete o.havePick; delete o.haveScreed; delete o.haveWas; delete o.wbWas; if (o.prices && typeof o.prices === "object" && !Object.keys(o.prices).length) delete o.prices; for (const k of Object.keys(o)) if (o[k] == null) delete o[k]; return o; }
 const saveSig = (x) => JSON.stringify(x.flat ? [x.tier, x.flat.map(({ id, ...f }) => ({ ...f, inp: cleanInp(f.inp) }))] : [cleanInp(x.inp), x.tier]);
 const GONE_KEY = "remont:savesGone";
 function goneSigs() { try { const a = JSON.parse(localStorage.getItem(GONE_KEY) || "[]"); return Array.isArray(a) ? a.filter((g) => g && Date.now() - g.at < 864e5).map((g) => g.sig) : []; } catch { return []; } }
@@ -2680,16 +2701,16 @@ function openSave(id) {
   if (S.photo ? !confirm(t().openConfirm) : !keepLast()) return; // фото и нарисованные картинки не храним в «Моих сметах»
   flushSaves();
   if (S.shared) { S.shared = false; history.replaceState(null, "", location.pathname); }
-  S.flatAsk = false;
+  const ask0 = !!S.flatAsk; S.flatAsk = false;
   const home = !S.photo && $("#work").hidden, hadPhoto = !!S.photo || home; // было фото или пришли с главной: своей комнаты без фото, к которой вернуться, нет
   S.example = S.ownLink = S.askLink = S.ptLink = false; S.sharedStart = null; S.sharedNoStart = false; S.openPlan = false; dropToast(); 
   if (S.photo) { orphanGo(); URL.revokeObjectURL(S.photo.url); S.photo = null; S.renders = {}; S.gen++; renderBuy(); }
   S.resumeKey = null; S.busyTry = 0;
   if (S.analyzing) { S.analyzing = false; setFormWait(false); busy(null); } // анализ прошлого фото больше не нужен
   S.pending = null; if (S.busyMode) busy(null);
-  const prev = S.flat.slice(), ps = { inp: S.inp, tier: S.tier, roomId: S.roomId, flatEdit: S.flatEdit, saveId: S.saveId, recOff: S.recOff };
+  const prev = S.flat.slice(), ps = { inp: S.inp, tier: S.tier, roomId: S.roomId, flatEdit: S.flatEdit, saveId: S.saveId, recOff: S.recOff, flatAsk: ask0, linkPrices: S.linkPrices, linkMaster: S.linkMaster, cityFrom: S.cityFrom, handDims: S.handDims };
   S.inp = JSON.parse(JSON.stringify(x.inp)); S.tier = TIERS.includes(x.tier) ? x.tier : "mid";
-  S.saveId = x.id; S.recOff = null; S.roomId = null; S.flatEdit = null; S.linkPrices = x.lp && typeof x.lp === "object" ? x.lp : undefined; S.linkMaster = !!x.lm; S.cityFrom = S.inp.city; // город записи, а не выбранный сейчас руками (addRoom0)
+  S.saveId = x.id; S.recOff = null; S.roomId = null; S.flatEdit = null; S.linkPrices = x.lp && typeof x.lp === "object" ? x.lp : undefined; S.linkMaster = !!x.lm; S.cityPicked = true; /* ответ /api/health не переносит сохранённую смету в свой город */ S.handDims = !!x.hd && !x.flat; S.cityFrom = S.inp.city; // город записи, а не выбранный сейчас руками (addRoom0)
   if (x.flat && x.flat.length) { S.flat = JSON.parse(JSON.stringify(x.flat)); saveFlat(); S.flatEdit = S.roomId = x.flatEdit && S.flat.some((f) => f.id === x.flatEdit) ? x.flatEdit : null; }
   resetRoomExtras();
   startManual(true);
@@ -2710,6 +2731,7 @@ function backFlat(hadPhoto, home) {
   }
   saveFlat(); buildScope(); syncForm(); recalc(); save(); renderSaves();
 }
+const planAgain = () => { if (!S.results || $("#work").hidden) return; renderBudget(); if ($("#planBox")?.open) renderPlan(); }; // номер сметы сменился — дата начала и галочки читаются заново
 const onSavesClick = (e) => {
   const L = t();
   const o = e.target.closest(".sv-open"); if (o) return openSave(o.dataset.sv);
@@ -2723,10 +2745,11 @@ const onSavesClick = (e) => {
   }
   const rm = e.target.closest(".rm[data-sv]");
   if (rm) {
+    if (String(S.saveId) === rm.dataset.sv) flushSaves(); // удалили открытую сразу после правки — «Вернуть» возвращало прежнюю комнату и теряло отметки (круг 66)
     const a = loadSaves(), i = a.findIndex((s) => String(s.id) === rm.dataset.sv); if (i < 0) return;
     const [gone] = a.splice(i, 1); storeSaves(a); markGone(saveSig(gone), true, gone.id);
     const wasCur = gone.id === S.saveId;
-    if (wasCur) { clearTimeout(savesTimer); savesTimer = 0; S.saveId = null; S.recOff = recKey(); save(); } // удалили открытую — сама собой (сменил уровень, дорисовалась картинка) она не возвращается (24.12)
+    if (wasCur) { clearTimeout(savesTimer); savesTimer = 0; S.saveId = null; S.recOff = recKey(); save(); planAgain(); /* галочки плана остались с номером удалённой: отметили этап — после F5 его не было (круг 66) */ } // удалили открытую — сама собой (сменил уровень, дорисовалась картинка) она не возвращается (24.12)
     const list = e.currentTarget;
     renderSaves();
     // удалили последнюю — список скрылся; фокус на видимый соседний элемент, иначе он падал на BODY и «Вернуть» было не найти
@@ -2736,8 +2759,9 @@ const onSavesClick = (e) => {
     toast(L.savesRemoved, { label: L.undo, fn: () => {
       markGone(saveSig(gone), false);
       let b = loadSaves();
-      if (wasCur && (gone.flat ? S.flatEdit || S.photo : gone.inp.room === S.inp.room)) { if (S.saveId && S.saveId !== gone.id) b = b.filter((s) => s.id !== S.saveId); S.saveId = gone.id; S.recOff = null; save(); } // после удаления успела появиться новая запись — это та же смета
+      if ((wasCur || (S.goneWas === gone.id && (S.saveId ? S.saveId === S.recNew : S.recOff))) && (gone.flat ? S.flatEdit || S.photo : gone.inp.room === S.inp.room)) { if (S.saveId && S.saveId !== gone.id) { b = b.filter((s) => s.id !== S.saveId); marksBack(S.saveId, gone.id); } S.saveId = gone.id; S.recOff = null; save(); planAgain(); } // после удаления успела появиться новая запись — это та же смета
       if (!b.some((s) => s.id === gone.id)) { b.splice(Math.min(i, b.length), 0, gone); storeSaves(b.slice(0, 10)); renderSaves(); list.querySelector(`.sv-open[data-sv="${gone.id}"]`)?.focus(); }
+      if (S.saveId === gone.id) autoSave(); // успели поправить размер — в списке была прежняя смета, а на экране другая
     } });
   }
 };
@@ -2789,7 +2813,7 @@ function startFlat(k, c, o = null, say = "") {
   if (S.analyzing) { S.analyzing = false; setFormWait(false); busy(null); }
   const prev = S.flat.slice(), city = c || S.inp.city || "astana", t0 = Date.now();
   if (c) S.cityPicked = true;
-  const ps = { inp: S.inp, roomId: S.roomId, flatEdit: S.flatEdit, saveId: S.saveId, recOff: S.recOff, tier: S.tier, flatAsk: !!S.flatAsk, linkPrices: S.linkPrices, linkMaster: S.linkMaster };
+  const ps = { inp: S.inp, roomId: S.roomId, flatEdit: S.flatEdit, saveId: S.saveId, recOff: S.recOff, tier: S.tier, flatAsk: !!S.flatAsk, linkPrices: S.linkPrices, linkMaster: S.linkMaster, handDims: S.handDims };
   if (own && prev.length > 1 && !ps.flatEdit && S.prices) try { // квартира по фото без «правите сейчас» в «Мои сметы» не попадала (круг 45)
     const a = loadSaves(), fl = JSON.parse(JSON.stringify(prev));
     const ids = (x) => x.map((f) => f.id).join(), was = a.find((x) => x.flat && ids(x.flat) === ids(fl)), total = flatJoin(fl.map((f) => estimate(f.inp, S.tier, S.prices))).total;
@@ -2797,7 +2821,7 @@ function startFlat(k, c, o = null, say = "") {
     else a.unshift({ id: t0 - 1, at: t0, name: "", src: "", inp: JSON.parse(JSON.stringify(fl[0].inp)), tier: S.tier, flat: fl, total, flatEdit: fl[0].id });
     storeSaves(a.slice(0, 10)); renderSaves();
   } catch {}
-  S.saveId = S.recOff = null;
+  S.saveId = S.recOff = null; S.handDims = false; S.pickNew = !own;
   if (S.shared) { S.shared = false; history.replaceState(null, "", location.pathname); }
   S.example = S.ownLink = S.askLink = S.ptLink = false; S.sharedStart = null; S.sharedNoStart = false; S.openPlan = false; dropToast(); 
   // ЖК: шаблон растягиваем до площади пола квартиры (санузлы как есть), потолки ЖК, новостройка — как на страницах ЖК
@@ -2858,7 +2882,7 @@ const roomPre = (id) => (S.saveId ? `s${S.saveId}${S.flat.length > 1 ? "." + id 
 function marksTo(from, to) {
   if (!from || !to || from === to) return false;
   let n = 0;
-  for (const o of [bought, done]) for (const k of Object.keys(o)) if (k.startsWith(from)) { const nk = to + k.slice(from.length); if (!(nk in o)) o[nk] = o[k]; delete o[k]; n++; }
+  for (const o of [bought, done]) for (const k of Object.keys(o)) if (k.startsWith(from)) { const nk = to + k.slice(from.length); if (!(nk in o) || (o[k] && !o[nk])) o[nk] = o[k]; delete o[k]; n++; }
   if (n) { saveBought(); saveDone(); if ($("#planBox")?.open && S.results) renderPlan(); }
   return n > 0;
 }
@@ -2892,7 +2916,7 @@ function addRoom0() {
     const dt = Date.now() - (S.lastAdd || 0);
     if (S.flat.length >= 20) return toast(t().flatMax); // r44: 21-я комната — не молча
     if (dt >= 0 && dt < 800) return; // второй клик двойного
-    S.lastAdd = Date.now();
+    S.lastAdd = Date.now(); S.handDims = false; // меряли прежнюю комнату, а не эту копию
     S.roomId = S.flatEdit = Date.now();
     S.flat.push({ id: S.roomId, inp }); flatFix(S.flat[S.flat.length - 1]);
     saveFlat(); save(); renderBudget(); toast(S.flatLost ? t().storageFull : t().roomAddedEdit); track("flat_add"); // save: иначе F5 сразу после «добавить» правил прежнюю комнату (круг 44)
@@ -2911,7 +2935,7 @@ function addRoom0() {
     const rec = flatRec(S.flat); // и комната без фото: иначе квартира раздваивалась в «Моих сметах» и теряла отметки (круг 51)
     S.roomId = Date.now();
     if (S.photo) S.flatEdit = null; // прихожая остаётся как была
-    S.flat.push({ id: S.roomId, inp }); S.recOff = null;
+    S.lastAdd = Date.now(); S.flat.push({ id: S.roomId, inp }); S.recOff = null;
     if (!S.shared && rec) { storeSaves(loadSaves().filter((x) => x.id !== S.saveId || x.name)); S.saveId = rec.id; }
     if (S.shared && !S.photo) { // чужая смета стала комнатой своей квартиры — дальше это своя квартира: в WhatsApp уходила одна комната (круг 49)
       if (!S.ownLink && !S.example && S.sharedBrand && !S.brand) { S.via = { ...S.sharedBrand }; try { localStorage.setItem(VIA_KEY, lsJSON({ ...S.via, at: Date.now() })); } catch {} }
@@ -3089,7 +3113,7 @@ function openShared() {
     const okPh = /^\+7\d{10}$/.test(String(phone || "")) ? String(phone) : "";
     if (nm || okPh) S.sharedBrand = { name: nm || masterWord(), phone: okPh };
   }
-  S.inp = inp; S.flatEdit = null; S.linkPrices = { ...(inp.prices || {}) }; S.linkMaster = !!S.sharedBrand;
+  S.handDims = false; S.inp = inp; S.flatEdit = null; S.linkPrices = { ...(inp.prices || {}) }; S.linkMaster = !!S.sharedBrand;
   S.tier = TIERS.includes(p[10]) ? p[10] : "mid";
   S.shared = true; dropToast();
   S.example = /&ex(&|$)/.test(location.hash); S.exBase = null;
@@ -3111,8 +3135,10 @@ function openShared() {
   if (S.example && !S.ownLink && S.geoCity) inp.city = S.geoCity; // поправленный пример (&own&ex) — город из адреса
   // открыли ту же ссылку снова — та же запись в «Моих сметах» (ищем по исходной ссылке: свою правку в ней не видно)
   S.sharedSrc = S.ownLink ? srcOf("#" + shareLink().split("#")[1]) : srcOf(location.hash);
-  const svd = loadSaves().find((x) => x.src && x.src === S.sharedSrc);
+  const svd = loadSaves().find((x) => x.src && !x.flat && x.src === S.sharedSrc); // запись, которая выросла в квартиру, — уже не эта смета: её затирала одна комната
   S.saveId = svd?.id || null; S.recOff = null;
+  S.linkDay = S.sharedStart || "";
+  if (svd && !S.ownLink && !S.example) { const o = loadStarts(), v = o["s" + svd.id], l = o["l" + svd.id] || "-"; if (/^\d{4}-\d{2}-\d{2}$/.test(v || "") && l === (S.linkDay || "-")) { S.sharedStart = v; S.sharedNoStart = false; } }
   // 7. своя дата начала к чужой смете без даты не относится
   if (!S.sharedStart && !S.ownLink) S.sharedNoStart = true;
   window.scrollTo({ top: 0 });
@@ -3139,8 +3165,8 @@ function startManual(restored = false, quiet = false) {
   if (!restored && !S.shared && S.flat.length > 1 && S.flat.every((f) => f.inp.city === S.flat[0].inp.city)) S.inp.city = S.flat[0].inp.city; // квартира в Алматы — и новая комната там же (круг 45)
   S.inp.scope = S.inp.scope || defaultScope(S.inp);
   $("#hero").hidden = true; $("#work").hidden = false;
-  $(".visual").classList.add("no-photo");
-  if (!restored) { S.saveId = S.recOff = null; S.wbWas = null; S.cityFrom = null; }
+  $(".visual").classList.add("no-photo"); showIssues();
+  if (!restored) { S.saveId = S.recOff = null; delete S.inp.wbWas; S.cityFrom = null; }
   buildScope(); syncForm(); setHint();
   if (S.prices) recalc();
   if (restored) return; // после перезагрузки не считаем заново как новый заход и не прыгаем наверх
@@ -3185,6 +3211,13 @@ const cleanName = (v) => /^\s*(null|undefined|nan|none)\s*$/i.test(String(v ?? "
 // имя мастера из чужой ссылки (?m=, #e=, #fl=) — без адресов сайтов, почты и «javascript:»: иначе на нашем домене
 // встаёт чей угодно текст со ссылкой («Kaspi поддержка, скидка на evil.kz», r45 №7). Своё имя в режиме мастера — как ввёл
 const URL_IN_NAME = /(?:https?:\/\/|www\.)\S*|\b(?:javascript|data|vbscript|mailto|tel|tg|whatsapp|intent):\S*|\S+@\S+\.\S+|[\p{L}\d-]+(?:\.[\p{L}\d-]+)*\.(?:kz|қаз|com|ru|рф|net|org|me|io|info|site|online|shop|store|pro|biz|xyz|app|dev|link|click|top|uz|kg|by|ua|co|cc|to|ly|gl|su|tk|ml)(?![\p{L}\d])\S*/giu;
+// мастер из сохранённой ссылки #e=: хвост проверен суммой, как в openShared
+function srcBrand(src) {
+  const p = String(src).slice(3).split(/~|%7E/i).map((x) => { try { return decodeURIComponent(x); } catch { return ""; } }), sum = String(p[14] || "").split(".")[1];
+  if (!p[16] || (sum && sum !== tailSum(`${p[15] || ""}~${cleanTail(p[16])}`))) return null;
+  const [name, phone] = p[16].split("|"), nm = foreignName(name), ph = /^\+7\d{10}$/.test(String(phone || "")) ? String(phone) : "";
+  return nm || ph ? { name: nm || masterWord(), phone: ph } : null;
+}
 const masterWord = () => (S.lang === "kk" ? "Шебер" : "Мастер"); // имя целиком из адреса сайта — телефон всё равно показываем (круг 50)
 const foreignName = (v) => cleanName(String(v ?? "").slice(0, 300).replace(URL_IN_NAME, " ").replace(/\s{2,}/g, " "));
 try { const b = JSON.parse(localStorage.getItem(BRAND_KEY) || "null"); const nm = cleanName(b?.name); if (nm) S.brand = { name: nm, phone: normPhone(b.phone) || "" }; } catch {}
@@ -3209,7 +3242,9 @@ try {
   else { const o = JSON.parse(localStorage.getItem(VIA_KEY) || "null"); if (o && Date.now() - (+o.at || 0) < VIA_DAYS * 864e5) S.via = parseVia(o.name + "~" + String(o.phone || "").replace(/\D/g, "")); else if (o) localStorage.removeItem(VIA_KEY); }
 } catch {}
 // сам мастер (своё имя в этом браузере) — его бренд главнее; присланная смета — бренд того, кто прислал
-const viaBrand = () => (!S.brand && S.via) || null;
+// смету прислал мастер — «Написать мастеру» остаётся и когда её открыли из «Моих смет»; к своим сметам он не переходит
+const recBrand = () => { const x = S.saveId && loadSaves().find((y) => y.id === S.saveId); return x && x.src && !x.flat && !x.own ? srcBrand(x.src) : null; }; // own — своя: в её ссылке мастер, который был тогда, или сам человек
+const viaBrand = () => (!S.brand && (recBrand() || S.via)) || null;
 const activeBrand = () => S.brand || (S.shared && !S.example && !S.ownLink && S.sharedBrand) || (!(S.shared && S.example) && viaBrand()) || null;
 // ссылка «для людей» (круг 41): буквы и цифры (кириллица тоже) — как есть, %-коды остаются только у пробелов и служебных знаков.
 // Браузер и сканер QR сами перекодируют её при переходе; в QR кириллица — 2 байта вместо 6 («%D0%91»), код проще и крупнее
@@ -3606,6 +3641,23 @@ function nearBlock(back) {
   for (let x = n?.parentElement; n && x && x !== top.parentElement; x = x.parentElement) { const c = getComputedStyle(x); if (c.transform !== "none" || c.filter !== "none" || c.backdropFilter && c.backdropFilter !== "none" || /paint|layout|strict|content/.test(c.contain) || (x !== top.parentElement && c.overflowX !== "visible")) { n = null; } }
   return n && top.contains(n) && n !== top ? n : top;
 }
+// сообщение с подставленными числами («Оставил ваши размеры. По фото ИИ дал 3,2 × 4 м») — на новом языке: узнаём шаблон, достаём числа (круг 66)
+function toastTr(s) {
+  const L = t(), O = S.lang === "kk" ? T.ru : T.kk, word = (v) => { for (const g of ["rooms", "styles", "tiers", "zhkFin"]) { const k = Object.keys(O[g] || {}).find((x) => O[g][x] === v); if (k && typeof L[g]?.[k] === "string") return L[g][k]; }
+    for (const k of ["viewFull", "viewImprove"]) if (O[k] === v) return L[k];
+    for (const k of Object.keys(O.planSt || {})) if (String(O.planSt[k]).toLowerCase() === v) return String(L.planSt[k]).toLowerCase();
+    for (const k of ["plaster", "screed"]) if (O.planWaitNow?.(k) === v) return L.planWaitNow(k);
+    return v; };
+  for (const [k, fn] of Object.entries(O)) {
+    if (typeof fn !== "function" || typeof L[k] !== "function" || !fn.length || fn.length > 6) continue;
+    for (const cut of [0, 1]) try { // cut — последний аргумент не передали («ЖК …» без общей площади)
+      const m0 = Array.from({ length: fn.length }, (_, i) => String.fromCharCode(0xe000 + i)).slice(0, fn.length - cut), p = fn(...m0); if (typeof p !== "string" || p.replace(/[\ue000-\ue005]/g, "").trim().length < 8) continue;
+      const ord = [], re = new RegExp("^" + p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/[\ue000-\ue005]/g, (c) => { ord.push(c.charCodeAt(0) - 0xe000); return "([\\s\\S]+?)"; }) + "$"), m = s.match(re); if (!m) continue;
+      const a = []; ord.forEach((n, i) => { a[n] = word(m[i + 1]); }); const r = L[k](...a); if (typeof r === "string" && !/undefined|NaN/.test(r)) return r;
+    } catch {}
+  }
+  return "";
+}
 function toast(s, action) {
   // круг 45: сбой рисования, пока видна карточка «Нарисую так», — строкой в карточке, а не тостом поверх «Да, нарисовать»
   if (!action?.label && !toast.inline) { const L = t(); if ([L.renderFail, L.aiBusy, L.againSame, L.askOffline, L.peekNone, L.peekFail].includes(s)) {
@@ -3676,7 +3728,7 @@ function demoSlider() {
 function resetRoomExtras() {
   $("#areaIn").value = "";
   $("#quoteIn").value = ""; $("#quoteOut").hidden = true;
-  S.wbWas = null; S.voted = null; // «предчистовая» и голос — прошлой сметы (круг 54)
+  S.voted = null; // «предчистовая» и голос — прошлой сметы (круг 54)
   if (!S.photo) { S.grade = null; S.issues = []; } // оценка прошлого фото роняла чужую смету: 868 000 → 160 000 ₸
 }
 // в ссылках и на карточке — боевой адрес, даже если страница открыта локально
@@ -3781,7 +3833,7 @@ const loadStarts = () => {
   } catch { return { ...startMem }; }
 };
 function saveStarts(o) { // память браузера полна или закрыта — дата живёт хотя бы во вкладке (круг 51: молча возвращалась на завтра)
-  const ks = Object.keys(o); for (const x of ks.slice(0, Math.max(0, ks.length - 30))) delete o[x];
+  const ks = Object.keys(o); for (const x of ks.slice(0, Math.max(0, ks.length - 60))) delete o[x];
   try { localStorage.setItem(START_KEY, lsJSON(o)); for (const k of Object.keys(startMem)) delete startMem[k]; return true; } catch { Object.assign(startMem, o); return false; }
 }
 function planStartDate() {
@@ -3791,6 +3843,13 @@ function planStartDate() {
   const oldest = new Date(today); oldest.setDate(oldest.getDate() - 120);
   if (/^\d{4}-\d{2}-\d{2}$/.test(v || "")) { const d = new Date(v + "T00:00:00"); if (!isNaN(d) && d >= oldest) return d; }
   return null; // не задано или давно прошло — считаем с завтра
+}
+// дата начала присланной сметы — тоже за записью: после F5 и из «Моих смет» план начинался с завтра.
+// l<номер> — дата из самой ссылки: прислали ту же смету с новой датой — берём новую
+function keepSharedStart() {
+  if (!S.shared || S.ownLink || !S.saveId || !S.sharedStart) return;
+  const o = loadStarts(), a = "s" + S.saveId, b = "l" + S.saveId, d = S.linkDay || "-"; if (o[a] === S.sharedStart && o[b] === d) return;
+  delete o[a]; delete o[b]; o[a] = S.sharedStart; o[b] = d; saveStarts(o);
 }
 const toWorkday = (d) => { for (let i = 0; i < 10 && offDay(d); i++) d.setDate(d.getDate() + 1); return d; };
 function planStart() {
@@ -3874,8 +3933,10 @@ const DONE_KEY = "remont:done";
 let done = {};
 try { const b = JSON.parse(localStorage.getItem(DONE_KEY) || "{}"); if (b && typeof b === "object" && !Array.isArray(b)) done = b; } catch {}
 const doneOld = (s) => `${S.inp.room}|${geometry(S.inp).floor}|${s.key}`;
-const doneKey = (s) => markPre() + doneOld(s); // r44: с номером сметы
-const isDone = (done, s) => !!(done[doneKey(s)] ?? (markOld() ? done[doneOld(s)] ?? done[`${S.inp.city}|${doneOld(s)}`] : 0));
+// без площади: поправили ширину на 10 см — все «Сделано» пропадали. Отметки со старым ключом (комната|площадь|этап) читаем дальше
+const doneKey = (s) => (markPre() ? `${markPre()}${S.inp.room}|${s.key}` : doneOld(s));
+const doneWas = (done, s) => { const a = markPre() + S.inp.room + "|", z = "|" + s.key; return !!markPre() && Object.keys(done).some((k) => done[k] && k.startsWith(a) && k.endsWith(z) && /^[\d.]+$/.test(k.slice(a.length, -z.length))); };
+const isDone = (done, s) => !!(done[doneKey(s)] ?? (doneWas(done, s) || (markOld() ? done[doneOld(s)] ?? done[`${S.inp.city}|${doneOld(s)}`] : 0)));
 function saveDone() {
   const keys = Object.keys(done);
   if (keys.length > 1500) for (const k of keys.slice(0, keys.length - 1500)) delete done[k];
@@ -4006,6 +4067,7 @@ function planIcs() {
 // ---------- что можно сделать самому: экономия и сколько дней своими руками ----------
 const DIY = { demolition: "easy", paint_walls: "easy", paint_ceiling: "mid", wallpaper_hang: "mid", laminate_lay: "mid", skirting_mount: "easy", putty_walls: "mid" };
 S.diy = new Set(["demolition", "paint_walls", "wallpaper_hang", "laminate_lay", "skirting_mount"]);
+try { const d = JSON.parse(localStorage.getItem("remont:diy") || "null"); if (Array.isArray(d)) S.diy = new Set(d.filter((x) => typeof x === "string").slice(0, 40)); } catch {} // отметки «сделаю сам» терялись после обновления страницы (круг 66)
 function renderDiy() {
   const L = t(), r = S.results?.[S.tier];
   if (!r) return;
@@ -4043,6 +4105,7 @@ function bindPlan() {
     const id = e.target?.dataset?.diy;
     if (!id) return;
     if (e.target.checked) S.diy.add(id); else S.diy.delete(id);
+    try { localStorage.setItem("remont:diy", lsJSON([...S.diy])); } catch {}
     renderDiy();
     $(`#diyList input[data-diy="${id}"]`)?.focus();
   });
@@ -4051,8 +4114,9 @@ function bindPlan() {
   $("#planList").addEventListener("change", (e) => {
     const dk = e.target?.dataset?.done;
     if (dk) {
-      if (e.target.checked) done[dk] = 1; else unmark(done, dk);
-      saveDone();
+      if (newRec()) { const q = dk.split("|").pop(), nk = doneKey({ key: q }); done[nk] = e.target.checked ? 1 : 0; saveDone(); markRec(); renderPlan(); $(`#planList [data-done="${CSS.escape(nk)}"]`)?.focus({ preventScroll: true }); return; }
+      done[dk] = e.target.checked ? 1 : 0; // 0 перебивает отметку со старым ключом
+      saveDone(); markRec();
       e.target.closest(".pl-st")?.classList.toggle("done", e.target.checked);
       const r = S.results?.[S.tier]; if (r) { renderProgress(plan(r), planStart()); renderPlanLeft(); }
       if (e.target.checked) track("stage_done");
@@ -4060,8 +4124,9 @@ function bindPlan() {
     }
     const k = e.target?.dataset?.k;
     if (!k) return;
+    if (newRec()) { const nk = markPre() + k; if (e.target.checked) bought[nk] = 1; saveBought(); markRec(); renderPlan(); $(`#planList [data-k="${CSS.escape(nk)}"]`)?.focus({ preventScroll: true }); return; }
     if (e.target.checked) bought[k] = 1; else unmark(bought, k);
-    saveBought();
+    saveBought(); markRec();
     e.target.closest(".pl-buy")?.classList.toggle("done", e.target.checked);
     renderPlanLeft();
     if (!S.shopSeen) { S.shopSeen = true; track("shop_check"); }
@@ -4074,11 +4139,11 @@ function bindPlan() {
     const oldest = new Date(today); oldest.setDate(oldest.getDate() - 120); // ремонт уже идёт — можно поставить дату в прошлом
     if (isNaN(d) || d < oldest || d.getFullYear() > today.getFullYear() + 2) return; // недонабранная или слишком старая дата — ждём
     toWorkday(d); // в воскресенье и праздники бригады не работают
-    if (S.shared && !S.ownLink) S.sharedStart = isoDay(d); // чужой план: свою дату не трогаем
+    if (S.shared && !S.ownLink) { newRec(); S.sharedStart = isoDay(d); keepSharedStart(); markRec(); } // чужой план: дата — только у этой записи
     else {
-      const o = loadStarts(), k = startScope(); delete o[k]; o[k] = isoDay(d);
+      newRec(); const o = loadStarts(), k = startScope(); delete o[k]; o[k] = isoDay(d);
       delete startMem[k]; if (!saveStarts(o)) toast(t().storageFull, { ms: 9000 });
-      S.sharedStart = null;
+      S.sharedStart = null; markRec();
     }
     S.sharedNoStart = false;
     $("#planStart").dataset.shown = isoDay(d);
@@ -4118,7 +4183,7 @@ function bindPlan() {
     const r = S.results?.[S.tier];
     if (!r) return;
     // снимаем и покупки, и «Сделано» — с возможностью вернуть. У старых смет снятая отметка — это 0, и он перебивал прежнюю: «Вернуть» ничего не возвращал (круг 64)
-    const was = [[], []], off = (o, k, i) => { was[i].push([k, o[k]]); unmark(o, k); };
+    const was = [[], []], off = (o, k, i) => { was[i].push([k, o[k]]); if (i) o[k] = 0; else unmark(o, k); };
     for (const m of r.materials) off(bought, boughtKey(m), 0);
     for (const s of plan(r).stages) off(done, doneKey(s), 1);
     saveBought(); saveDone(); renderPlan();
@@ -4166,9 +4231,34 @@ const ktSum = (x) => x.replace(KT_RE, (all, b, n, u) => { const v = /[\s\u00a0.,
 const noRooms = (x) => String(x || "").replace(/(^|[^\d.,])[1-9]\s*-?\s*[кk](?:\.|(?![а-яёәіңғүұқөһa-z]))(?:\s*кв(?![а-яё]|\.?\s*м)\.?|\s*квартир[а-яё]*)?(?!\s*(?:тг|тенге|теңге|₸|kzt))/gi, "$1 ");
 // «900 тыс, предоплата 300 тыс» / «предоплата 30%» — это не часть цены
 const noPrepay = (x) => x.replace(/(?:предоплат[а-яё]*|аванс[а-яё]*|алдын\s+ала(?:\s+төлем)?)[\s:=–—-]*\d[\d\s\u00a0.,]*(?:%|(?:тыс[а-я]*|мың|млн|миллион[а-яё]*|к(?![а-яё]))\.?)?|(\d\D{1,40}?)\d{1,3}\s*%\s*(?:предоплат[а-яё]*|аванс[а-яё]*)/gi, (all, b) => (b || "") + " ");
+// «500 000 скидка 50 000», «минус 50 тыс», «со скидкой 450 000», «было 500 000 стало 450 000» — берём то, что платить (круг 66)
+function offSum(x) {
+  if (x.length > 200) return 0;
+  let m = x.match(/\d.*?(?:стало|теперь|→|=>|->)\D{0,12}(\d[\s\S]*)$/i); if (m) return parseSum(m[1]);
+  m = x.match(/^(.*\d.*?)[\s,;(]+(со?\s+скидк[а-яё]*|скидк[а-яё]*|жеңілдік[а-яёәіңғүұқөһ]*|минус)\D{0,12}(\d[^%]*)$/i) || x.match(/^(.*\d.*?)()\s*[-–—−]\s*(\d[^%]*?)\s*скидк[а-яё]*\s*$/i);
+  if (!m || /(?:аванс|предоплат|задат)[а-яё]*\D{0,12}$/i.test(x.slice(0, x.length - m[3].length)) || /^\d[\d\s\u00a0.]*(?:,\d+)?\s*(?:тыс[а-я]*\.?|млн|[кт](?![а-яё])\.?)?\s*(?:тг\.?|тенге|₸)?[\s(—–-]*(?:аванс|предоплат|задат)[а-яё]*(?!\s*[:=—–-]?\s*\d)/i.test(m[3])) return 0; // «900 000 минус аванс 300 000», «минус 300 000 аванс» — цена та же
+  const a = parseSum(m[1]), b = parseSum(m[3]); if (!(a >= 1000 && b >= 1000 && b < a)) return 0;
+  return b < a / 2 && !/^со?\s/i.test(m[2]) ? a - b : b >= a / 2 ? b : 0;
+}
+// «скидка 10%, аванс 30%», «аванс 30% = 300 000», «900 000 - 300 000 предоплата» — аванс цену не меняет; «900 000 - 1 000 000 предоплата обязательна» — вилка (круг 66)
+const ADV = "(?:(?:аванс|предоплат|задат)[а-яё]*|алдын\\s+ала(?:\\s+төлем[а-яәіңғүұқөһ]*)?)", ADV_N = "\\d[\\d\\s\\u00a0.]*(?:,\\d+)?\\s*(?:тыс[а-я]*\\.?|млн|[кт](?![а-яё])\\.?)?\\s*(?:тг\\.?|тенге|₸)?";
+const ADV_PCT = new RegExp("[\\s,;(]*(?:" + ADV + "\\s*[:=–—-]?\\s*(?:до\\s+)?\\d{1,3}\\s*%(\\s*[=:(–—-]?\\s*" + ADV_N + ")?|\\d{1,3}\\s*%\\s*" + ADV + "(?!\\s*[:=–—-]?\\s*\\d))\\)?", "gi");
+const ADV_SUM = new RegExp("((?:\\d{4,}|\\d{1,3}(?:[\\s\\u00a0.]\\d{3})+|\\d+(?:[.,]\\d+)?\\s*(?:тыс[а-я]*\\.?|млн|[кт])(?![а-яё]))\\s*(?:тг\\.?|тенге|₸)?)\\s*[-–—]\\s*(" + ADV_N + ")\\s*\\(?" + ADV + "(?!\\s*[:=–—-]?\\s*\\d)", "gi");
+// «… скидка 10% аванс 300 000», «… скидка, 300 000 аванс» — аванс после цены и меньше её
+const ADV_TAIL = new RegExp("[\\s,;(]+(?:" + ADV + "\\s*[:=–—-]?\\s*(?:до\\s+)?(" + ADV_N + ")(?!\\s*%)|(?:до\\s+)?(" + ADV_N + ")\\s*" + ADV + "(?!\\s*[:=–—-]?\\s*\\d))\\)?", "gi"), ADV_P = new RegExp("(?:\\d{4,}|\\d{1,3}(?:[\\s\\u00a0.]\\d{3})+|\\d+(?:[.,]\\d+)?\\s*(?:тыс[а-я]*\\.?|млн|[кт])(?![а-яё]))", "i");
+const advNum = (x) => { const u = /млн/i.test(x) ? 1e6 : /\d\s*(?:тыс|[кт](?![а-яёг]))/i.test(x) ? 1e3 : 1; return u > 1 ? parseFloat(x.replace(/[\s\u00a0]/g, "").replace(",", ".")) * u : +x.replace(/,\d+/, "").replace(/\D/g, ""); };
+const noAdvance = (x) => x.replace(ADV_PCT, (all, n, i) => (!n || /\d{4}|\d[\s\u00a0.]\d{3}|\d\s*(?:тыс|млн|[кт](?![а-яё]))/i.test(x.slice(0, i)) ? " " : " " + n)).replace(ADV_SUM, (all, p, q) => (advNum(q) < advNum(p) ? p + " " : all)).replace(ADV_TAIL, (all, a, b, i) => { const p = x.slice(0, i).match(ADV_P), q = advNum(a || b || ""); return p && q >= 1000 && q < advNum(p[0]) ? (/\(/.test(all) && !/\)$/.test(all) ? " (" : " ") : all; });
 function parseSum(v) {
+  v = noAdvance(String(v || "").replace(/[ \t\u00a0]{3,}/g, "  ")).replace(/(\d{4}|\d[\s\u00a0.]\d{3}|\d\s*(?:тыс\.?|млн|[кт])(?![а-яё]))(\s*(?:тг\.?|тенге|₸)?[\s,;(]+(?:до|к|с|от|срок(?:\s+до)?|дейст[а-яё]+\s+до)\s+)(?:0?[1-9]|[12]\d|3[01])\.(?:0?[1-9]|1[0-2])(?![\d.,]|\s*(?:млн|mln|тыс|мың|мил|лям|лимон|м(?![а-яё])|[кk]{1,2}(?![а-яёa-z])|т(?![а-яё])))/gi, "$1 "); /* «850 000 до 25.12» — дата, а не вилка */ // сотни пробелов из таблицы вешали страницу на секунды
+  // «450 мын», «жумыс» — казахские слова русскими буквами; «1,2кк», «450 штук»; дата рядом с суммой; ~зачёркнуто~ (круг 66)
+  v = String(v || "").replace(/мын(?=(?:нан|га|ға|дай|ы)?(?![а-яёәіңғүұқөһ]))/gi, "мың").replace(/мыңга/gi, "мыңға").replace(/жумыс/gi, "жұмыс").replace(/(\d)\s*[кk]{2}(?![а-яёa-z])/gi, "$1 млн").replace(/^(\D*\d{2,3}\s*)(?:штук[аи]?|тыш)(?=\s*(?:$|[.,;!?)]|за\s|тг|тенге|с\s|без\s))(?!.*(?:\d{4}|\d[\s\u00a0.]\d{3}|\d\s*(?:тыс|к(?![а-яё])|млн)))/i, "$1тыс")
+    .replace(/(^|[^\d.,])\d{1,2}\.\d{1,2}\.(?:20)?\d{2}(?![\d.,])/g, "$1 ").replace(/(^|\s)~[^~]*\d[^~]*~(?=\s.*\d)/g, "$1").replace(/(\d.*?)\s*(?:\+\s*\/?\s*[-–]|±|плюс[\s-]*минус)\s*\d.*$/i, "$1")
+    .replace(/(\d+)\s*(?:с\s+половиной|жарым)\s*(?=млн|миллион|лям)/gi, "$1,5 ").replace(/(\d.*?\s)до\s+(?:миллиона|ляма)(?![а-яё])/i, "$1- 1 млн").replace(/^(\D*?)(?:до|около|порядка|больше|более|меньше|менее)\s+(?:миллиона?|ляма?)(?![а-яё])/i, "$1 1 млн").replace(/(^|[^\d\s])(\s*)миллионға/gi, "$1$2 1 млн").replace(/^(\s*\d)\s*м\.?\s*(?=\d{2,3}\s*(?:(?:т|к)(?![а-яё])|тыс))/i, "$1 млн ").replace(/миллион\s+с\s+половиной/gi, "1,5 млн").replace(/^(\s*\d{1,2}),\s*(\d{3})(?:,\s*|\s)(\d{3})(?!\d)/, "$1 $2 $3").replace(/(^|[^\d.,])(\d{1,3}),\s+(?=000(?!\d))/g, "$1$2 ").replace(/(\d),\s+(?=\d{3}(?!\d))/g, "$1; "); // «1, 200, 000» — пробел после запятой ставит телефон
+  v = v.replace(/(\d.*?)[\s,(]+(?:из\s+них|в\s+том\s+числе|в\s*т\.?\s*ч|материал[а-яё]*\s+отдельно)(?![а-яё]).*$/i, "$1").replace(/(\d.*?)\([^\d)]*(?:тысяч|миллион|мың)[^\d)]*\)/gi, "$1 ").replace(/(\d{3})\s+20[2-4]\d\s*г(?:од[а-я]*|\.)?(?![а-яё])/gi, "$1 "); // «1 200 000, из них материал 500 000», «1 050 000 (один миллион пятьдесят тысяч)», «900 000 2027 год»
+  if (/\d{4}|\d[\s\u00a0]\d{3}|\d\s*(?:тыс|млн|мың|[кт](?![а-яё]))/i.test(v) && !/скид|жеңілд|минус|[-–—−+]\s*\d{1,2}(?:[.,]\d)?\s*%/i.test(v)) v = v.replace(/(^|[^\d.,])\d{1,3}\s*%/g, "$1 "); // «480 000, 50% сразу, 50% в конце»
+  { const o = /\d/.test(v) && offSum(v); if (o) return o; }
   // «1 800 000 к марту»: «к» — предлог, а не тысячи; телефон и «+ 10% резерв» — не сумма (круг 65)
-  v = String(v || "").replace(/(^|[^\d+])(?:\+7|8)[\s(-]*7\d{2}[\s)-]*\d{3}[\s-]*\d{2}[\s-]*\d{2}(?!\d)/g, "$1 ").replace(/(\d.*?)\+\s*\d{1,2}\s*%/g, "$1 ").replace(/((?:\d[\s\u00a0]\d{3}[\s\u00a0]\d{3}|\d{6,})\s*)[кk](?![а-яёa-z])/gi, "$1 ").replace(/(\d\s+)к(?=\s+(?:\d{1,2}\s+)?(?:январ|феврал|март|апрел|ма[йюя]|июн|июл|август|сентябр|октябр|ноябр|декабр|нов|лет|весн|зим|осен))/gi, "$1 ");
+  v = String(v || "").replace(/(^|[^\d+])(?:\+7|8)[\s(-]*7\d{2}[\s)-]*\d{3}[\s-]*\d{2}[\s-]*\d{2}(?!\d)/g, "$1 ").replace(/(\d.*?)\+\s*\d{1,2}\s*%/g, "$1 ").replace(/((?:\d[\s\u00a0]\d{3}[\s\u00a0]\d{3}|\d{6,})\s*)[кk](?![а-яёa-z])/gi, "$1 ").replace(/(\d\s+)к(?=\s+(?:\d{1,2}\s+)?(?:январ|феврал|март|апрел|ма[йюя]|июн|июл|август|сентябр|октябр|ноябр|декабр|нов|лет|весн|зим|осен|оплат))/gi, "$1 ");
   // «60 м², 900 тыс» — площадь прибавлялась к сумме; «3 ляма», «500 косарей» — миллионы и тысячи (круг 63)
   v = String(v || "").replace(M2_RE, (all, n, u) => { const a = n ? parseFloat(n.replace(/[\s\u00a0]/g, "").replace(",", ".")) : NaN; return a > 0 && a <= 500 && !/^(?:за|per|\/)/i.test(u) ? " " : all; })
     .replace(/(^|[^а-яё])(?:лям|лимон)[а-яё]{0,3}(?![а-яё])/gi, "$1 миллион").replace(/(^|[^а-яё])косар[а-яё]{1,3}(?![а-яё])/gi, "$1 тыс");
@@ -4183,8 +4273,9 @@ function parseSum(v) {
   { const x = String(v || ""), d = x.match(/^(.*\d.*?)\s*(?:[-–—−]|минус|скидка|жеңілдік)\s*(\d{1,2}(?:[.,]\d)?)\s*%\s*$/i); if (d) return Math.round(parseSum(d[1]) * (1 - parseFloat(d[2].replace(",", ".")) / 100)); if (/^\s*(?:один\s+|бір\s+)?(?:миллион|млн)\.?\s*(?:тенге|теңге|тг|₸)?\.?\s*$/i.test(x)) return 1e6; }
   { // «работа 500 000 материал 300 000» — складываем; «… итого 800 000» — берём итог (круг 55)
     const x = String(v || ""), N = "(\\d[\\d\\s\\u00a0.,]*(?:(?:миллион[а-яё]*|млн)\\.?\\s+\\d{1,3}(?!\\d)(?:\\s*(?:тыс[а-я]*\\.?|мың))?|тыс[а-я]*\\.?|мың|миллион[а-яё]*|млн|к(?![а-яё])|т(?![а-яё]))?)", W = "(?:работ[а-яё]*|жұмыс[а-яәіңғүұқөһ]*)", T = "материал[а-яәіңғүұқөһё]*", G = "[\\s:=—–-]*";
-    const it = x.match(/\d.*(?:итого|всего|барлы[ғг]ы|жиыны)\D{0,12}(\d[\s\S]*)$/i); if (it) return parseSum(it[1]);
-    if (!/только|отдельно|не вход|без\s|бөлек|тек\s|м²|м2/i.test(x)) for (const r of [W + G + N + "[^\\d]{0,12}?" + T + G + N, T + G + N + "[^\\d]{0,12}?" + W + G + N, "^\\D*" + N + "[^\\d+%]{0,20}\\+\\s*[^\\d%]{0,20}" + N + "(?!\\s*%)"]) { const m = x.match(new RegExp(r, "i")); if (m) return parseSum(m[1]) + parseSum(m[2]); }
+    const it = x.match(/\d.*(?:итого|всего|барлы[ғг]ы|жиыны|жалпы|общая\s+сумма|(?:к\s+)?оплате(?!\s*(?:сейчас|сегодня|сразу|перв|част))|=)\D{0,12}(\d[\s\S]*)$/i);
+    { const n = it && !(/=\D{0,12}$/.test(x.slice(0, x.length - it[1].length)) && /\$|€|долл|usd|евро|руб|у\.?\s?е|\d\s*[x×х*]/i.test(it[1])) && !/(?:остат|остал|доплат)[а-яё]*\s+(?:к\s+)?оплате\D{0,12}$/i.test(x.slice(0, x.length - it[1].length)) ? parseSum(it[1]) : 0; if (n >= 1000) return n; } // «= 2 400 долларов», «= 60 × 5 000», «остаток к оплате» — не итог; // «500 000 всего 2 комнаты» — 2 не итог
+    if (!/только|отдельно|не вход|без\s|бөлек|тек\s|м²|м2/i.test(x)) for (const r of [W + G + N + "[^\\d]{0,12}?" + T + G + N, T + G + N + "[^\\d]{0,12}?" + W + G + N, N + "\\s*(?:за\\s+)?" + W + "[^\\d]{0,12}?" + N + "\\s*(?:за\\s+)?" + T, N + "\\s*(?:за\\s+)?" + W + "[^\\d]{0,8}?" + T + G + N, "^\\D*" + N + "[^\\d+%]{0,20}\\+\\s*[^\\d%]{0,20}" + N + "(?!\\s*%)"]) { const m = x.match(new RegExp(r, "i")); if (m) return parseSum(m[1]) + parseSum(m[2]); }
   }
   const s0 = noCount(String(v || "").toLowerCase()).replace(/\s|\u00a0/g, "");
   // «₸», «тг.», точка после «тыс.»/«млн.» мешали найти диапазон: «от 500 тыс. до 700 тыс.», «1 500 000 ₸ – 2 000 000 ₸»;
@@ -4204,7 +4295,7 @@ function parseSum1(s) {
   if (/млн|миллион|mln|тыс|мың|\d[mkк](?![a-zа-яё])/.test(s)) {
     let sum = 0;
     let prev = 0; // «1 млн 200» — это 1,2 млн: голое число до 1000 после миллионов — тысячи
-    for (const m of s.matchAll(/(\d+(?:[.,]\d+)?)(миллион[а-яё]*|млн|mln|m|тысяч[а-яё]*|тыс|мың|k|к)?/g)) { const v = parseFloat(m[1].replace(",", ".")), k = /^(миллион|млн|mln|m)/.test(m[2] || "") ? 1e6 : m[2] ? 1e3 : prev === 1e6 && v < 1000 ? 1e3 : 1; sum += v * k; prev = k; }
+    for (const m of s.matchAll(/(\d+(?:[.,]\d+)?)(миллион[а-яё]*|млн|mln|m|тысяч[а-яё]*|тыс|мың|k|к)?/g)) { const v = parseFloat(m[1].replace(",", ".")), k = /^(миллион|млн|mln|m)/.test(m[2] || "") ? 1e6 : m[2] ? 1e3 : prev === 1e6 && v < 1000 ? 1e3 : v < 1000 ? 0 : 1; /* «комната 3 на 4, 500 тыс» — размер, а не тенге (круг 66) */ sum += v * k; prev = k; }
     return Math.round(sum);
   }
   // первое число строки: цифры из «м2», «2 бригады» и т.п. больше не приклеиваются («35000тг/м2» было 350 002, круг 48)
@@ -4219,7 +4310,7 @@ const M2_RE = new RegExp(`(\\d{1,3}(?:[\\s\\u00a0]\\d{3})+(?:[.,]\\d+)?|\\d+(?:[
 function perM2Of(raw) {
   let per = false;
   // r45 №6: на строке из одних цифр M2_RE идёт за n² (100 000 цифр — минута); цена бригады — это короткая строка
-  const s = noRooms(String(raw || "").slice(0, 2000)).replace(M2_RE, (all, n, u) => {
+  const s = noRooms(String(raw || "").slice(0, 2000).replace(/[ \t\u00a0]{3,}/g, "  ")).replace(M2_RE, (all, n, u) => {
     const v = n ? parseFloat(n.replace(/[\s\u00a0]/g, "").replace(",", ".")) : NaN;
     if (v > 0 && v <= 500 && !/^(?:за|per|\/|один|1)/i.test(u)) return " "; // площадь, а не цена
     per = true; return (n || "") + " ";
@@ -4300,7 +4391,7 @@ function checkQuote(byUser = false) {
   const pm = perM2Of(raw), q1 = parseSum(pm.s), area = flat ? flatArea() : S.results[S.tier].geo.floor;
   const per = pm.per && q1 > 0 && area > 0, q = per ? Math.round(q1 * area) : q1;
   // «300 тыс без материалов», «материалсыз», «тек жұмысқа» — бригада назвала цену только работ: сравниваем с работами
-  const loW = /без\s*(?:учёта\s*|учета\s*|стоимости\s*)?материал|только\s*(за\s*)?работ|материал[а-яё]*\s*(?:-|—|–)?\s*(?:отдельно|ваш|заказчик|ваши|за\s*ваш|за\s*счёт|за\s*счет|не\s*входят|не\s*включ|оплачива)|материалсыз|материалдар[а-яәіңғүұқөһ]*\s*бөлек|тек\s*жұмыс/i.test(raw) || (/за\s*(?:всю\s*|саму\s*)?работ|жұмыс(?:ы|ына|тары)(?![а-яәіңғүұқөһ])/i.test(raw) && !/материал/i.test(raw)); // + «материалы отдельно», «без учёта материалов» (r42)
+  const loW = /без\s*(?:учёта\s*|учета\s*|стоимости\s*)?материал|только\s*(за\s*)?работ|материал[а-яё]*\s*(?:-|—|–)?\s*(?:отдельно|ваш|заказчик|ваши|за\s*ваш|за\s*счёт|за\s*счет|не\s*входят|не\s*включ|оплачива)|материалсыз|материалдар[а-яәіңғүұқөһ]*\s*бөлек|тек\s*ж[ұу]мыс/i.test(raw) || (/за\s*(?:всю\s*|саму\s*)?работ|ж[ұу]мыс(?:ы|ына|тары)(?![а-яәіңғүұқөһ])/i.test(raw) && !/материал/i.test(raw)); // + «материалы отдельно», «без учёта материалов» (r42)
   // r44: в квартире галочку текущей комнаты не трогаем (портила одну комнату и итог) — сверяем с работами всей квартиры
   // галочку ставим, только когда нажали «Сверить»: при пересчёте она включалась обратно и портила другие сметы (круг 50)
   if (byUser && loW && !flat && !S.inp.laborOnly && q >= 10000) { const lo = $("#laborOnly"); lo.checked = true; lo.dispatchEvent(new Event("change", { bubbles: true })); S.loByQuote = S.inp; }
@@ -4515,6 +4606,7 @@ function bind() {
       if (S.shared) { S.shared = false; S.saveId = S.recOff = null; history.replaceState(null, "", location.pathname); }
       S.example = S.ownLink = S.askLink = S.ptLink = false; S.sharedStart = null; S.sharedNoStart = false; S.openPlan = false; dropToast(); 
       if (!S.flatEdit) { const rec = loadSaves().find((x) => x.flat && x.flat.length === S.flat.length && x.flat.every((g, j) => g.id === S.flat[j].id)); S.saveId = rec?.id || null; if (wasShared && rec && TIERS.includes(rec.tier)) S.tier = rec.tier; } // была отдельная смета — квартира в своей записи; уровень чужой ссылки к ней не относится
+      if (S.flatEdit !== f.id) S.handDims = false; // меряли рулеткой другую комнату
       S.inp = JSON.parse(JSON.stringify(f.inp)); S.roomId = S.flatEdit = f.id;
       $("#areaIn").value = "";
       if (!S.manualMode) startManual(true); else { buildScope(); syncForm(); recalc(); }
@@ -4525,7 +4617,7 @@ function bind() {
     const i = S.flat.findIndex((f) => String(f.id) === b.dataset.id); if (i < 0) return;
     const [gone] = S.flat.splice(i, 1), rest = S.flat.map((f) => f.id);
     if (S.flat.length === 1 && S.saveId) marksTo(`s${S.saveId}.${S.flat[0].id}|`, `s${S.saveId}|`);
-    const wasEdit = gone.id === S.flatEdit || (!!S.photo && gone.id === S.roomId); // до того, как ниже сбросят «правите сейчас»
+    const hd0 = S.handDims, wasEdit = gone.id === S.flatEdit || (!!S.photo && gone.id === S.roomId); // до того, как ниже сбросят «правите сейчас»
     const synced = S.flatSync === gone.id; // фото в квартиру ещё не взяли — «Вернуть» ставило вместо прежней комнаты комнату с фото (круг 64)
     let left = null; // комната на экране ушла из квартиры — у неё своя запись, а квартира остаётся в своей (круг 51)
     if (S.photo && gone.id === S.roomId && S.saveId && S.flat.length && S.prices) {
@@ -4541,7 +4633,7 @@ function bind() {
     }
     if (gone.id === S.flatEdit) {
       const n = S.flat[Math.min(i, S.flat.length - 1)];
-      if (n && !S.photo) { S.inp = JSON.parse(JSON.stringify(n.inp)); S.roomId = S.flatEdit = n.id; buildScope(); syncForm(); }
+      if (n && !S.photo) { S.inp = JSON.parse(JSON.stringify(n.inp)); S.roomId = S.flatEdit = n.id; S.handDims = false; buildScope(); syncForm(); }
       else S.flatEdit = null;
     }
     saveFlat(); if (S.flatEdit) recalc(); else renderBudget();
@@ -4551,8 +4643,8 @@ function bind() {
       if (S.flat.some((f) => f.id === gone.id) || (rest.length && !S.flat.some((f) => rest.includes(f.id)))) return; // в другой вкладке открыли другую квартиру — в неё не вставляем (круг 53)
       if (left && S.saveId === left.now) { clearTimeout(savesTimer); savesTimer = 0; S.saveId = left.was; storeSaves(loadSaves().filter((x) => x.id !== left.now)); marksTo(`s${left.now}|`, `s${left.was}.${gone.id}|`); renderSaves(); }
       if (S.flat.length === 1 && S.saveId) marksTo(`s${S.saveId}|`, `s${S.saveId}.${S.flat[0].id}|`);
-      S.flat.splice(Math.min(i, S.flat.length), 0, gone); gone.inp.city = S.inp.city; // город могли сменить, пока комнаты не было (круг 49)
-      if (wasEdit) { S.roomId = gone.id; if (S.photo) S.flatSync = synced ? gone.id : null; else S.flatEdit = gone.id; if (!S.photo) { S.inp = JSON.parse(JSON.stringify(gone.inp)); buildScope(); syncForm(); } recalc(); } // круг 47б: правки формы снова идут в эту комнату
+      S.flat.splice(Math.min(i, S.flat.length), 0, gone); gone.inp.city = S.flat.find((f) => f !== gone)?.inp.city || (wasEdit ? S.inp.city : gone.inp.city); /* на экране бывает комната другого города, не из этой квартиры (круг 66) */ // город могли сменить, пока комнаты не было (круг 49)
+      if (wasEdit) { S.roomId = gone.id; if (S.photo) S.flatSync = synced ? gone.id : null; else S.flatEdit = gone.id; if (!S.photo) { S.inp = JSON.parse(JSON.stringify(gone.inp)); S.handDims = hd0; buildScope(); syncForm(); } recalc(); } // круг 47б: правки формы снова идут в эту комнату
       saveFlat(); save(); renderBudget();
       $(`#flatList .fl-edit[data-edit="${gone.id}"]`)?.focus();
     } });
@@ -4627,10 +4719,11 @@ function bind() {
   $("#citySel").onchange = (e) => { S.inp.city = cityId(e.target.value); S.cityPicked = S.cityHand = true; S.cityFrom = null; try { localStorage.setItem(CITY_KEY, S.inp.city); } catch {} if (S.flat.length && (S.flatEdit || (S.photo && S.flat.some((f) => f.id === S.roomId))) && !S.shared) { S.flat.forEach((f) => (f.inp.city = S.inp.city)); saveFlat(); } syncForm(); recalc(); }; // r45 logic №4: отдельное фото (не в квартире) сохранённую квартиру не переносит
   $("#condSeg").onclick = (e) => {
     const b = e.target.closest("button"); if (!b) return;
+    if (S.inp.have) { const pk = havePick(); if (pk === "improve" || pk === "cosmetic") S.inp.haveWas = ["bare", "needs_full"].includes(b.dataset.v) ? pk : null; }
     S.inp.condition = b.dataset.v; S.inp.havePick = null; S.condHand = true; // состояние выбрал человек — смена комнаты его не перебивает
     // ушли с предчистовой и вернулись на «голые стены» в той же комнате — снова предчистовая (было +224 000 ₸ за тот же клик)
-    if (b.dataset.v !== "bare" && S.inp.whitebox) { S.wbWas = S.flatEdit || "one"; delete S.inp.whitebox; }
-    else if (b.dataset.v === "bare" && S.wbWas && S.wbWas === (S.flatEdit || "one")) { S.inp.whitebox = true; S.wbWas = null; }
+    if (b.dataset.v !== "bare" && S.inp.whitebox) { S.inp.wbWas = true; delete S.inp.whitebox; }
+    else if (b.dataset.v === "bare" && S.inp.wbWas) { S.inp.whitebox = true; delete S.inp.wbWas; }
     // состояние меняет галочки «что делаем», но не выбор материалов: стены, потолок, пол остаются как выбрал человек
     const prev = { ...defaultScope(S.inp), ...(S.inp.scope || {}) };
     S.inp.scope = haveFill({ ...defaultScope(S.inp), wallFinish: prev.wallFinish, ceilingType: prev.ceilingType, floorType: prev.floorType });
@@ -4650,7 +4743,7 @@ function bind() {
     flushSaves();
     if (S.flatEdit) { S.flatEdit = null; S.roomId = null; S.saveId = S.recOff = null; } // вышли из квартиры — это новая смета
     const keep = { ...defaultScope(S.inp), ...(S.inp.scope || {}) };
-    Object.assign(S.inp, { room: b.dataset.room, width: +b.dataset.w, length: +b.dataset.l, doors: 1, windows: b.dataset.room === "bathroom" ? 0 : 1 });
+    S.handDims = false; /* размеры пресета — не рулетка */ Object.assign(S.inp, { room: b.dataset.room, width: +b.dataset.w, length: +b.dataset.l, doors: 1, windows: b.dataset.room === "bathroom" ? 0 : 1 });
     S.inp.scope = haveFill({ ...defaultScope(S.inp), wallFinish: keep.wallFinish, ceilingType: keep.ceilingType, floorType: keep.floorType });
     if (S.inp.whitebox) S.inp.scope.screed = false; // предчистовая: стяжка уже есть, как в «Состоянии» (круг 57)
     $("#areaIn").value = "";
@@ -4822,7 +4915,7 @@ function bind() {
     syncForm(); recalc(); liveSay(`${t()[id]}: ${nv}`);
   };
   $("#boxTotal")?.addEventListener("click", () => (inFlat() ? $("#flat") : $("#budget"))?.scrollIntoView({ behavior: SM(), block: "start" }));
-  $("#flatTotal").onclick = (e) => { const b = e.target.closest("[data-ftier]"); if (b && b.dataset.ftier !== S.tier) { S.tier = b.dataset.ftier; renderBudget(); refreshSpotCard(); autoSave(); save(); $(`#flatTotal [data-ftier="${S.tier}"]`)?.focus(); } };
+  $("#flatTotal").onclick = (e) => { const b = e.target.closest("[data-ftier]"); if (b && b.dataset.ftier !== S.tier) { S.tier = b.dataset.ftier; renderBudget(); refreshSpotCard(); autoSave(); save(); syncOwnHash(); $(`#flatTotal [data-ftier="${S.tier}"]`)?.focus(); } };
   $("#tiers").onclick = (e) => { const b = e.target.closest(".tier"); if (b) { S.tier = b.dataset.tier; renderBudget(); refreshSpotCard(); autoSave(); save(); syncOwnHash(); $(`#tiers [data-tier="${S.tier}"]`)?.focus(); } };
   $("#sendEstimate").onclick = sendEstimate;
   $("#askBtn").onclick = askAdvice;
@@ -5120,8 +5213,12 @@ window.addEventListener("storage", (e) => {
     } else if (e.key === SAVES_KEY || e.key === GONE_KEY) {
       // открытую здесь смету удалили в другой вкладке — эта её сама не возвращает; там нажали «Вернуть» — снова та же запись (круг 59)
       const has = (id) => loadSaves().some((x) => x.id === id);
-      if (S.saveId && goneId(S.saveId) && !has(S.saveId)) { clearTimeout(savesTimer); savesTimer = 0; S.goneWas = S.saveId; S.saveId = null; S.recOff = recKey(); save(); }
-      else if (!S.saveId && S.recOff && S.goneWas && has(S.goneWas)) { S.saveId = S.goneWas; S.recOff = null; save(); }
+      if (S.saveId && goneId(S.saveId) && !has(S.saveId)) { clearTimeout(savesTimer); savesTimer = 0; S.goneWas = S.saveId; S.saveId = null; S.recOff = recKey(); save(); planAgain(); }
+      else if (!S.saveId && S.recOff && S.goneWas && has(S.goneWas)) { S.saveId = S.goneWas; S.recOff = null; save(); planAgain(); }
+      else if (S.saveId && S.saveId === S.recNew && S.goneWas && S.goneWas !== S.saveId) { // здесь уже отмечали план под новым номером, а там нажали «Вернуть» — это одна смета, а не две
+        const w = loadSaves().find((x) => x.id === S.goneWas), ids = (a) => a.map((f) => f.id).join();
+        if (w && (w.flat ? S.flat.length > 1 && ids(w.flat) === ids(S.flat) : rawKey(w.inp) === rawKey(S.inp))) { const was = S.saveId; clearTimeout(savesTimer); savesTimer = 0; S.saveId = w.id; S.recNew = null; marksBack(was, w.id); storeSaves(loadSaves().filter((x) => x.id !== was)); save(); planAgain(); }
+      }
       renderSaves();
     }
     else if (e.key === SAVE_KEY) { extSave = JSON.parse(e.newValue || "null"); pullSave(); }
@@ -5346,7 +5443,7 @@ window.addEventListener("hashchange", () => {
 // без цен смета пустая — повторяем загрузку и честно говорим, если сеть не пускает
 function pricesToast() { toast(t().pricesFail, { ms: 60000, label: t().anRetry, fn: () => loadPrices(0) }); }
 // цен нет — кнопки сметы не молчат, а говорят, в чём дело
-document.addEventListener("click", (e) => { if (!S.prices && e.target.closest?.("#printEstimate, #leadBtn, #shareBtn, #askBtn, #toggleDetails")) { e.preventDefault(); e.stopImmediatePropagation(); pricesToast(); } }, true);
+document.addEventListener("click", (e) => { if (!S.prices && e.target.closest?.("#printEstimate, #leadBtn, #shareBtn, #askBtn, #toggleDetails, #sendEstimate, #addRoom, #planShare, #planIcs, #planCopy, #quote button, #ql button, #bud button")) { e.preventDefault(); e.stopImmediatePropagation(); pricesToast(); } }, true);
 async function loadPrices(attempt = 0, quiet = false) {
   try {
     // сеть соединилась, но молчит: 30 с висела пустая смета без объяснений (круг 54)
