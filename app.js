@@ -930,6 +930,7 @@ async function runAnalyze() {
   const gen = S.gen;
   // пока идёт анализ, выбор стиля только запоминается: рендер до анализа ушёл бы с неверной комнатой и потратил лимит
   S.analyzing = true; S.anNet = false;
+  S.pickNew = true; // человек сам выбрал фото: это новая смета, даже если такую же он недавно удалил — раньше она молча не попадала в «Мои сметы» (круг 67)
   // фото пишем сразу: F5 посреди анализа не должна терять его (после перезагрузки анализ повторится)
   { const ph = S.photo; (ph.data ? Promise.resolve(ph.data) : blobToData(ph.blob)).then((dt) => { ph.data ||= dt; if (S.photo === ph && S.analyzing) try { localStorage.setItem(SAVE_KEY, lsJSON({ v: 1, kv: 26, at: Date.now(), photo: dt, w: ph.w, h: ph.h, inp: S.inp, tier: S.tier, style: S.style, anPending: true, roomId: S.roomId, saveId: S.saveId || null, an: { hk: S.handKeep || null, have: !!S.haveNow, next: !!S.nextPhoto } })); } catch {} }).catch(() => {}); } // an: размеры рулеткой, «ремонт есть» и комната квартиры после F5 терялись (круг 51)
   // форму на время анализа выключаем: ответ модели перезаписал бы то, что человек успел ввести сам
