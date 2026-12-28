@@ -275,12 +275,27 @@ function focusHead(sel = "#work h2") { const h = [...document.querySelectorAll(s
 // «3 500» с чертежа — это 3500 мм: по первому числу выходило 3 м (круг 57)
 // «3,,5», «3, 5», «3..5» — лишняя запятая или пробел с телефона: выходило молча 3 м (круг 63)
 const num1 = (x) => parseFloat(String(x).replace(/^[^\d.,]+/, "").replace(/^,/, ".").replace(/(\d)\s*[.,][.,\s]*(?=\d)/, "$1."));
+// «три с половиной», «два семьдесят», «үш жарым» — размеры надиктовали (круг 68)
+const DW1 = { ноль: 0, один: 1, одна: 1, два: 2, две: 2, три: 3, четыре: 4, пять: 5, шесть: 6, семь: 7, восемь: 8, девять: 9, десять: 10, одиннадцать: 11, двенадцать: 12, тринадцать: 13, четырнадцать: 14, пятнадцать: 15, бір: 1, екі: 2, үш: 3, төрт: 4, бес: 5, алты: 6, жеті: 7, сегіз: 8, тоғыз: 9, он: 10 }, DW10 = { двадцать: 20, тридцать: 30, сорок: 40, пятьдесят: 50, шестьдесят: 60, семьдесят: 70, восемьдесят: 80, девяносто: 90, жиырма: 20, отыз: 30, қырық: 40, елу: 50, алпыс: 60, жетпіс: 70, сексен: 80, тоқсан: 90 };
+const DW100 = { сто: 100, двести: 200, триста: 300, четыреста: 400, пятьсот: 500, шестьсот: 600, семьсот: 700, восемьсот: 800, жүз: 100 }, DWOK = /^(?:м|метр[а-яё]*|с|половиной|жарым|жарты|на|х|x|ширина|длина|высота|потолок|потолки|ені|ұзындығы|биіктігі|в|по|шир[а-яё]*|длин[а-яё]*|высот[а-яё]*|потол[а-яё]*|стен[а-яё]*|комнат[а-яё]*|примерно|приблизительно|около|почти|ровно|наверн[а-яё]*|где|то|шамамен|см|сантим[а-яё]*|\.|05)$/;
+const dimWords = (x) => {
+  if (/\d/.test(x)) return x; const out = []; let lv = 0; // lv — до какого разряда число ещё можно дополнить: 100 → десятки и единицы, 10 → единицы
+  for (const w of x.toLowerCase().replace(/[.:!?()~≈²]+/g, " ").replace(/\s*[\/;]\s*/g, " на ").replace(/\sс\s+(?:лишним|небольшим(?:\s+хвостиком)?|хвостиком)/g, " ").replace(/полтора/g, "один с половиной").replace(/^\s*метр(?=\s)/, "один метр").replace(/(?:^|\s)(?:запятая|точка|целых|целая|бүтін)(?=\s)/g, " . ").split(/[\s,-]+/)) {
+    const v = DW100[w] ?? DW10[w] ?? DW1[w], k = DW100[w] ? 100 : DW10[w] || w === "он" ? 10 : 1;
+    if (!w || w === "и" || /^десят(?:ых|ая)$/.test(w)) continue;
+    if (/^сот(?:ых|ая)$/.test(w)) { if (out[out.length - 1] < 10) out[out.length - 1] = "0" + out[out.length - 1]; continue; }
+    if (v == null) { out.push(w); lv = 0; } else if (w === "жүз" && out[out.length - 1] < 10) { out[out.length - 1] *= 100; lv = 100; } else if (lv === "0") { out[out.length - 1] = "0" + v; lv = 0; } else if (lv > k && v < lv) { out[out.length - 1] += v; lv = k; } else { out.push(v); lv = w === "ноль" && out.length > 1 ? "0" : k; }
+  }
+  return out.some((w) => typeof w === "string" && !DWOK.test(w) && !/^0\d$/.test(w)) ? "" : out.join(" "); // незнакомое слово — размер не гадаем, остаётся прежний
+};
 const dimNum = (x) => {
+  x = dimWords(String(x));
+  { const f = x.match(/^\D*(\d{1,2})\s+([1-3])\s*\/\s*([2-4])(?!\d)/) || x.match(/^\D*(\d{1,2})()()\s*м(?:етр[а-яё]*)?\.?\s*(\d{1,3})\s*(?:мм|миллим)/i); if (f) return +f[1] + (f[4] ? f[4] / 1000 : f[2] / f[3]); } // «3 1/2», «3 м 200 мм» (круг 68)
   // «ширина 3,5», «~3,5» — слово впереди; «90 см» было 15 м, «900 мм» — 9 м: единица написана — по ней и считаем (круг 66)
   const s = String(x).replace(/^[^\d.,]+/, ""), u = s.match(/^(\d[\d\s]*(?:[.,]\d+)?)\s*(см|cm|сантим|мм|mm|миллим)/i); if (u) return parseFloat(u[1].replace(/\s/g, "").replace(",", ".")) / (/^[сc]/i.test(u[2]) ? 100 : 1000);
   const h = s.match(/^(\d{1,2})\s*(?:м(?:етр[а-яё]*)?\s*)?(?:с\s+половиной|жарым|½)/i); if (h) return +h[1] + 0.5;
   const m = s.match(/^\s*(\d{1,2})\s(\d{3})(?!\d)/); if (m) return +m[1] + m[2] / 1000;
-  const c = s.match(/^\s*(\d{1,2})\s*(?:м(?:етр[а-яё]*)?|m)\.?\s*(?:(\d{2})(?!\d)|(\d)\s*(?:см|cm))/i); if (c) return +c[1] + (c[2] || c[3]) / 100; // «3м 50», «3 метра 5 см» — а не 3 (круги 58, 63)
+  const c = s.match(/^\s*(\d{1,2})\s*(?:м(?:етр[а-яё]*)?|m)\.?\s*(?:(\d{2})(?!\d)|(\d)\s*(?:см|cm|сантим))/i); if (c) return +c[1] + (c[2] || c[3]) / 100; // «3м 50», «3 метра 5 см» — а не 3 (круги 58, 63)
   const g = s.match(/^\s*(\d{1,2})[\s-]+(\d{1,2})\s*(?:м\.?|m)?\s*$/i); if (g) return parseFloat(g[1] + "." + g[2]); // «3 50», «3-50», «3 5» — вместо запятой пробел
   return num1(s);
 };
@@ -1588,6 +1603,7 @@ function markBlob(src) {
     if (!w || !h) return null;
     const c = document.createElement("canvas"); c.width = w; c.height = h;
     const x = c.getContext("2d"); x.drawImage(im, 0, 0, w, h);
+    try { if (!x.getImageData(w >> 1, h >> 1, 1, 1).data[3]) return null; } catch {} // холст пустой — лучше картинка без пометки, чем чёрная (круг 68)
     const fs = Math.max(13, Math.round(Math.min(w, h) * 0.034)), pad = Math.round(fs * 0.55), host = `${isLocal() ? SITE : location.host} · ${t().aiMade}`;
     x.font = `600 ${fs}px Inter, system-ui, sans-serif`; x.textBaseline = "middle";
     const cut = markCut(w, h);
@@ -2047,7 +2063,8 @@ async function makeCard() {
   return b && after ? aiMeta(b) : b;
 }
 function roundRect(x, X, Y, w, h, r) { x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + w, Y, X + w, Y + h, r); x.arcTo(X + w, Y + h, X, Y + h, r); x.arcTo(X, Y + h, X, Y, r); x.arcTo(X, Y, X + w, Y, r); x.closePath(); }
-const img = (src) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
+// Safari: onload уже пришёл, а на холст картинка ещё не рисуется — «после» с пометкой выходила чёрной; ждём decode, но не дольше 3 с (круг 68)
+const img = (src) => new Promise((ok, no) => { const i = new Image(); i.onload = () => { setTimeout(() => ok(i), 3000); (i.decode ? i.decode().catch(() => {}) : Promise.resolve()).then(() => ok(i)); }; i.onerror = no; i.src = src; });
 
 // Safari на iOS открывает «Поделиться» только сразу после нажатия: если перед share() долго ждать сборку карточки,
 // он отвечает NotAllowedError. Поэтому карточку собираем заранее и по нажатию берём готовую.
@@ -4248,11 +4265,12 @@ const ADV_SUM = new RegExp("((?:\\d{4,}|\\d{1,3}(?:[\\s\\u00a0.]\\d{3})+|\\d+(?:
 // «… скидка 10% аванс 300 000», «… скидка, 300 000 аванс» — аванс после цены и меньше её
 const ADV_TAIL = new RegExp("[\\s,;(]+(?:" + ADV + "\\s*[:=–—-]?\\s*(?:до\\s+)?(" + ADV_N + ")(?!\\s*%)|(?:до\\s+)?(" + ADV_N + ")\\s*" + ADV + "(?!\\s*[:=–—-]?\\s*\\d))\\)?", "gi"), ADV_P = new RegExp("(?:\\d{4,}|\\d{1,3}(?:[\\s\\u00a0.]\\d{3})+|\\d+(?:[.,]\\d+)?\\s*(?:тыс[а-я]*\\.?|млн|[кт])(?![а-яё]))", "i");
 const advNum = (x) => { const u = /млн/i.test(x) ? 1e6 : /\d\s*(?:тыс|[кт](?![а-яёг]))/i.test(x) ? 1e3 : 1; return u > 1 ? parseFloat(x.replace(/[\s\u00a0]/g, "").replace(",", ".")) * u : +x.replace(/,\d+/, "").replace(/\D/g, ""); };
-const noAdvance = (x) => x.replace(ADV_PCT, (all, n, i) => (!n || /\d{4}|\d[\s\u00a0.]\d{3}|\d\s*(?:тыс|млн|[кт](?![а-яё]))/i.test(x.slice(0, i)) ? " " : " " + n)).replace(ADV_SUM, (all, p, q) => (advNum(q) < advNum(p) ? p + " " : all)).replace(ADV_TAIL, (all, a, b, i) => { const p = x.slice(0, i).match(ADV_P), q = advNum(a || b || ""); return p && q >= 1000 && q < advNum(p[0]) ? (/\(/.test(all) && !/\)$/.test(all) ? " (" : " ") : all; });
+const noCard = (x) => x.replace(/([а-яёәіңғүұқөһ]{3})(тг|тенге|теңге)(?![а-яёәіңғүұқөһ])/gi, "$1 $2").replace(/(\d)\s?-?\s?к[аиу](?=\s*(?:тыс|мың))/gi, "$1 ") /* «пятьсоттг», «500-ка тысяч» */.replace(/(^|\D)\d{4}([ \u00a0-]?)\d{4}\2\d{4}\2\d{4}(?!\d)/g, "$1 ").replace(/(\d)_(?=\d{3})/g, "$1 ").replace(/(\d)((?:[ \u00a0.]?[ОOоo]{3}){2})(?![а-яёa-z])/gi, (m, a, z) => a + z.replace(/[ОOоo]/g, "0")).replace(/(\d[\d \u00a0.]*)[ОOоo]{3}(?=\s*(?:$|[.,;)]|тг|₸|тенге|за\s|без\s|под\s|(?:вместе\s+)?со?\s+материал|работ|материал))/g, (m, a) => (/000[ \u00a0]?$/.test(a) ? m : a + "000")); // номер карты — не цена; «500_000», «500 ООО» буквами (круг 68)
+const noAdvance = (x) => noCard(x).replace(ADV_PCT, (all, n, i) => (!n || /\d{4}|\d[\s\u00a0.]\d{3}|\d\s*(?:тыс|млн|[кт](?![а-яё]))/i.test(x.slice(0, i)) ? " " : " " + n)).replace(ADV_SUM, (all, p, q) => (advNum(q) < advNum(p) ? p + " " : all)).replace(ADV_TAIL, (all, a, b, i) => { const p = x.slice(0, i).match(ADV_P), q = advNum(a || b || ""); return p && q >= 1000 && q < advNum(p[0]) ? (/\(/.test(all) && !/\)$/.test(all) ? " (" : " ") : all; });
 function parseSum(v) {
   v = noAdvance(String(v || "").replace(/[ \t\u00a0]{3,}/g, "  ")).replace(/(\d{4}|\d[\s\u00a0.]\d{3}|\d\s*(?:тыс\.?|млн|[кт])(?![а-яё]))(\s*(?:тг\.?|тенге|₸)?[\s,;(]+(?:до|к|с|от|срок(?:\s+до)?|дейст[а-яё]+\s+до)\s+)(?:0?[1-9]|[12]\d|3[01])\.(?:0?[1-9]|1[0-2])(?![\d.,]|\s*(?:млн|mln|тыс|мың|мил|лям|лимон|м(?![а-яё])|[кk]{1,2}(?![а-яёa-z])|т(?![а-яё])))/gi, "$1 "); /* «850 000 до 25.12» — дата, а не вилка */ // сотни пробелов из таблицы вешали страницу на секунды
   // «450 мын», «жумыс» — казахские слова русскими буквами; «1,2кк», «450 штук»; дата рядом с суммой; ~зачёркнуто~ (круг 66)
-  v = String(v || "").replace(/мын(?=(?:нан|га|ға|дай|ы)?(?![а-яёәіңғүұқөһ]))/gi, "мың").replace(/мыңга/gi, "мыңға").replace(/жумыс/gi, "жұмыс").replace(/(\d)\s*[кk]{2}(?![а-яёa-z])/gi, "$1 млн").replace(/^(\D*\d{2,3}\s*)(?:штук[аи]?|тыш)(?=\s*(?:$|[.,;!?)]|за\s|тг|тенге|с\s|без\s))(?!.*(?:\d{4}|\d[\s\u00a0.]\d{3}|\d\s*(?:тыс|к(?![а-яё])|млн)))/i, "$1тыс")
+  v = String(v || "").replace(/мын(?=(?:нан|га|ға|дай|ы)?(?![а-яёәіңғүұқөһ]))/gi, "мың").replace(/мыңга/gi, "мыңға").replace(/жумыс/gi, "жұмыс").replace(/(\d)\s*[кk]{2}(?![а-яёa-z])/gi, "$1 млн").replace(/^(\D*(?:\d{2,3}\s*[-–—]\s*)?\d{2,3}\s*)(?:штук[аи]?|тыш)(?=\s*(?:$|[.,;!?)]|за\s|тг|тенге|с\s|без\s))(?!.*(?:\d{4}|\d[\s\u00a0.]\d{3}|\d\s*(?:тыс|к(?![а-яё])|млн)))/i, "$1тыс")
     .replace(/(^|[^\d.,])\d{1,2}\.\d{1,2}\.(?:20)?\d{2}(?![\d.,])/g, "$1 ").replace(/(^|\s)~[^~]*\d[^~]*~(?=\s.*\d)/g, "$1").replace(/(\d.*?)\s*(?:\+\s*\/?\s*[-–]|±|плюс[\s-]*минус)\s*\d.*$/i, "$1")
     .replace(/(\d+)\s*(?:с\s+половиной|жарым)\s*(?=млн|миллион|лям)/gi, "$1,5 ").replace(/(\d.*?\s)до\s+(?:миллиона|ляма)(?![а-яё])/i, "$1- 1 млн").replace(/^(\D*?)(?:до|около|порядка|больше|более|меньше|менее)\s+(?:миллиона?|ляма?)(?![а-яё])/i, "$1 1 млн").replace(/(^|[^\d\s])(\s*)миллионға/gi, "$1$2 1 млн").replace(/^(\s*\d)\s*м\.?\s*(?=\d{2,3}\s*(?:(?:т|к)(?![а-яё])|тыс))/i, "$1 млн ").replace(/миллион\s+с\s+половиной/gi, "1,5 млн").replace(/^(\s*\d{1,2}),\s*(\d{3})(?:,\s*|\s)(\d{3})(?!\d)/, "$1 $2 $3").replace(/(^|[^\d.,])(\d{1,3}),\s+(?=000(?!\d))/g, "$1$2 ").replace(/(\d),\s+(?=\d{3}(?!\d))/g, "$1; "); // «1, 200, 000» — пробел после запятой ставит телефон
   v = v.replace(/(\d.*?)[\s,(]+(?:из\s+них|в\s+том\s+числе|в\s*т\.?\s*ч|материал[а-яё]*\s+отдельно)(?![а-яё]).*$/i, "$1").replace(/(\d.*?)\([^\d)]*(?:тысяч|миллион|мың)[^\d)]*\)/gi, "$1 ").replace(/(\d{3})\s+20[2-4]\d\s*г(?:од[а-я]*|\.)?(?![а-яё])/gi, "$1 "); // «1 200 000, из них материал 500 000», «1 050 000 (один миллион пятьдесят тысяч)», «900 000 2027 год»
@@ -4309,7 +4327,9 @@ function parseSum1(s) {
 const KK_L = "а-яёәіңғүұқөһ";
 const M2_RE = new RegExp(`(\\d{1,3}(?:[\\s\\u00a0]\\d{3})+(?:[.,]\\d+)?|\\d+(?:[.,]\\d+)?)?\\s*((?:за\\s*|per\\s*|\\/\\s*)?(?:(?:один|1)\\s*)?(?:м\\.?\\s*[²2]|кв\\.?\\s*м(?:етр[${KK_L}]*)?\\.?|м\\.?\\s*кв\\.?|квадрат[${KK_L}]*|шаршы\\s*метр[${KK_L}]*|шаршы[${KK_L}]*|метр[${KK_L}]*|sq\\.?\\s*m|кв\\.?(?![${KK_L}]))(?:-?[${KK_L}]+)?)(?![a-z${KK_L}\\d])`, "gi"); // «кв» без «м»: «35000 тг/кв», «за кв» (r42); «за квартиру» не задевает
 function perM2Of(raw) {
-  let per = false;
+  let per = false; raw = noCard(String(raw || "").slice(0, 2000));
+  // «25 000 тг квадрат, квартира 48 квадрат, 1 200 000»: цена × площадь = третье число — это и есть цена всего (круг 68)
+  if (/кв|м\s*[2²]|метр|шаршы/i.test(raw) && !/итог|всего|барлы|жалпы|жиыны|(?:^|[^а-яё])оплат/i.test(raw)) { const v = (raw.match(/\d{1,3}(?:[ \u00a0]\d{3})+(?!\d)|\d+(?:[.,]\d+)?/g) || []).slice(0, 40).map((x) => parseFloat(x.replace(/[ \u00a0]/g, "").replace(",", "."))); for (const a of v) if (a >= 1000) for (const b of v) if (b >= 5 && b <= 500) { const c = v.find((x) => x >= 50000 && x === Math.max(...v) && Math.abs(a * b / x - 1) < 0.005); if (c) { const cut = (n) => raw = raw.replace(new RegExp("(^|[^\\d])" + String(n).replace(/\B(?=(\d{3})+$)/g, "[ \u00a0]?").replace(".", "[.,]") + "(?![ \u00a0]\\d{3}(?!\\d))\\s*(?:тг\\.?|тенге|₸)?\\s*(?:(?:\\/|за\\s*)?\\s*(?:м\\s*[2²]|кв[а-яё]*\\.?(?:\\s*м[а-яё]*)?|метр[а-яё]*|шаршы[а-яё]*))?(?!\\d)", "i"), "$1 "); cut(a); cut(b); return { per: false, s: raw.replace(/(^|\s)(?:на|х|x|\*|=)\s+(?=\d)/gi, "$1") }; } } }
   // r45 №6: на строке из одних цифр M2_RE идёт за n² (100 000 цифр — минута); цена бригады — это короткая строка
   const s = noRooms(String(raw || "").slice(0, 2000).replace(/[ \t\u00a0]{3,}/g, "  ")).replace(M2_RE, (all, n, u) => {
     const v = n ? parseFloat(n.replace(/[\s\u00a0]/g, "").replace(",", ".")) : NaN;
@@ -4450,7 +4470,7 @@ function checkQuoteLines(byUser = false) {
     }
     if (r.qtyMore) v.push(`<span class="ql-v ql-warn">${esc(L.qlMore(fmtNum(r.qtyMore.ours) + " " + unitTxt(r.unit), r.qtyMore.pct))}</span>`);
     if (r.kind === "unknown") v.push(`<span class="ql-v q">${esc(L.qlUnknown)}</span>`);
-    else if (!v.length) v.push(`<span class="ql-v q">${esc(L.qlNoCheck)}</span>`);
+    else if (!v.length) v.push(`<span class="ql-v ${r.vague ? "ql-warn" : "q"}">${esc(r.vague ? L.qlVague : L.qlNoCheck)}</span>`);
     const nm = nameOf(r);
     return `<li>${nm ? `<b>${esc(nm)}</b>` : ""}<span class="ql-line">${esc(plainLine(r.line).slice(0, 160))}</span>${v.join("<br>")}</li>`;
   };
@@ -4530,7 +4550,9 @@ function updateDock() {
   const asking = dockAsking();
   const go = asking && $('#askDraw [data-a="go"]').getBoundingClientRect();
   askVisible = !!go && go.bottom > 0 && go.top < innerHeight - 76;
-  const on = !!r && r.total > 0 && !S.analyzing /* новое фото ещё смотрим — на плашке была бы смета прошлой комнаты (круг 53) */ && !$("#work").hidden && !actionsVisible && !(asking && askVisible) && !(S.shared && S.askLink && !S.ownLink && !S.example) && !(S.flatAsk && inFlat()); // родственнику по «Спросить близких» мастер не нужен — он выбирает вариант (круг 44)
+  // квартира из фото: внизу была сумма одной комнаты, а мастеру уходила вся квартира (круг 68); пока внизу «Нарисовать» — речь о комнате
+  const fl = !!r && (inFlat() || (flatOn() && !asking)), ftot = fl ? flatTotals()[S.tier] : 0;
+  const on = !!r && (fl ? ftot : r.total) > 0 && !S.analyzing /* новое фото ещё смотрим — на плашке была бы смета прошлой комнаты (круг 53) */ && !$("#work").hidden && !actionsVisible && !(asking && askVisible) && !(S.shared && S.askLink && !S.ownLink && !S.example) && !(S.flatAsk && inFlat()); // родственнику по «Спросить близких» мастер не нужен — он выбирает вариант (круг 44)
   const lead = $("#dockLead"), draw = asking && $('#askDraw [data-a="go"]').hasAttribute("data-want") ? t().wantBtn : t().dockDraw; // бесплатная потрачена — внизу то же «Хочу ещё картинку», а не «Нарисовать» (круг 55)
   if (asking !== lead.classList.contains("draw")) { lead.classList.toggle("draw", asking); lead.textContent = asking ? draw : (lead.dataset.lead || t().dockLead); }
   else if (asking && lead.textContent !== draw) lead.textContent = draw; // смена языка вписывала «Отправить в WhatsApp», а кнопка рисовала (24.12)
@@ -4538,7 +4560,7 @@ function updateDock() {
   $("#dock").classList.toggle("on", on);
   $("#dock").inert = !on;
   document.body.classList.toggle("has-dock", !!r && !$("#work").hidden);
-  if (r && inFlat()) { const L = t(); $("#dockTier").textContent = `${L.dockFlat} ${fmtNum(flatArea())}\u00a0м² · ${L.tiers[S.tier]}`; /* площадь — сразу за «Квартира»: на узком экране многоточие съедало её (круг 41) */ $("#dockTotal").textContent = "≈\u00a0" + fmt(flatTotals()[S.tier]); }
+  if (r && fl) { const L = t(); $("#dockTier").textContent = `${L.dockFlat} ${fmtNum(flatArea())}\u00a0м² · ${L.tiers[S.tier]}`; /* площадь — сразу за «Квартира»: на узком экране многоточие съедало её (круг 41) */ $("#dockTotal").textContent = "≈\u00a0" + fmt(ftot); }
   else if (r && !(r.total > 0)) { $("#dockTier").textContent = t().tiers[S.tier]; $("#dockTotal").textContent = ""; } // смета 0 ₸ — без «0 дн. ≈ 0 ₸» (r42)
   else if (r) { $("#dockTier").textContent = `${S.flatEdit && S.flat.length > 1 && !S.photo && S.flat.some((f) => f.id === S.flatEdit) ? (t().rooms?.[S.inp.room] || "") + " · " : ""}${t().tiers[S.tier]} · ${r.days}\u00a0${t().daysShort}${r.laborOnly ? ` · ${t().laborShort}` : ""}`; $("#dockTotal").textContent = "≈\u00a0" + fmt(r.total); }
   fitDock();
@@ -4563,7 +4585,7 @@ function stickVisual() {
 function watchActions() {
   stickVisual();
   if (!("IntersectionObserver" in window)) return;
-  new IntersectionObserver((es) => { actionsVisible = es.some((e) => e.isIntersecting); updateDock(); }).observe($(".actions"));
+  new IntersectionObserver((es) => { actionsVisible = es[es.length - 1].isIntersecting; /* в пачке бывает и старая запись: панель с суммой не появлялась (круг 68) */ updateDock(); }).observe($(".actions"));
   // кнопка «Да, нарисовать» видна на экране (не под панелью) — вторая такая же внизу не нужна
   let rq = 0; addEventListener("scroll", () => { if (rq || !dockAsking()) return; rq = requestAnimationFrame(() => { rq = 0; updateDock(); }); }, { passive: true });
 }

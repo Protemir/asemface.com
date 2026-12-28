@@ -253,7 +253,7 @@ function laborVerdict(r, R) {
 }
 
 // «в т.ч.», «Оплачено», «Остаток», реквизиты — не позиции и не итог
-const SKIP = re("(?:^\\s*(?:в\\s*т\\.?\\s*ч<E>|в том числе|остаток|остатка|внесено|долг<E>)|<B>оплачено<E>|<B>оплатил[аи]?<E>|<B>(?:иин|бин|иик|бик|кбе)<E>|^\\s*(?:стар|прежн)\\W*\\s+(?:цена|сумма|итог))");
+const SKIP = re("(?:^\\s*(?:в\\s*т\\.?\\s*ч<E>|в том числе|остаток|остатка|(?:осталось|қалғаны)(?:\\s+(?:доплатить|оплатить|отдать))?\\s*[-–—:=]?\\s*(?:\\d{1,3}(?:[\\s\u00a0.,]\\d{3})+|\\d{4,}|\\d+(?:[.,]\\d+)?\\s*(?:₸|тг|тенге|теңге|тыс|мың|млн|к<E>))|внесено|долг<E>)|<B>оплачено<E>|<B>оплатил[аи]?<E>|<B>(?:иин|бин|иик|бик|кбе)<E>|^\\s*(?:стар|прежн)\\W*\\s+(?:цена|сумма|итог))");
 // служебные строки: срок, дата, гарантия, телефон («тел» — только отдельным словом, не в «смесителя»)
 const SERVICE = re("(?:срок|<B>дн(?:ей|я)<E>|<B>күн|<B>дата<E>|гарант|кепіл|<B>тел(?:ефон\\W*)?<E>|звон|whatsapp|ватсап)");
 const RATE1 = /\d\s*(?:(?:₸|тг\.?|тенге|kzt)\s*(?:(?:\/|за\s+)\s*(?:1\s*)?[а-яёa-z]+\.?\s*[²2]?)?|(?:\/|за\s+)\s*(?:1\s*)?[а-яёa-z]+\.?\s*[²2]?)\s*[xх×*]\s*\d/i;
@@ -267,9 +267,12 @@ const sentence = (l) => /[.!?…]\s*$|[.!?]\s+[А-ЯЁA-Z]/.test(l.replace(/\d[.
 const words = (l) => (l.match(/[A-Za-zА-Яа-яЁёӘәҒғҚқҢңӨөҰұҮүҺһІі]{2,}/g) || []).length;
 const PROSE = { test: (l) => PROSE_HARD.test(l) || (PROSE_SOFT.test(l) && (words(l) >= 6 || sentence(l))) };
 const DISC = /скидк|жеңілдік/i;
-const PO_RATE = /(?:^|[\s(])по\s*\d|@\s*\d|(?:шт|штук|дана|компл|точ\S*|м²|м2|м\^2|кв\.?\s*м|п\.?\s*м|пог\.?\s*м|п\/м|м\/п)\.?\s*[×хx*]\s*(?:\d{3}|\d{1,3}[\s.,]\d{3})|\d\s*(?:₸|тг\.?|тенге|теңге|kzt)?\s*(?:\/|за\s+(?:1\s+|один\s+|одну\s+)?)\s*(?:[мm]\s*[2²]|кв|шт|дана|точк|пог|п\.?\/?\s*м|м\.?\/?\s*п|шаршы|ед\.|м(?![а-яё.]))/i; /* «4 шт, 4 350 ₸/шт» — цена за штуку (круг 61) */ // «× 2 слоя» — множитель, не цена
+// «за м²», «/шт», «за квадрат» — цена за единицу; «за квартиру», «за материал», «за маленькую» — нет: нужна граница слова (круг 68)
+const PER1 = "(?:м\\s*[²2]|м\\.?\\s*\\/?\\s*п|п\\.?\\s*\\/?\\s*м|пог[а-яё]*\\.?(?:\\s*м[а-яё]*)?|кв\\.?\\s*м(?:етр[а-яё]*)?|м|кв|квадрат[а-яё]*|метр[а-яё]*|шт|штук[а-яё]*|точк[а-яё]*|ед|единиц[а-яё]*|дана|шаршы[а-яёәіңғүұқөһ]*)\\.?(?![" + L + "])";
+const PER_UNIT = new RegExp("(?:\\/|(?:^|[^а-яё])за\\s)\\s*(?:1\\s*|один\\s+|одну\\s+)?" + PER1, "i"), FOR_ALL = /(?:^|[^а-яё])за\s+(?:вс[её]|всю|(?:одну\s+)?(?:квартир|комнат|кухн|спальн|детск|ванн|прихож)[а-яё]*|зал|дом|объект|весь|пол|потолок|стены)(?![а-яё])/i;
+const PO_RATE = /(?:^|[\s(])по\s*\d|@\s*\d|(?:шт|штук|дана|компл|точ\S*|м²|м2|м\^2|кв\.?\s*м|п\.?\s*м|пог\.?\s*м|п\/м|м\/п)\.?\s*[×хx*]\s*(?:\d{3}|\d{1,3}[\s.,]\d{3})|\d\s*(?:₸|тг\.?|тенге|теңге|kzt)?\s*(?:\/|за\s+(?:1\s+|один\s+|одну\s+)?)\s*(?:[мm]\s*[2²]|кв(?!арт)|шт(?!укат)|дана|точк|пог|п\.?\/?\s*м|м\.?\/?\s*п|шаршы|ед\.|м(?![а-яё.]))/i; /* «4 шт, 4 350 ₸/шт» — цена за штуку (круг 61) */ // «× 2 слоя» — множитель, не цена
 // «Ламинат с укладкой», «покраска с материалом», «под ключ» — работа вместе с материалом: с вилкой одной работы не сравнить
-const COMBO = /(?:^|[\s(])(?:с|вместе\s+с|\+)\s*(?:укладк|установк|монтаж|материал(?!\S*\s+(?:заказчик|клиент)))|материал\S*\s+\d.*работ\S*\s+\d|работ\S*\s+\d.*материал\S*\s+\d|под\s+ключ|материал\S*\s*(?:и|\+)\s*работ|материал(?:ы)?мен|with\s+(?:install|material)|incl\S*\s+material/i;
+const COMBO = /\d\s*(?:₸|тг\.?|тенге)?\s*(?:за\s+)?(?:работ|жұмыс)[а-яәіңғүұқөһ]*[\s,;+]+(?:и\s+)?материал[а-яәіңғүұқөһ]*[\s:=—–-]+\d|\d\s*(?:₸|тг\.?|тенге)?\s*(?:за\s+)?(?:работ|жұмыс)[а-яәіңғүұқөһ]*[\s,;+]+(?:и\s+)?\d[\d\s\u00a0.,]*(?:₸|тг\.?|тенге)?\s*(?:за\s+)?материал|\d\s*(?:₸|тг\.?|тенге)?\s*(?:за\s+)?материал[а-яәіңғүұқөһ]*[\s,;+]+(?:и\s+)?\d[\d\s\u00a0.,]*(?:₸|тг\.?|тенге)?\s*(?:за\s+)?(?:работ|жұмыс)|(?:^|[\s(])(?:с|вместе\s+с|\+)\s*(?:укладк|установк|монтаж|материал(?!\S*\s+(?:заказчик|клиент)))|материал\S*\s+\d.*работ\S*\s+\d|работ\S*\s+\d.*материал\S*\s+\d|под\s+ключ|материал\S*\s*(?:и|\+)\s*работ|материал(?:ы)?мен|with\s+(?:install|material)|incl\S*\s+material/i;
 // одно число, и сразу за ним единица: «Ламинат 20 м2» — это объём, цены в строке нет
 const QTY1 = re("\\d\\s*(?:m\\^?[2²]|sq\\.?\\s*m|pcs?<E>|м\\^?[2²3³]|кв\\.?\\s*м|п\\.?\\s*м|пог|шт<E>|штук|дана<E>|компл|меш|рулон|м<E>)"); // перед «м» тут цифра или пробел — граница слова и так есть (<B> захватывал бы символ: «1800/м2» стало бы количеством)
 const LAYERS = re("(\\d|два|две|три|екі|үш)\\s*(?:слоя|слоёв|слоев|слой|раза|рет|қабат\\W*)<E>");
@@ -323,7 +326,7 @@ export function checkLines(text, ctx) {
   const ourLab = Object.fromEntries((ctx.ours?.labor || []).map((l) => [l.id, l]));
   const rows = [], seen = new Set();
   let total = null, prepay = null, totalNs = null, totalApprox = false;
-  const src = String(text || "").replace(/\r/g, "").split(/\n/);
+  const src = String(text || "").replace(/\r/g, "").replace(/(\d)((?:[ \u00a0.]?[ОOоo]{3}){2})(?![а-яёa-z])/gi, (m, a, z) => a + z.replace(/[ОOоo]/g, "0")).replace(/(\d[\d \u00a0.]*)[ОOоo]{3}(?=[^\S\n]*(?:$|[.,;)]|тг|₸|тенге))/gm, (m, a) => (/000[ \u00a0]?$/.test(a) ? m : a + "000")) /* «500 ООО» буквами (круг 68) */.split(/\n/);
   const WA = /^\s*(?:\[\d{1,2}[.:\/]\d{1,2}[^\]\n]{0,24}\]|\d{1,2}[.\/]\d{1,2}[.\/]\d{2,4},?\s+\d{1,2}:\d{2}(?::\d{2})?\s*[-–—])\s*[^:\n]{1,60}:\s+/;
   // номер строки без пробела: «5.Установка двери 25000» — не пять дверей (круг 64)
   const NUM2 = /^\s*\d{1,2}\.\d{1,2}[.)]?\s+(?=[а-яёәіңғүұқөһ]{4})/i, sub = src.filter((x) => NUM2.test(x)).length >= 2; // «2.1 …», «2.2 …» — номера пунктов; одна строка «2.5 плитка 6000» — объём
@@ -386,6 +389,19 @@ export function checkLines(text, ctx) {
   const split = (x) => {
     if (RECAP.test(x)) return [x];
     if (x.includes(" ; ")) return [x]; // строка таблицы (табы) — не делим
+    { // «Обои 40 м2 52000тг, плинтус 16м 9600тг, ламинат 16м2 28800тг = 90400тг» — после «=» итог всей строки (круг 68)
+      const m = x.match(/^(.*\d.*?)\s*=\s*(\d[\d\s\u00a0.,]*(?:₸|тг\.?|тенге|теңге|тыс\.?)?)\s*$/i), v = m ? m[1].split(new RegExp(`[,;+](?=\\s*[${L}])`, "i")).map((p) => p.trim()) : [];
+      if (v.length >= 2 && v.every((p) => new RegExp("[" + L + "]{3}", "i").test(p) && numbers(p).some((n) => n.v >= 100)) && ((!/=/.test(m[1]) && v.some(known) && v.every((p) => numbers(p).length >= 2)) || near(v.reduce((a, p) => a + numbers(p).pop().v, 0), numbers(m[2])[0]?.v, 0.001)) && numbers(m[2])[0]?.v > Math.max(...v.map((p) => Math.max(...numbers(p).map((n) => n.v))))) return [...v, "Итого " + m[2]]; }
+    { // «Радиатор 24 шт по 27 600. Итого 662 400»; «Радиатор 24 шт по 23 500; гипсокартон 32 шт по 2 600» — вся смета одной строкой (круг 68)
+      const m = x.match(/^(.*\d.*?)[.;]\s+((?:итого|всего|барлығы|жиыны)\s*[:=—–-]?\s*\d[\d\s\u00a0.,]*(?:₸|тг\.?|тенге|теңге|тыс\.?|мың)?\s*)$/i);
+      if (m && !TOTAL.test(m[1]) && numbers(m[1]).some((n) => n.v >= 1000)) {
+        const w = split(m[1]), v = m[1].split(new RegExp(`[,+](?=\\s*[${L}])`, "i")).map((p) => p.trim());
+        if (w.length === 1 && v.length >= 2 && v.every((p) => numbers(p).length) && near(v.reduce((a, p) => a + numbers(p).pop().v, 0), numbers(m[2])[0]?.v, 0.001)) return [...v, m[2]];
+        return [...w, m[2]]; }
+      const sm = x.split(/;\s*/).filter(Boolean); if (sm.length >= 2 && (sm.some(known) || sm.every((p) => numbers(p).some((n) => n.v >= 1000))) && sm.every((p) => new RegExp("^[^\\d]*[" + L + "]{3}", "i").test(p) && !DISC.test(p) && !TOTAL.test(p) && !/^\s*(?:цена|бағасы|выходит|получается)(?![а-яё])/i.test(p) && numbers(p).some((n) => n.v >= 1000 || (n.v >= 100 && known(p) && numbers(p).length >= 2)))) return sm; }
+    { // «Спальня 14 кв.м.: обои, ламинат, плинтус, 1 дверь. Работа 270 000 тг» — перечень без цен и цена за всё, а не цена обоев (круг 68)
+      const m = x.match(/^(.*[,;].*?)[.;:!]\s+((?:за\s+)?(?:вс[юя]\s+)?(?:работ[аыу]|жұмыс[а-яәіңғүұқөһ]*)\s*[:=—–-]?\s*\d.*)$/i);
+      if (m && m[1].split(/[,;:]/).filter((p) => known(p)).length >= 2 && !numbers(m[1]).some((n) => n.v >= 100) && numbers(m[2]).some((n) => n.v >= 10000)) return [m[2]]; }
     { const v = x.replace(/(\d\s*(?:тысяч[аи]?|тыс\.?|тыщ[аи]?|тенге|теңге|тг\.?|мың))\s+(?=(?:(?:ну|и|а|потом|плюс)\s+)*[а-яёәіңғүұқөһ]{4,})/gi, "$1\u0000").split("\u0000"); if (v.length >= 3 && v.every((p) => numbers(p).length && (known(p) || TOTAL.test(p)))) return v; } // «штукатурка 80 тысяч шпаклевка 60 тысяч …» — надиктовано без запятых (круг 66)
     { const sm = x.split(/;\s*/).filter(Boolean); if (sm.length >= 3 && sm.slice(0, -1).every((p) => known(p) && numbers(p).length) && TOTAL_START.test(sm[sm.length - 1])) return sm; } // вся смета одной строкой через «;» (круг 51)
     { const pp = x.search(PREPAY); if (pp > 0 && (TOTAL_START.test(x) || TOTAL2.test(x)) && /\d/.test(x.slice(0, pp)) && /\d/.test(x.slice(pp))) return [x.slice(0, pp), x.slice(pp)]; } // «Итого 150000 предоплата 50000» — две записи (круг 53)
@@ -407,10 +423,11 @@ export function checkLines(text, ctx) {
   };
   const lines = raw.flatMap((x) => (x ? split(x) : [])).filter((x) => x && /\d/.test(x)).slice(0, 400);
   const totals = []; let discount = 0, discPct = 0, pctRows = [];
-  let since = 0; const gaps = [];
+  let since = 0; const gaps = [], small = [];
   const condDisc = []; // «скидка 10% при полной оплате» — условие, а не вычет: вычитаем, только если так сходится «Итого» (круг 53)
   for (const full of lines) {
     let line = full, after = null;
+    { const z = full.replace(/\([^()\d]*\d{1,3}\s*(?:меш|рул|банк|ведр|упак|пач|қап)[^()\d]*\)/gi, " "); if (z !== full && known(z) && numbers(z).length >= 2) line = z; }
     { // «Покраска 40 м² × 900 = 36 000 (со скидкой 10% = 32 400)» — в счёт идёт цена после скидки
       const m = known(full) && !DISC.test(full.slice(0, 1)) && full.match(/[(,;–—-]?\s*(?:со?\s+)?(?:скидк\S*|жеңілдік\S*)\s*(\d{1,2})\s*%\s*[)=:–—-]+\s*(\d[\d\s\u00a0.,]*\d)/i);
       if (m && m.index > 0) { const b = numbers(full.slice(0, m.index)).map((n) => n.v), v = numbers(m[2])[0]?.v; if (v > 0 && b.some((x) => near(x * (1 - m[1] / 100), v, 0.01))) { line = full.slice(0, m.index); after = v; } }
@@ -491,16 +508,26 @@ export function checkLines(text, ctx) {
     const doorAdd = () => { if (lab?.[0] !== "door_install" || ns.length < 3 || !/доб[оа]р|налични|ручк|замк|замо?к|петл/i.test(line) || !(ns[0].v <= 20) || ns.slice(1).some((x) => x.v < 1000)) return null; const [q, r, ...o] = ns.map((x) => x.v), add = o.reduce((a, x) => a + x, 0); return near(q * r, o[0], 0.01) ? null : { qty: q, rate: r, sum: q * r + add }; };
     const mulPair = () => (ns.length === 2 && ns[0].v >= 50 && ns[0].v < 1000 && ns[1].v < ns[0].v && /\d\s*(?:₸|тг\.?|тенге)?\s*[*×хx]\s*\d/i.test(line) && (lab || mat) ? { qty: ns[1].v, rate: ns[0].v } : null); // «Плинтус 600*18» — цена × метры, а не 18 ₸ (круг 66)
     if (lab?.[0] === "light_install" && mat?.[0] === "stretch_ceiling" && chain()) { seen.add("light_install"); lab = undefined; } // свет — вторая формула той же строки
-    const pn = () => (qtyOnly ? { qty: ns[0].v } : chain() || doorAdd() || layerTriple(ns, line) || perPair() || mulPair() || rateFirst() || parseNums(ns));
+    const workMat = () => { // «Обои работа 1200 материал 3500 за м2, 40 м2» — цена за м² это работа + материал; «работа 36 000 материал 100 000 за пол 20 м2» — сумма 136 000 (круг 68)
+      if (ns.length > 3 || ns.length < 2 || /=/.test(line)) return null;
+      const m = line.match(/(?:работ|материал|жұмыс)([^\d]{0,14})(\d[\d\s\u00a0.,]*?)\s*(?:₸|тг\.?|тенге)?(?:\s*(?:\/|за\s)\s*(?:м\s*[2²]?|кв|шт)\.?)?[\s,;+]*(?:и\s+)?(?:работ|материал|жұмыс)([^\d]{0,14})(\d[\d\s\u00a0.,]*?)(?=\s*(?:$|[^\d\s.,]|[.,]\s))/i) || line.match(/(?:^|[^\dа-яёa-z])(()\d[\d\s\u00a0.,]*?)\s*(?:₸|тг\.?|тенге)?\s*(?:за\s+)?(?:работ|жұмыс|материал)[а-яәіңғүұқөһ]*[\s,;+]*(?:и\s+)?()(\d[\d\s\u00a0.,]*?)\s*(?:₸|тг\.?|тенге)?\s*(?:за\s+)?(?:работ|жұмыс|материал)/i)?.map((g, i, z) => (i === 2 ? z[1] : g)) || line.match(/(?:^|[^\dа-яёa-z])()(\d[\d\s\u00a0.,]*?)\s*(?:₸|тг\.?|тенге)?\s*(?:за\s+)?(?:работ|жұмыс)[а-яәіңғүұқөһ]*[\s,;+]*(?:и\s+)?материал[а-яәіңғүұқөһ]*([\s:=—–-]*)(\d[\d\s\u00a0.,]*?)(?=\s*(?:$|[^\d\s.,]|[.,]\s))/i); if (!m) return null;
+      const v = ns.map((n) => n.v), a = toNum(m[2].trim()), b = toNum(m[4].trim()), i = v.indexOf(a), k = v.indexOf(b, i + 1), q = v.find((x, j) => j !== i && j !== k); if (i < 0 || k <= i || (q == null) !== (ns.length === 2) || q >= 1000) return null;
+      const RL = lab && cityRates(P.labor?.[lab[0]], city), wk = /материал[^\d]*\d.*(?:работ|жұмыс)/i.test(line) ? b : a;
+      const per = PER_UNIT.test(line) || (q > 0 && !FOR_ALL.test(line) && ((a + b) / q < 500 || (RL && sumOrRate(wk, q, RL.econ, RL.premium) === "rate" && wk <= RL.premium * 2)));
+      return per ? (q > 0 && Math.max(a, b) < Math.max(10000, 10 * Math.min(a, b)) ? { qty: q, rate: a + b, sum: Math.round(q * (a + b)) } : q > 0 && wk * 2 < a + b ? { qty: q, rate: Math.round(wk + (a + b - wk) / q), sum: Math.round(q * wk + (a + b - wk)) } /* работа за м², материал суммой */ : q > 0 && !PER_UNIT.test(line) && (a + b) / q < 500 ? { qty: q, rate: Math.round((a + b) / q), sum: a + b } : null) : a >= 3000 && b >= 3000 ? { ...(q > 0 ? { qty: q, rate: Math.round((a + b) / q) } : {}), sum: a + b } : null; };
+    const pn = () => (qtyOnly ? { qty: ns[0].v } : workMat() || chain() || doorAdd() || layerTriple(ns, line) || perPair() || mulPair() || rateFirst() || parseNums(ns));
     // работа или материал: глагол работы → работа; фасовка или бренд → материал; иначе — что нашлось
     let kind = lab && verb ? "labor" : mat && (matUnit || !lab) ? "mat" : lab && !matUnit ? "labor" : mat ? "mat" : "unknown";
     if (kind === "mat" && verb && !lab && mat[0] !== "stretch_ceiling") kind = "unknown";
     if (kind === "unknown") {
       const mx = Math.max(...ns.map((n) => n.v));
       // служебные строки (срок, дата, гарантия, телефон), мелкие числа, год («Смета 2026»), номера — не позиции сметы
-      const qxr = ns.length === 2 && /\d\s*(?:м2|м²|кв\.?\s*м|п\.?\s*м|м|шт)?\.?\s*[xх×*]\s*\d/i.test(line) && ns[0].v * ns[1].v >= 1000 || ns.length === 2 && ns[1].v >= 50 && ns[0].v * ns[1].v >= 1000 && !SERVICE.test(line) && /\d\s*(?:м\s*[2²]|кв\.?\s*м?|п\.?\s*м|м\.?\s*\/?\s*п|пог\.?\s*м|м|шт)\.?\)?\s*(?:[-–—=:;|,]|по|за)?\s*\d{2,3}\s*(?:₸|тг\.?|тенге|т)?\s*(?:(?:\/|за\s)\s*\S+)?\s*$/i.test(line); // «Грунтовка 40 м2 х 300» — позиция на 12 000
+      const qxr = ns.length === 2 && /\d\s*(?:м2|м²|кв\.?\s*м|п\.?\s*м|м|шт)?\.?\s*[xх×*]\s*\d/i.test(line) && ns[0].v * ns[1].v >= 1000 || ns.length === 2 && ns[1].v >= 50 && ns[0].v * ns[1].v >= 1000 && !SERVICE.test(line) && !/^[^а-яё]*(?:квартир[а-я]*|кв\.|дом|объект|площадь|адрес|жк|пәтер[а-яі]*)[^а-яё\d]*\d/i.test(line) && /\d\s*(?:м\s*[2²]|квадрат[а-яё]*|шаршы(?:\s*метр[а-яё]*)?|метр[а-яё]*|кв\.?\s*м?|п\.?\s*м|м\.?\s*\/?\s*п|пог[а-яё]*\.?\s*м[а-яё]*|м|штук[а-яё]*|шт|дана)\.?\)?\s*(?:[-–—=:;|,]|по|за)?\s*\d{2,3}\s*(?:₸|тг\.?|тенге|т)?\s*(?:(?:\/|за\s)\s*\S+)?\s*$/i.test(line); // «Грунтовка 40 м2 х 300» — позиция на 12 000
       const days = SERVICE.test(line) && ns.length === 3 && tripleOk(ns, line); // «Мастер 5 дней по 20 000 = 100 000» — позиция, а не срок (круг 66)
-      if (PROSE.test(line) || (SERVICE.test(line) && !days) || (mx < 1000 && !qxr) || mx >= 1e10 || (ns.length === 1 && mx >= 2015 && mx <= 2040 && /(?:^|\D)20\d\d(?!\d)/.test(line) && !ns[0].money) /* «Грунтовка 2 100» — цена, а не год (круг 65) */) continue;
+      if (PROSE.test(line) || (SERVICE.test(line) && !days) || (mx < 1000 && !qxr) || mx >= 1e10 || (ns.length === 1 && mx >= 2015 && mx <= 2040 && /(?:^|\D)20\d\d(?!\d)/.test(line) && !ns[0].money) /* «Грунтовка 2 100» — цена, а не год (круг 65) */) {
+        if (ns.length === 1 && mx >= 100 && mx < 1000 && !PROSE.test(line) && !SERVICE.test(line) && new RegExp("^[^\\d]*[" + L + "]{3,}[^\\d]*\\d{3}\\s*(?:₸|тг\\.?|тенге|теңге)?\\s*$", "i").test(line)) small.push({ after: rows[rows.length - 1], row: { line: full, kind, sum: mx } }); // «Шпатель 500» — решит «Итого» (круг 68)
+        continue;
+      }
     }
     // «Розетки 6 шт по 2500» без глагола: если цена похожа на работу — работа
     if (kind === "labor" && mat && !verb) {
@@ -514,7 +541,8 @@ export function checkLines(text, ctx) {
     // число и количество, а цена это или сумма — по рынку; второй вариант помним (alt): его выберет «Итого»
     const pick = (n, lo, hi) => {
       if (/\d{3}т(?![а-яё])/i.test(line) && n.x >= 1e5 && n.x < 1e6 && off(n.x / n.qty, lo, hi) > Math.log(3) && off(n.x / 1000, lo, hi) === 0) n.x /= 1000; // «Плинтус 17 м 800т» — 800 ₸ за метр
-      const w = PO_RATE.test(line) ? "rate" : lab?.[0] === "debris" && kind === "labor" && n.qty > 1 && unit !== "lot" ? (n.x / n.qty < 150 ? "rate" : "sum") : sumOrRate(n.x, n.qty, lo, hi); n[w] = n.x; // «10 м2 по 3 500» — цена за единицу
+      if (unit === "pcs" && n.qty >= 20 && n.x >= 15000 && !PO_RATE.test(line) && (kind === "mat" ? mat[2] : LABOR_UNIT[lab[0]]) !== "pcs") { n.sum = n.x; return { rate: n.x, sum: Math.round(n.x * n.qty) }; } // «Плитка 500 штук раскладка 30 000» — 30 000 за всё, а не 15 млн (круг 68)
+      const w = PO_RATE.test(line) ? "rate" : !PER_UNIT.test(line) && (FOR_ALL.test(line) || /(?:^|[^а-яё])за\s+(?:работ|материал|мастер|маленьк|больш)/i.test(line)) && !(lo > 0 && (FOR_ALL.test(line) ? n.x / n.qty < lo / 2 && n.x <= hi * 3 : off(n.x, lo, hi) <= off(n.x / n.qty, lo, hi))) ? "sum" : /* «Двери (2 шт) — 24 400 за квартиру» */ lab?.[0] === "debris" && kind === "labor" && n.qty > 1 && unit !== "lot" ? (n.x / n.qty < 150 ? "rate" : "sum") : sumOrRate(n.x, n.qty, lo, hi); n[w] = n.x; // «10 м2 по 3 500» — цена за единицу
       const o = w === "rate" ? { rate: Math.round(n.x / n.qty), sum: n.x } : { rate: n.x, sum: Math.round(n.x * n.qty) };
       return lo > 0 && hi > 0 && (o.rate < lo / 2 || o.rate > hi * 2) ? null : o; // запасной смысл с ценой вне рынка вдвое — не подгоняем под «Итого» («покраска 950» ≠ 30 ₸/м²)
     };
@@ -542,7 +570,8 @@ export function checkLines(text, ctx) {
       if (n.x != null) {
         if (R && n.qty) alt = pick(n, R.econ, R.premium);
         // без «за м²/за шт» в строке число выше полутора верхних цен — скорее сумма («Гидроизоляция 8000» в санузле)
-        else if (R && n.x >= R.econ * 0.3 && n.x <= R.premium * (/\/|за\s*(?:1\s*)?(?:м|шт|кв|точк)|per\s|\bа?ед\b|бірлі|үшін/i.test(line) ? 3 : 1.5)) { n.rate = n.x; if (!/\/|(?:^|[^а-яё])(?:за|по)\s*(?:\d|м|шт|кв|точк)|per\s|бірл|үшін/i.test(line)) alt = { sum: n.x, rate: 0 }; } // «Монтаж плинтуса 3 000» без объёма: цена или сумма — решит «Итого» (круг 65)
+        else if (R && FOR_ALL.test(line) && !PER_UNIT.test(line) && n.x > R.premium) n.sum = n.x; // «Поклейка обоев 12 000 за квартиру» — цена за всё (круг 68)
+        else if (R && n.x >= R.econ * 0.3 && n.x <= R.premium * (PER_UNIT.test(line) ? 10 : /\/|per\s|бірлі|үшін/i.test(line) ? 3 : 1.5)) { n.rate = n.x; if (!/\/|(?:^|[^а-яё])по\s*\d|per\s|бірл|үшін/i.test(line) && !PER_UNIT.test(line)) alt = { sum: n.x, rate: 0 }; } // «Монтаж плинтуса 3 000» без объёма: цена или сумма — решит «Итого» (круг 65)
         else if (!R && n.qty && /\d\s*(?:м2|м²|кв\.?\s*м|п\.?\s*м|м|шт)?\.?\s*[xх×*]\s*\d/i.test(line)) n.rate = n.x; // без вилки: «12 м2 х 1 000» — это цена за м²
         else if (!R && n.qty > 1 && unit) { const per = PO_RATE.test(line) || n.x / n.qty < 150; n[per ? "rate" : "sum"] = n.x; alt = per ? { sum: n.x, rate: Math.round(n.x / n.qty) } : { rate: n.x, sum: Math.round(n.x * n.qty) }; } // «Наливной пол 20м2 1500»: 75 ₸ за м² не бывает — это цена за м² (круг 53)
         else n.sum = n.x;
@@ -571,6 +600,7 @@ export function checkLines(text, ctx) {
       if (ps.length) rangeFix(n, Math.min(...ps), Math.max(...ps));
       if (n.x != null) {
         if (ps.length && n.qty) alt = pick(n, Math.min(...ps), Math.max(...ps));
+        else if (ps.length && FOR_ALL.test(line) && !PER_UNIT.test(line) && n.x > Math.max(...ps)) n.sum = n.x; // «Плитка 62 100 за комнату» (круг 68)
         else if (ps.length && !n.qty && n.x > Math.max(...ps) * 3) { n.sum = n.x; const pair = MAT_WORK[key]; if (pair && !verb) seen.add(pair); } // раздел «под ключ»: работа в нём тоже есть
         // «Ламинат 25 200» — ни количества, ни «за м²»: дороже рынка — значит, это сумма за всё; в рынке — цена, но «Итого» может выбрать и сумму (круг 50)
         else if (ps.length && !unit && mu !== "pcs" && !/\/|(?:^|[^а-яё])(?:за|по)\s*\d|бірл|үшін/i.test(line)) { if (n.x > Math.max(...ps) * 1.15) n.sum = n.x; else { n.rate = n.x; alt = { sum: n.x, rate: 0 }; } }
@@ -592,7 +622,7 @@ export function checkLines(text, ctx) {
       let sum = n.sum ?? null;
       if (sum == null && n.x != null) {
         if (n.qty != null) { // «Откосы 6 п.м 18 000» — скорее сумма; «… 6 п.м по 3000» — цена
-          const per = n.x < 1000 || re("(?:<B>по|<B>за|@)\\s*\\d").test(line);
+          const per = n.x < 1000 || PER_UNIT.test(line) || re("(?:<B>по|<B>за|@)\\s*\\d").test(line) || (n.qty >= 2 && n.x >= 2000 && n.x / n.qty <= 100 && /гипсокарт|гипрок|гкл|(?:^|[^а-яё])лист|фанер|(?:^|[^а-яё])(?:осб|дсп|мдф|osb)|радиатор|батаре|профил|(?:^|[^а-яё])брус|доск|панел|двер|окн|есік|терезе|плит[аы]?(?![а-яё])/i.test(line)); /* «Радиатор 21 шт 29 100/шт», «Гипсокартон 44 шт 3 400» — цена за штуку (круг 68) */
           sum = per ? Math.round(n.qty * n.x) : n.x; alt = { sum: per ? n.x : Math.round(n.qty * n.x) };
         } else sum = n.x;
       }
@@ -614,11 +644,28 @@ export function checkLines(text, ctx) {
     const own = h.qty > 0 && h.rate > 0 && h.sum > 0 && !h.rateLo && !h.mathErr && near(h.qty * h.rate, h.sum, 0.02); // «**Покраска 60 м² × 900 = 54 000**» — позиция со своей формулой
     if (n && !own && near(hs, sum, 0.02)) { rows.splice(i, 1); i--; }
   }
-  const SECT = (r) => r.kind === "unknown" && r.sum > 0 && /работ|этап|раздел|отделк|жұмыс|кезең/i.test(r.line) && numbers(r.line).length === 1;
-  for (let i = 0; i < rows.length; i++) if (SECT(rows[i])) {
-    let sum = 0, n = 0;
-    for (let j = i + 1; j < rows.length && !SECT(rows[j]) && !["total", "discount", "prepay"].includes(rows[j].kind); j++) { sum += rows[j].sum || 0; n++; }
-    if (n && near(rows[i].sum, sum, 0.02)) { rows.splice(i, 1); i--; }
+  const SECT = (r) => (r.kind === "unknown" || (r.kind === "labor" && !(r.qty > 1) && /^[^а-яё\d]*[а-яё-]+(?:ые|ие)\s+работы[^а-яё\d]*\d/i.test(r.line))) && r.sum > 0 && (/работ|этап|раздел|отделк|жұмыс|кезең|^[^а-яё\d]*материал(?:ы|дар)?[^а-яё\d]*\d/i.test(r.line) || /^[^а-яёәіңғүұқөһ\d]*(?:зал|гостин|спальн|кухн|комнат|детск|коридор|прихож|ванн|сан\s?узел|туалет|қонақ|жатын|ас\s*үй|дәліз)[а-яёәіңғүұқөһ]*(?:\s+(?:комната|бөлме[а-яі]*))?[^а-яёәіңғүұқөһ\d]*\d[^а-яё]*(?:тг|тенге|теңге|тыс)?\.?\s*$/i.test(r.line)) && numbers(r.line.replace(/(?:^|\s)\d{1,2}\s*[-–.)]?\s*(?=[а-яёәіңғүұқөһ])/i, " ")).length === 1 && !/(?:^|[^а-яё])(?:за|с)\s+(?:материал|работ|вс)/i.test(r.line);
+  { const tr = rows.filter((r) => r.kind === "total"), it = rows.filter((r) => /^(?:labor|mat|unknown)$/.test(r.kind));
+    if (tr.length === 1 && totals.length === 1 && it.length && /^[^а-яё\d]*материал(?:ы|дар)?[^а-яё\d]*\d[\d\s\u00a0.,]*(?:₸|тг\.?|тенге|теңге|тыс\.?|мың)?\s*$/i.test(tr[0].line)) { let s = 0, own = !near(tr[0].sum, it.reduce((a, r) => a + (r.kind === "labor" || SECT(r) ? 0 : r.sum || 0), 0), 0.05); for (const r of it.slice().reverse()) { s += r.sum || 0; if (near(tr[0].sum, s, 0.01)) own = false; } if (own) { tr[0].kind = "unknown"; total = null; totalNs = null; totals.length = 0; gaps.length = 0; } } }
+  { const it = rows.filter((r) => /^(?:labor|mat|unknown)$/.test(r.kind)), z = it[it.length - 1]; // одни материалы и внизу «Материалы 89 000» — их итог, а не ещё одна позиция
+    if (!(total > 0) && it.length >= 3 && it.slice(0, -1).every((r) => r.kind === "mat" || (r.kind === "unknown" && !SECT(r) && r.sum > 0 && numbers(r.line).length >= 2)) && /^[^а-яё\d]*материал(?:ы|дар)?[^а-яё\d]*\d[\d\s\u00a0.,]*(?:₸|тг\.?|тенге|теңге)?\s*$/i.test(z.line) && Math.abs(it.reduce((a, r) => a + (r.sum || 0), 0) - 2 * z.sum) <= 1) rows.splice(rows.indexOf(z), 1); }
+  { // заголовок раздела с суммой: подытог строк под ним или своя позиция — решает «Итого»; без «Итого» комнаты, материалы и «…ые работы» убираем, только если так сошлись хотя бы два раздела (круг 68)
+    const item = (r) => /^(?:labor|mat|unknown)$/.test(r.kind), net = (x) => x - discount - (x * discPct) / 100, all = rows.reduce((a, r) => a + (item(r) ? r.sum || 0 : 0), 0);
+    const fits = (h, x) => near(h, x, 0.02) || (x >= 10000 && Math.abs(h - x) <= 500), hs = [];
+    for (let i = 0; i < rows.length; i++) if (SECT(rows[i])) {
+      let sum = 0, n = 0, part = false;
+      for (let j = i + 1; j < rows.length && !SECT(rows[j]) && !["total", "discount", "prepay"].includes(rows[j].kind); j++) { sum += rows[j].sum || 0; n++; if (fits(rows[i].sum, sum)) part = true; }
+      if (n) hs.push({ r: rows[i], part, whole: near(rows[i].sum, sum, 0.02) || (n >= 2 && fits(rows[i].sum, sum)), old: rows[i].kind === "unknown" && /работ|этап|раздел|отделк|жұмыс|кезең/i.test(rows[i].line) });
+    }
+    let del = []; const lump = rows.reduce((a, r) => a + (r.kind === "total" && r.sum !== total && /^[^а-яё\d]*материал/i.test(r.line) ? r.sum : 0), 0);
+    if (hs.length && lump > 0 && Math.abs(total - net(all - hs.reduce((a, h) => a + h.r.sum, 0)) - lump) <= 1) del = hs;
+    else if (hs.length && !(total > 0 && near(total, net(all), 0.01))) {
+      const secs = hs.reduce((a, h) => a + h.r.sum, 0), c = hs.filter((h) => h.part).slice(0, 8);
+      if (total > 0 && hs.length === rows.filter(SECT).length && near(secs, total, 0.05) && Math.abs(total - net(all - secs)) <= 1) del = hs;
+      else { for (let m = (1 << c.length) - 1; total > 0 && m > 0 && !del.length; m--) { const v = c.filter((_, i) => m >> i & 1); if (Math.abs(total - net(all - v.reduce((a, h) => a + h.r.sum, 0))) <= 1) del = v; }
+        if (!del.length) { const w = hs.filter((h) => h.whole); del = w.length >= 2 ? w : w.filter((h) => h.old); } }
+    }
+    for (const h of del) rows.splice(rows.indexOf(h.r), 1);
   }
   // последняя строка — голая сумма («👉 193 500», «= 70 000») или «всё вместе 350 000», «выйдет 86 000»: это итог, а не ещё одна позиция (круг 66)
   if (total == null) {
@@ -634,11 +681,15 @@ export function checkLines(text, ctx) {
   const itemRows = rows.filter((r) => r.kind === "labor" || r.kind === "mat" || r.kind === "unknown");
   // все строки — готовые суммы без объёмов, и только «Монтаж плинтуса 3 000» читалось ценой за метр и выпадало из суммы (круг 66)
   { const lone = itemRows.filter((r) => r.alt && r.alt.rate === 0 && r.sum == null), lumps = itemRows.filter((r) => r.sum > 0 && (r.qty == null || r.qty === 1));
-    if (lone.length && lumps.length >= 2 && lumps.length > lone.length && lone.length + lumps.length === itemRows.length) for (const r of lone) { r.sum = r.alt.sum; r.rate = null; delete r.verdict; delete r.market; } }
+    if (lone.length && ((lumps.length >= 2 && lumps.length > lone.length) || (lumps.length && lone.every((r) => r.alt.sum >= 10000))) && lone.length + lumps.length === itemRows.length) for (const r of lone) { r.sum = r.alt.sum; r.rate = null; delete r.verdict; delete r.market; } }
   const sumOf = () => Math.round(itemRows.reduce((a, r) => a + (r.sum || 0), 0));
   let extra = 0; // подытоги без строк под ними («Материалы: 50 000»), когда последний итог = сумма подытогов
   const lsOf = (it) => it - discount - (discPct ? Math.round((it * discPct) / 100) : 0) + extra;
+  // прайс «от 1800 тг/м² … от 15 000 тг/шт»: одни цены за единицу, объёмов нет — и у двери не «одна штука» (круг 68)
+  { const per = itemRows.filter((r) => PER_UNIT.test(r.line) && numbers(r.line).length === 1);
+    if (total == null && per.length === itemRows.length && per.some((r) => r.rate && r.sum == null)) for (const r of per) if (r.qty === 1 && r.rate) r.qty = r.sum = null; }
   let items = sumOf(), linesSum = lsOf(items);
+  if (small.length && total > 0) { const d = small.reduce((a, x) => a + x.row.sum, 0); if (Math.abs(total - linesSum - d) <= 1) { for (const { after, row } of small.reverse()) { rows.splice(rows.indexOf(after) + 1, 0, row); itemRows.push(row); } items = sumOf(); linesSum = lsOf(items); } } // «Шпатель 500» — без него «Итого» не сходилось (круг 68)
   if (total > 0 && condDisc.length === 1 && !discPct && !near(total, linesSum, 0.01)) { const { line, pct } = condDisc[0]; if (near(total, linesSum - (items * pct) / 100, 0.01)) { discPct = pct; const row = { line, kind: "discount", sum: null }; pctRows.push(row); rows.push(row); linesSum = lsOf(items); } }
   // «Итого» по разделам без общего: сходится их сумма — значит, смета сходится;
   // общий итог вверху («Общая сумма») — самый большой; меньший совпавший не прячет приписку в последнем «Итого к оплате»
@@ -657,10 +708,12 @@ export function checkLines(text, ctx) {
     if (lump) { extra = lump; total = last.sum; linesSum = lsOf(items); }
   }
   // строки, где цена за единицу и сумма обе похожи на правду: берём вариант, при котором сходится «Итого»
-  if (total > 0 && !near(total, linesSum, 0.01)) {
-    const amb = itemRows.filter((r) => r.alt).slice(0, 12);
+  // и когда разница меньше процента: «Демонтаж плитки 5 400» без объёма выпадал из суммы, если ровно его и не хватает (круг 68)
+  const roughly = near(total, linesSum, 0.01);
+  if (total > 0 && Math.abs(total - linesSum) > 1) {
+    const amb = itemRows.filter((r) => r.alt && (!roughly || (r.alt.rate === 0 && r.sum == null))).slice(0, 12);
     const masks = Array.from({ length: (1 << amb.length) - 1 }, (_, i) => i + 1).sort((a, b) => pop(a) - pop(b));
-    const hit = masks.find((m) => near(total, lsOf(amb.reduce((it, r, i) => (m >> i & 1 ? it + r.alt.sum - (r.sum || 0) : it), items)), 0.01));
+    const hit = masks.find((m) => near(total, lsOf(amb.reduce((it, r, i) => (m >> i & 1 ? it + r.alt.sum - (r.sum || 0) : it), items)), roughly ? 1 / total : 0.01));
     if (hit) {
       amb.forEach((r, i) => { if (hit >> i & 1) { r.sum = r.alt.sum; if (r.alt.rate != null) { r.rate = r.alt.rate || null; if (r.rate) setVerdict(r); else { delete r.verdict; delete r.market; } } } });
       items = sumOf(); linesSum = lsOf(items);
@@ -677,6 +730,11 @@ export function checkLines(text, ctx) {
     const tn = totalNs.find((x) => x.v === total);
     if (tn?.lo) totalLo = tn.lo;
   }
+  const priceHead = src.some((l) => /(?:прайс|цен[аы]|расценк|баға)/i.test(l) && !/\d{3}/.test(l) && PER_UNIT.test(l)), UNIT_W = new RegExp("(?:^|[^а-яё])(?:м\\s*[²2]|п\\.?\\s*\\/?\\s*м|м\\s*\\/\\s*п|пог[а-яё]*|кв|квадрат[а-яё]*|метр[а-яі]*|шаршы[а-яі]*|ед)\\.?(?![" + L + "])", "i"), ALL_W = /(?:^|[^а-яё])(?:вс[её]|итого|всего|за\s+(?:работ[уы]|полы|всю)|барлы[ғг]ы|жалпы)(?![а-яёәіңғүұқөһ])/i;
+  // цена без объёма и дороже рынка: может, это за всю работу — «дороже рынка на 200%» не пишем, просим уточнить (круг 68)
+  for (const r of itemRows) if (r.alt && r.alt.rate === 0 && r.sum == null && r.verdict?.lvl === "high") {
+    if (priceHead || UNIT_W.test(r.line)) continue; // единица написана — это цена за единицу, она и правда выше рынка
+    delete r.verdict; delete r.market; if (ALL_W.test(r.line)) { r.sum = r.alt.sum; r.rate = null; linesSum += r.sum; } else r.vague = true; }
   const missing = (ctx.ours?.labor || []).filter((l) => l.sum > 0 && !seen.has(l.id)).map((l) => l.id);
   return { rows, missing, total, totalLo, totalApprox, linesSum, prepay, found: rows.filter((r) => r.kind === "labor" || r.kind === "mat").length };
 }

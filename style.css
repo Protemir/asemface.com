@@ -1175,7 +1175,7 @@ html.adm body { padding-top: 18px; } html.adm .top { top: 18px; }
 @media (max-width: 640px) { .pt td { white-space: normal; overflow-wrap: anywhere; } }
 /* 250 px: «15 000 ₸» на 1 px шире столбца — знак тенге уезжал на свою строку (круг 41) */
 @media (max-width: 300px) { .pt tr { column-gap: 5px; } .pt.rates td { font-size: 12.5px; } }
-.grid3 { align-items: end; }
+.grid3 { align-items: end; grid-template-columns: repeat(auto-fit, minmax(min(100%, max(4.6em, calc((100% - 16px) / 3))), 1fr)); } /* крупный шрифт: «Ұзындығы, м» рвалось посреди слова — поля в два ряда (круг 68) */
 .grid3 .field > span { overflow-wrap: anywhere; }
 .demo-price { white-space: normal; max-width: calc(100% - 24px); text-align: center; }
 /* круг 41: left: 50% ужимал плашку до половины картинки — «≈ / 894 000 ₸» в две строки; центрируем через left/right + auto */
@@ -1456,7 +1456,6 @@ body:not(.has-dock) .foot { padding-bottom: 40px; }
   .grade-list li:not(:has(.gl-sum)) { grid-template-areas: "n n" "d d" "l l"; }
   .dock-sum b { font-size: 15px; overflow-wrap: normal; white-space: nowrap; }
   .dock-sum b::after { content: none; }
-  .grid3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .grid3 .field > span { overflow-wrap: normal; }
 }
 /* карточка точки: крестик не уезжает при прокрутке, на узком экране карточка выше */

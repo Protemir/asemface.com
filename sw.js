@@ -36,6 +36,8 @@ self.addEventListener("fetch", (e) => {
         const old = await match(key);
         if (old) { let diff = false; try { diff = (await old.text()) !== (await res.clone().text()); } catch {} if (diff) { if (mode() === "cache") return (await match(key)) || res; mark(cid, "net"); } }
       }
+      // «no-cache» и в ответе: Chrome держит модули в своей памяти 10 минут и мимо этого файла отдавал старый estimate.js к новому app.js сразу после выкладки (круг 68)
+      if (mod) { const h = new Headers(res.headers); h.set("cache-control", "no-cache"); h.delete("content-encoding"); h.delete("content-length"); res = new Response(res.body, { status: 200, headers: h }); }
       const copy = res.clone(); caches.open(CACHE).then((c) => c.put(key, copy)).catch(() => {});
     }
     return res;
