@@ -383,7 +383,7 @@ function renderBudget() {
     const dt = fmtDate(new Date(), S.lang);
     const b = activeBrand(), g0 = geometry(S.inp);
     const fo = flatOn(); // r44: квартира — на бумаге шапка квартиры и ссылка #fl= на всю квартиру, а не одна комната и #e=
-    const what = fo ? `${L.flatLead(L.flatRooms(S.flat.length), fmt(flatTotals()[S.tier]))} · ${fmtNum(flatArea())}\u00a0м² · ${L[S.inp.city]} · ${L.tiers[S.tier]}${roomGone() ? "" : ` · ${L.flatRoomDetail}: ${L.rooms[S.inp.room]} ${fmtNum(g0.floor)}\u00a0м²`}`
+    const what = fo ? `${L.flatLead(L.flatRooms(S.flat.length), fmt(flatTotals()[S.tier]))} · ${fmtNum(flatArea())}\u00a0м² · ${L[(roomGone() ? S.flat[0].inp : S.inp).city]} · ${L.tiers[S.tier]}${roomGone() ? "" : ` · ${L.flatRoomDetail}: ${L.rooms[S.inp.room]} ${fmtNum(g0.floor)}\u00a0м²`}`
       : `${L.rooms[S.inp.room]} ${fmtNum(g0.floor)} м² · ${L[S.inp.city]} · ${condLabel(S.inp.condition)} · ${L.tiers[S.tier]}`;
     $("#printHead").textContent = (b ? `${brandLine(b)} · ` : "") + what + " · " + L.printHead(dt, (() => { const u = fo ? flatLink() : shareLink(); try { return decodeURIComponent(u); } catch { return humanUrl(u); } })()) + (matNote() ? " " + matNote() : ""); // регион: откуда цены материалов — и на бумаге (r42) // имя мастера в ссылке — буквами, а не «%D0%91%D1%80…» (круг 41)
   }
@@ -2268,7 +2268,7 @@ async function shareCard() {
 function estimateText() {
   const L = t(), r = S.results[S.tier], g = r.geo;
   const line = (name, q, u, p, sum, url) => `• ${name} — ${fmtNum(q)} ${u} × ${fmt(p)} = ${fmt(sum)}${url ? `\n  ${url}` : ""}`;
-  const fl = flatOn() ? [`${L.estimateHead}: ${L.flatLead(L.flatRooms(S.flat.length), fmt(flatTotals()[S.tier]))} · ${fmtNum(flatArea())} м² · ${L[S.inp.city]} · ${L.tiers[S.tier]}`, ...S.flat.map((f) => `• ${L.rooms[f.inp.room]} ${fmtNum(geometry(f.inp).floor)} м² — ${fmt(estimate(f.inp, S.tier, S.prices).total)}${f.inp.laborOnly ? ` (${L.workOnlyTag})` : ""}`), ...(flatTotals().save[S.tier] > 0 ? [L.flatJoin(fmt(flatTotals().save[S.tier]))] : []), "", `${L.openFlat} ${flatLink()}`, "", L.flatRoomDetail + ":"] : [];
+  const fl = flatOn() ? [`${L.estimateHead}: ${L.flatLead(L.flatRooms(S.flat.length), fmt(flatTotals()[S.tier]))} · ${fmtNum(flatArea())} м² · ${L[(roomGone() ? S.flat[0].inp : S.inp).city]} · ${L.tiers[S.tier]}`, ...S.flat.map((f) => `• ${L.rooms[f.inp.room]} ${fmtNum(geometry(f.inp).floor)} м² — ${fmt(estimate(f.inp, S.tier, S.prices).total)}${f.inp.laborOnly ? ` (${L.workOnlyTag})` : ""}`), ...(flatTotals().save[S.tier] > 0 ? [L.flatJoin(fmt(flatTotals().save[S.tier]))] : []), "", `${L.openFlat} ${flatLink()}`, "", L.flatRoomDetail + ":"] : [];
   if (fl.length && (roomGone() || (S.photo && S.flatSync !== S.roomId))) return fl.slice(0, -2).join("\n"); // подробности убранной комнаты к квартире не относятся
   // работы не выбраны — не «≈ 0 ₸ · ≈ 0 рабочих дней» и пустые разделы, а подсказка (r42)
   if (!(r.total > 0) && !fl.length) return [`${L.estimateHead}: ${L.rooms[S.inp.room]} ${fmtNum(g.floor)}\u00a0м² · ${L[S.inp.city]}`, ...(activeBrand() ? [brandLine(activeBrand())] : []), gradeTop() ? L.zeroTop : L.zeroHint, "", `${L.openLink} ${shareLink()}`].join("\n");
@@ -2529,7 +2529,7 @@ async function restore() {
     const blob = await (await fetch(d.photo)).blob();
     S.gen++;
     Object.assign(S, { inp: sanitizeInp({ ...S.inp, ...d.inp }), tier: TIERS.includes(d.tier) ? d.tier : "mid", style: STYLES.includes(d.style) ? d.style : "scandi", layout: typeof d.layout === "string" ? d.layout : "", issues: Array.isArray(d.issues) ? d.issues.filter((x) => typeof x === "string" && x.trim() && !EMPTY_TXT.test(x)) : [], grade: cleanGrade(d.grade, "kitchen"), manual: !!d.manual, anNet: !!d.manual && !!d.anNet, roomOk: !!d.roomOk, renders: d.renders && typeof d.renders === "object" && !Array.isArray(d.renders) ? Object.fromEntries(Object.entries(d.renders).filter(([, v]) => typeof v === "string" && /^(data:image\/|https:)/.test(v))) : {}, roomId: d.roomId || null });
-    S.flatSync = d.flatSync && S.flat.some((f) => f.id === d.flatSync) ? d.flatSync : null; // правки комнаты по фото после F5 тоже идут в квартиру (круг 45)
+    if (S.saveId && S.roomId && !S.flat.some((f) => f.id === S.roomId) && loadSaves().find((x) => x.id === S.saveId)?.flat) S.saveId = null; S.flatSync = d.flatSync && S.flat.some((f) => f.id === d.flatSync) ? d.flatSync : null; // правки комнаты по фото после F5 тоже идут в квартиру (круг 45)
     S.fullSig = {}; for (const k of Object.keys(S.renders)) keepSig(d, k);
     S.spots = {}; if (d.spots && typeof d.spots === "object") for (const [g, v] of Object.entries(d.spots)) if (Array.isArray(v)) S.spots[g] = cleanSpots(v);
     { const fl = d.fl && typeof d.fl === "object" ? d.fl : {}, q = (v) => (typeof v === "string" && /^[a-z]{1,12}$/.test(v) ? v : "");
@@ -2618,7 +2618,7 @@ function storeSaves(a) {
 let savesTimer = 0, savesFullTold = 0;
 const rawKey = (i) => JSON.stringify([i.room, i.width, i.length, i.height, i.windows, i.doors, i.condition, i.scope || null, i.prices || null, !!i.laborOnly, reserveRate(i) === 0.1 ? 0 : reserveRate(i) || -1]);
 // что удалили: одна комната или вся квартира (перешли к другой комнате — это ещё не правка)
-const recKey = () => { const id = S.flatEdit || (S.photo && flatOn() ? S.roomId : null); return id && S.flat.length > 1 ? S.flat.map((f) => rawKey(f.id === id && S.flatEdit ? S.inp : f.inp)).join() : rawKey(S.inp); };
+const recKey = () => { const id = S.flatEdit || (S.photo && flatOn() && !roomGone() ? S.roomId : null); return id && S.flat.length > 1 ? S.flat.map((f) => rawKey(f.id === id && S.flatEdit ? S.inp : f.inp)).join() : rawKey(S.inp); };
 // удалённая не возвращается сама; поправили размеры или работы — это уже новая смета, её пишем: раньше правки после удаления терялись (круг 59)
 const recGone = () => { if (!S.recOff || S.saveId) return false; if (S.recOff === true) S.recOff = recKey(); if (S.recOff === recKey()) return true; S.recOff = null; return false; };
 // анализ сорвался или на фото не комната: размеры — наша догадка. Пока человек ничего не поправил, в «Мои сметы» не пишем: после второй попытки там было две (24.12)
@@ -2648,7 +2648,7 @@ function writeSaves() {
     if (!S.results || (S.shared && S.example) || S.analyzing || recSkip()) return;
     const a = loadSaves();
     S.saveId ||= sameRec() || Date.now();
-    const fe = S.flatEdit || (S.photo && flatOn() ? S.roomId : null); // r44: квартира, собранная из фото, — в «Мои сметы» так же, как ручная
+    const fe = S.flatEdit || (S.photo && flatOn() && !roomGone() ? S.roomId : null); // r44: квартира, собранная из фото, — в «Мои сметы» так же, как ручная
     const flat = fe && S.flat.length > 1 ? JSON.parse(JSON.stringify(S.flat)) : null;
     const tot = flat ? flatTotals()[S.tier] : S.results[S.tier].total;
     const old = a.find((x) => x.id === S.saveId);
@@ -2856,8 +2856,8 @@ function startFlat(k, c, o = null, say = "") {
   resetRoomExtras();
   if (own) S.tier = own.tier;
   // ту же ссылку открыли ещё раз — та же запись в «Моих сметах»: «куплено», «сделано» и дата начала пропадали вместе со старой записью (круг 57)
-  const twin = loadSaves().find((x) => x.flat && (own || !x.name) && saveSig(x) === saveSig({ flat: S.flat, tier: S.tier }));
-  if (twin) { S.flat = twin.flat; S.saveId = twin.id; }
+  const twin = loadSaves().find((x) => x.flat && (own || !x.name) && saveSig(own?.ask ? { ...x, tier: S.tier } : x) === saveSig({ flat: S.flat, tier: S.tier }));
+  if (twin) { if (own?.ask && TIERS.includes(twin.tier)) S.tier = twin.tier; S.flat = twin.flat; S.saveId = twin.id; }
   S.linkMaster = !!own?.brand; S.linkPrices = {}; // чьи цены: в присланной квартире — мастера, а не «ваша цена» (круг 51)
   if (own) for (const r of own.rooms) for (const [k, v] of Object.entries(r.prices || {})) (S.linkPrices[k] ||= []).push(v);
   S.flatAsk = !!own?.ask;
@@ -3180,7 +3180,7 @@ function openShared() {
 function startManual(restored = false, quiet = false) {
   if (!restored) delete S.inp.style; // новая смета без фото — без стиля; сохранённая и по ссылке — со своим: молдинги неоклассики пропадали из суммы (круг 49)
   S.manualMode = true; fb2Hide();
-  if (!restored && !S.shared && S.flat.length > 1 && S.flat.every((f) => f.inp.city === S.flat[0].inp.city)) S.inp.city = S.flat[0].inp.city; // квартира в Алматы — и новая комната там же (круг 45)
+  if (!restored && !S.shared && !S.cityHand && S.flat.length > 1 && S.flat.every((f) => f.inp.city === S.flat[0].inp.city)) S.inp.city = S.flat[0].inp.city; // квартира в Алматы — и новая комната там же (круг 45)
   S.inp.scope = S.inp.scope || defaultScope(S.inp);
   $("#hero").hidden = true; $("#work").hidden = false;
   $(".visual").classList.add("no-photo"); showIssues();
@@ -3827,14 +3827,16 @@ let bought = {};
 try { const b = JSON.parse(localStorage.getItem(BOUGHT_KEY) || "{}"); if (b && typeof b === "object" && !Array.isArray(b)) bought = b; } catch {}
 // r44: отметки «куплено»/«этап сделан» — свои у каждой сметы (номер сметы + комната квартиры), а не у всех «Спален 14 м²».
 // Старые ключи без номера читаем только у смет, созданных до этой версии (markV2 — когда она впервые открылась в браузере);
-// у них снятая галочка пишется как 0, иначе старая отметка вернулась бы
+// снятая галочка пишется как 0, иначе старая отметка вернулась бы
 const MARK_V2 = (() => { try { let v = +localStorage.getItem("remont:markV2"); if (!(v > 0)) { v = Date.now(); localStorage.setItem("remont:markV2", String(v)); } return v; } catch { return 0; } })();
-const markPre = () => (S.saveId ? `s${S.saveId}${flatOn() && (S.flatEdit || S.roomId) ? "." + (S.flatEdit || S.roomId) : ""}|` : "");
+const markPre = () => (S.saveId ? `s${S.saveId}${flatOn() && !roomGone() && (S.flatEdit || S.roomId) ? "." + (S.flatEdit || S.roomId) : ""}|` : "");
 const markOld = () => !S.saveId || S.saveId < MARK_V2;
 const boughtOld = (m) => `${S.inp.city}|${S.inp.room}|${geometry(S.inp).floor}|${m.id}@${S.tier}:${m.qty}`;
-const boughtKey = (m) => markPre() + boughtOld(m);
-const isBought = (m) => !!(bought[boughtKey(m)] ?? (markOld() ? bought[boughtOld(m)] : 0));
-const unmark = (o, k) => { if (markOld()) o[k] = 0; else delete o[k]; };
+// без города и площади: поправили ширину на 5 см — «Осталось купить: 13 из 13», хотя количество то же. Прежние ключи (город|комната|площадь|товар) читаем дальше (круг 69)
+const boughtItem = (m) => `${m.id}@${S.tier}:${m.qty}`;
+const boughtKey = (m) => (markPre() ? `${markPre()}${S.inp.room}|${boughtItem(m)}` : boughtOld(m));
+const boughtWas = (m) => { const a = markPre(), it = boughtItem(m); return !!a && Object.keys(bought).some((k) => { if (!bought[k] || !k.startsWith(a)) return false; const p = k.slice(a.length).split("|"); return p.length === 4 && p[1] === S.inp.room && p[3] === it; }); };
+const isBought = (m) => !!(bought[boughtKey(m)] ?? (boughtWas(m) || (markOld() && !((markPre() + boughtOld(m)) in bought) ? bought[boughtOld(m)] : 0)));
 function saveBought() {
   const keys = Object.keys(bought);
   if (keys.length > 1500) for (const k of keys.slice(0, keys.length - 1500)) delete bought[k];
@@ -4142,8 +4144,8 @@ function bindPlan() {
     }
     const k = e.target?.dataset?.k;
     if (!k) return;
-    if (newRec()) { const nk = markPre() + k; if (e.target.checked) bought[nk] = 1; saveBought(); markRec(); renderPlan(); $(`#planList [data-k="${CSS.escape(nk)}"]`)?.focus({ preventScroll: true }); return; }
-    if (e.target.checked) bought[k] = 1; else unmark(bought, k);
+    if (newRec()) { const nk = markPre() + k.replace(/^[^|]*\|([^|]*)\|[^|]*\|/, "$1|"); if (e.target.checked) bought[nk] = 1; saveBought(); markRec(); renderPlan(); $(`#planList [data-k="${CSS.escape(nk)}"]`)?.focus({ preventScroll: true }); return; }
+    bought[k] = e.target.checked ? 1 : 0; // 0 перебивает отметку со старым ключом
     saveBought(); markRec();
     e.target.closest(".pl-buy")?.classList.toggle("done", e.target.checked);
     renderPlanLeft();
@@ -4201,7 +4203,7 @@ function bindPlan() {
     const r = S.results?.[S.tier];
     if (!r) return;
     // снимаем и покупки, и «Сделано» — с возможностью вернуть. У старых смет снятая отметка — это 0, и он перебивал прежнюю: «Вернуть» ничего не возвращал (круг 64)
-    const was = [[], []], off = (o, k, i) => { was[i].push([k, o[k]]); if (i) o[k] = 0; else unmark(o, k); };
+    const was = [[], []], off = (o, k, i) => { was[i].push([k, o[k]]); o[k] = 0; };
     for (const m of r.materials) off(bought, boughtKey(m), 0);
     for (const s of plan(r).stages) off(done, doneKey(s), 1);
     saveBought(); saveDone(); renderPlan();
@@ -4284,17 +4286,18 @@ function parseSum(v) {
   { const x = noPrepay(v); if (/\d|миллион|млн/i.test(x)) v = x; }
   v = ktSum(wordSum(noRooms(v.replace(/(\d)\s*(?:\.{2,3}|…)\s*(?=\d)/g, "$1–"))));
   // «500+300 тыс» — обе в тысячах; «скидка 10% 1 200 000»; «на 2027 год 900 000» (круг 65)
-  v = v.replace(/(^|[^\d.,\s])(\s*)(\d{1,3})(\s*\+\s*)(?=\d{1,3}\s*(тыс|мың|к(?![а-яё])))/gi, (m, a, sp, n, plus, u) => `${a}${sp}${n} ${u}${plus}`)
+  v = v.replace(/(^|[^\d.,\s])(\s*)(\d{1,3})(\s*\+\s*)(?=\d{1,3}\s*(тыс|мың|к(?![а-яё])))/gi, (m, a, sp, n, plus, u) => `${a}${sp}${n} ${u}${plus}`).replace(/((?:работ|жұмыс)[а-яәіңғүұқөһ]*[\s:=—–-]*\d{1,3})(?=[\s,;]+(?:и\s+)?материал[а-яәіңғүұқөһ]*[\s:=—–-]*\d{1,3}\s*(тыс|мың|к(?![а-яё])))/i, "$1 $2")
     .replace(/^(\D*)\d{1,2}(?:[.,]\d)?\s*%(?=\D*\d[\d\s\u00a0]{4,})/, "$1").replace(/(^|[^\d\s])(\s*)20[2-4]\d\s*(?:-?\s*(?:й|го|м|ші|шы))?\s*(?:год[а-я]*|г\.|жыл[а-яәіңғүұқөһ]*)/gi, "$1 ");
   // «1,5 м» одним числом в поле цены — это полтора миллиона, а не 1 ₸ (круг 65)
   if (!/высот|потол|биікт|төбе/i.test(v)) v = v.replace(/^(\D*\d{1,2}(?:[.,]\d{1,2})?)\s*м\.?(?=[^а-яёәіңғүұқөһa-z\d²/]|тг|тенге|теңге|$)(?=\D*(?:\d{1,3}\s*(?:дн|нед|мес|комн|күн|апта|бөлме)\D*)?$)/i, "$1 млн ");
   // «1 500 000 - 10%» давало 10 ₸, «миллион» — 0 (круг 54)
   { const x = String(v || ""), d = x.match(/^(.*\d.*?)\s*(?:[-–—−]|минус|скидка|жеңілдік)\s*(\d{1,2}(?:[.,]\d)?)\s*%\s*$/i); if (d) return Math.round(parseSum(d[1]) * (1 - parseFloat(d[2].replace(",", ".")) / 100)); if (/^\s*(?:один\s+|бір\s+)?(?:миллион|млн)\.?\s*(?:тенге|теңге|тг|₸)?\.?\s*$/i.test(x)) return 1e6; }
   { // «работа 500 000 материал 300 000» — складываем; «… итого 800 000» — берём итог (круг 55)
-    const x = String(v || ""), N = "(\\d[\\d\\s\\u00a0.,]*(?:(?:миллион[а-яё]*|млн)\\.?\\s+\\d{1,3}(?!\\d)(?:\\s*(?:тыс[а-я]*\\.?|мың))?|тыс[а-я]*\\.?|мың|миллион[а-яё]*|млн|к(?![а-яё])|т(?![а-яё]))?)", W = "(?:работ[а-яё]*|жұмыс[а-яәіңғүұқөһ]*)", T = "материал[а-яәіңғүұқөһё]*", G = "[\\s:=—–-]*";
-    const it = x.match(/\d.*(?:итого|всего|барлы[ғг]ы|жиыны|жалпы|общая\s+сумма|(?:к\s+)?оплате(?!\s*(?:сейчас|сегодня|сразу|перв|част))|=)\D{0,12}(\d[\s\S]*)$/i);
+    const x = String(v || ""), N = "(\\d[\\d\\s\\u00a0.,]*(?:(?:миллион[а-яё]*|млн)\\.?\\s+\\d{1,3}(?!\\d)(?:\\s*(?:тыс[а-я]*\\.?|мың))?|тыс[а-я]*\\.?|мың|миллион[а-яё]*|млн|к(?![а-яё])|т(?![а-яё]))?)", W = "(?:работ[а-яё]*|жұмыс[а-яәіңғүұқөһ]*)", T = "материал[а-яәіңғүұқөһё]*", G = "[\\s:=—–-]*", NT = "^(?!\\D*(?:итог|всего|вс[её]|общ|барлы|жалпы|б[әа]р[іи]|под\\s+ключ|с\\s+материал))\\D*"; // «за всё 850 000, материал 400 000» — это уже всё
+    if (!/^\D*(?:работ|жұмыс)/i.test(x)) { const m = x.match(new RegExp("^\\D*" + N + "\\s*(?:тг\\.?|тенге|теңге|₸)?[\\s,;(]*(?:итого|всего|барлы[ғг]ы|жиыны|жалпы)\\)?[\\s.,;:—–-]*" + T + "(?![\\s\\S]*(?:итого|всего|барлы[ғг]ы|жиыны|жалпы|=))", "i")), a = m ? parseSum(m[1]) : 0; if (a >= 1000) return a; } // «850 тыс всего, материалы 400 тыс» — всё уже внутри
+    const it = x.match(/\d.*(?:итого|всего|барлы[ғг]ы|жиыны|жалпы|общая\s+сумма|(?:к\s+)?оплате(?!\s*(?:сейчас|сегодня|сразу|перв|част))|=)(?!\s*[,;]\s*материал)\D{0,12}(\d[\s\S]*)$/i);
     { const n = it && !(/=\D{0,12}$/.test(x.slice(0, x.length - it[1].length)) && /\$|€|долл|usd|евро|руб|у\.?\s?е|\d\s*[x×х*]/i.test(it[1])) && !/(?:остат|остал|доплат)[а-яё]*\s+(?:к\s+)?оплате\D{0,12}$/i.test(x.slice(0, x.length - it[1].length)) ? parseSum(it[1]) : 0; if (n >= 1000) return n; } // «= 2 400 долларов», «= 60 × 5 000», «остаток к оплате» — не итог; // «500 000 всего 2 комнаты» — 2 не итог
-    if (!/только|отдельно|не вход|без\s|бөлек|тек\s|м²|м2/i.test(x)) for (const r of [W + G + N + "[^\\d]{0,12}?" + T + G + N, T + G + N + "[^\\d]{0,12}?" + W + G + N, N + "\\s*(?:за\\s+)?" + W + "[^\\d]{0,12}?" + N + "\\s*(?:за\\s+)?" + T, N + "\\s*(?:за\\s+)?" + W + "[^\\d]{0,8}?" + T + G + N, "^\\D*" + N + "[^\\d+%]{0,20}\\+\\s*[^\\d%]{0,20}" + N + "(?!\\s*%)"]) { const m = x.match(new RegExp(r, "i")); if (m) return parseSum(m[1]) + parseSum(m[2]); }
+    if (!/только|отдельно|не вход|без\s|бөлек|тек\s|м²|м2|материал\D*\d[\d\s\u00a0.,]*(?:тыс[а-я]*\.?|млн|к|т)?\s*(?:тг\.?|тенге|₸)?[\s,;(—–-]*(?:уже\s+)?(?:вход|включ|внутри|в\s+цене|учт)/i.test(x)) for (const r of [W + G + N + "[^\\d]{0,12}?" + T + G + N, T + G + N + "[^\\d]{0,12}?" + W + G + N, N + "\\s*(?:за\\s+)?" + W + "[^\\d]{0,12}?" + N + "\\s*(?:за\\s+)?" + T, N + "\\s*(?:за\\s+)?" + W + "[^\\d]{0,8}?" + T + G + N, NT + N + "\\s*(?:тг\\.?|тенге|теңге|₸)?[\\s,;]*(?:(?:и|плюс|және|\\+)\\s+)?" + T + G + "(?:(?:ещ[её]|на|где-то|около)\\s+){0,2}" + N, NT + N + "\\s*(?:тг\\.?|тенге|теңге|₸)?[\\s,;]*(?:и|плюс|және)\\s+" + N + "\\s*(?:тг\\.?|тенге|теңге|₸)?\\s*(?:за\\s+)?" + T, "^\\D*" + N + "[^\\d+%]{0,20}\\+\\s*[^\\d%]{0,20}" + N + "(?!\\s*%)"]) { const m = x.match(new RegExp(r, "i")); if (m) { const a = parseSum(m[1]), b = parseSum(m[2]); if (b >= 1000 && b < a / 100 && !m[0].includes("+")) return a; /* «материал 1500 за м²» */ if (b >= 1000) return (a >= 100 && a < 1000 ? a * 1000 : a) + b; if (a >= 1000) return a; } } // «900 000, материал 3 класса» — не слагаемое (круг 69)
   }
   const s0 = noCount(String(v || "").toLowerCase()).replace(/\s|\u00a0/g, "");
   // «₸», «тг.», точка после «тыс.»/«млн.» мешали найти диапазон: «от 500 тыс. до 700 тыс.», «1 500 000 ₸ – 2 000 000 ₸»;
@@ -4628,7 +4631,7 @@ function bind() {
       const wasShared = S.shared && !S.ownLink;
       if (S.shared) { S.shared = false; S.saveId = S.recOff = null; history.replaceState(null, "", location.pathname); }
       S.example = S.ownLink = S.askLink = S.ptLink = false; S.sharedStart = null; S.sharedNoStart = false; S.openPlan = false; dropToast(); 
-      if (!S.flatEdit) { const rec = loadSaves().find((x) => x.flat && x.flat.length === S.flat.length && x.flat.every((g, j) => g.id === S.flat[j].id)); S.saveId = rec?.id || null; if (wasShared && rec && TIERS.includes(rec.tier)) S.tier = rec.tier; } // была отдельная смета — квартира в своей записи; уровень чужой ссылки к ней не относится
+      if (!S.flatEdit) { const rec = loadSaves().find((x) => x.flat && x.flat.length === S.flat.length && x.flat.every((g, j) => g.id === S.flat[j].id)) || (S.flat.length === 1 && [(x) => x.one === f.id, () => true].map((q) => loadSaves().find((x) => !x.flat && q(x) && JSON.stringify(cleanInp(x.inp)) === JSON.stringify(cleanInp(f.inp)))).find(Boolean)); S.saveId = rec?.id || null; if (wasShared && rec && TIERS.includes(rec.tier)) S.tier = rec.tier; } // была отдельная смета — квартира в своей записи; уровень чужой ссылки к ней не относится
       if (S.flatEdit !== f.id) S.handDims = false; // меряли рулеткой другую комнату
       S.inp = JSON.parse(JSON.stringify(f.inp)); S.roomId = S.flatEdit = f.id;
       $("#areaIn").value = "";
@@ -4638,7 +4641,14 @@ function bind() {
     }
     const b = e.target.closest(".rm"); if (!b) return;
     const i = S.flat.findIndex((f) => String(f.id) === b.dataset.id); if (i < 0) return;
+    const ids0 = S.flat.map((f) => f.id).join(), away = !S.flatEdit && !(S.photo && S.flat.some((f) => f.id === S.roomId)); let far = null;
     const [gone] = S.flat.splice(i, 1), rest = S.flat.map((f) => f.id);
+    if (away && S.flat.length && S.prices) {
+      const a = loadSaves(), r = a.find((x) => x.id !== S.saveId && x.flat && x.flat.map((f) => f.id).join() === ids0);
+      if (r) { far = JSON.parse(JSON.stringify(r)); const fl = JSON.parse(JSON.stringify(S.flat)), one = fl.length < 2, e = fl.find((f) => f.id === r.flatEdit) || fl[0];
+        Object.assign(r, { inp: JSON.parse(JSON.stringify(e.inp)), flat: one ? null : fl, one: one ? e.id : undefined, flatEdit: one ? null : e.id, total: one ? estimate(e.inp, r.tier, S.prices).total : flatJoin(fl.map((f) => estimate(f.inp, r.tier, S.prices))).total });
+        if (one) marksTo(`s${r.id}.${e.id}|`, `s${r.id}|`); storeSaves(a); renderSaves(); }
+    }
     if (S.flat.length === 1 && S.saveId) marksTo(`s${S.saveId}.${S.flat[0].id}|`, `s${S.saveId}|`);
     const hd0 = S.handDims, wasEdit = gone.id === S.flatEdit || (!!S.photo && gone.id === S.roomId); // до того, как ниже сбросят «правите сейчас»
     const synced = S.flatSync === gone.id; // фото в квартиру ещё не взяли — «Вернуть» ставило вместо прежней комнаты комнату с фото (круг 64)
@@ -4648,7 +4658,7 @@ function bind() {
       const a = loadSaves(), r = a.find((x) => x.id === S.saveId);
       if (r?.flat) {
         const fl = JSON.parse(JSON.stringify(S.flat)), one = fl.length < 2;
-        Object.assign(r, { inp: JSON.parse(JSON.stringify(fl[0].inp)), flat: one ? null : fl, flatEdit: one ? null : fl[0].id, total: one ? estimate(fl[0].inp, S.tier, S.prices).total : flatJoin(fl.map((f) => estimate(f.inp, S.tier, S.prices))).total });
+        Object.assign(r, { inp: JSON.parse(JSON.stringify(fl[0].inp)), flat: one ? null : fl, one: one ? fl[0].id : undefined, flatEdit: one ? null : fl[0].id, tier: S.tier, total: one ? estimate(fl[0].inp, S.tier, S.prices).total : flatJoin(fl.map((f) => estimate(f.inp, S.tier, S.prices))).total });
         storeSaves(a); left = { was: S.saveId, now: Date.now() };
         S.saveId = left.now; marksTo(`s${left.was}.${gone.id}|`, `s${left.now}|`); renderSaves();
         { const o = loadStarts(); if (o["s" + left.was]) { o["s" + left.now] = o["s" + left.was]; saveStarts(o); } }
@@ -4659,11 +4669,12 @@ function bind() {
       if (n && !S.photo) { S.inp = JSON.parse(JSON.stringify(n.inp)); S.roomId = S.flatEdit = n.id; S.handDims = false; buildScope(); syncForm(); }
       else S.flatEdit = null;
     }
-    saveFlat(); if (S.flatEdit) recalc(); else renderBudget();
+    saveFlat(); if (S.flatEdit) recalc(); else renderBudget(); if (left) { save(); save.run?.(); }
     { const rms = document.querySelectorAll("#flatList .rm"), fl = $("#flat"); // последнюю комнату убрали — список спрятан: фокус на «＋ Добавить»
       const tg = rms[Math.min(i, rms.length - 1)]; if (tg) tg.focus(); else if (!fl.hidden) focusHead("#flat h2"); else { const ad = $("#addRoom"); if (ad?.offsetParent) ad.focus(); else focusHead("#check h2"); } }
     toast(t().roomRemoved, { label: t().undo, fn: () => {
       if (S.flat.some((f) => f.id === gone.id) || (rest.length && !S.flat.some((f) => rest.includes(f.id)))) return; // в другой вкладке открыли другую квартиру — в неё не вставляем (круг 53)
+      if (far) { const a = loadSaves(), k = a.findIndex((x) => x.id === far.id); if (k >= 0) { a[k] = far; if (rest.length < 2) marksTo(`s${far.id}|`, `s${far.id}.${rest[0]}|`); storeSaves(a); renderSaves(); } }
       if (left && S.saveId === left.now) { clearTimeout(savesTimer); savesTimer = 0; S.saveId = left.was; storeSaves(loadSaves().filter((x) => x.id !== left.now)); marksTo(`s${left.now}|`, `s${left.was}.${gone.id}|`); renderSaves(); }
       if (S.flat.length === 1 && S.saveId) marksTo(`s${S.saveId}|`, `s${S.saveId}.${S.flat[0].id}|`);
       S.flat.splice(Math.min(i, S.flat.length), 0, gone); gone.inp.city = S.flat.find((f) => f !== gone)?.inp.city || (wasEdit ? S.inp.city : gone.inp.city); /* на экране бывает комната другого города, не из этой квартиры (круг 66) */ // город могли сменить, пока комнаты не было (круг 49)
@@ -4949,7 +4960,7 @@ function bind() {
   $("#askVote").onclick = (e) => {
     const b = e.target.closest("[data-vote]"); if (!b || !S.results) return;
     const L = t(), tr = b.dataset.vote;
-    S.voted = tr; S.tier = tr; renderBudget(); $(`#askVote [data-vote="${tr}"]`)?.focus();
+    S.voted = tr; S.tier = tr; renderBudget(); autoSave(); save(); $(`#askVote [data-vote="${tr}"]`)?.focus();
     track("ask_vote");
     shareText(L.askReply(L.tiers[tr].toLowerCase(), siteOrigin() + (S.lang === "kk" ? "/kk/" : "/"))); // без суммы: получатель мог поменять размеры под себя
   };

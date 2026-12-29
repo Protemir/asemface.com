@@ -17,7 +17,8 @@
   h2 { font-size: 17px; margin: 22px 0 8px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   h2 select { font: inherit; font-size: 14px; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line); }
   form { display: flex; gap: 8px; flex-wrap: wrap; }
-  input { flex: 1; min-width: 200px; min-height: 42px; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font: inherit; }
+  input { flex: 1; min-width: min(200px, 100%); min-height: 42px; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font: inherit; }
+  input[type=checkbox] { flex: none; width: 18px; height: 18px; min-width: 0; min-height: 0; vertical-align: middle; }
   button { min-height: 42px; border: 0; border-radius: 10px; padding: 8px 16px; background: var(--accent); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
   .wrap { overflow-x: auto; background: #fff; border-radius: 12px; border: 1px solid var(--line); }
   table { border-collapse: collapse; width: 100%; font-size: 14px; }
