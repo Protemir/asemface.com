@@ -1097,6 +1097,28 @@
       "verified": false,
       "note": "прайсы дают цену за услугу (рейс), а не за комнату; принято: 1 комната ≈ 1 вынос мешками + доля рейса. Оценка."
     },
+    "door_demo": {
+      "name": "Снятие старой межкомнатной двери с коробкой",
+      "unit": "шт",
+      "astana": {
+        "econ": 6950,
+        "mid": 9700,
+        "premium": 10000
+      },
+      "almaty": {
+        "econ": 2240,
+        "mid": 4000,
+        "premium": 8000
+      },
+      "sources": [
+        "https://astana.proff-remont.kz/ceny/ (Астана: снятие прежней деревянной дверной конструкции 6950, демонтаж дверного блока 9700 ₸)",
+        "https://naimi.kz/astana/service/demontazh_dverey (Астана: демонтаж межкомнатной двери от 10 000 ₸)",
+        "https://remontkomand.kz/ru/price (Алматы: демонтаж двери 2240 ₸)",
+        "https://xn----7sbbfmgi0cjj9b0d.kz/demontazh-dverey-almaty/ (Алматы: межкомнатная дверь без сохранения от 4000 ₸)",
+        "https://naimi.kz/almaty/service/demontazh_dverey (Алматы: от 8000 ₸)"
+      ],
+      "note": "сняты 31.12.2026"
+    },
     "screed": {
       "name": "Стяжка пола (цементно-песчаная/полусухая, до 5 см)",
       "unit": "м²",
