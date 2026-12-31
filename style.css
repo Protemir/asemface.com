@@ -1319,6 +1319,9 @@ p, li, dd { text-wrap: pretty; }
 /* «Что тут сделано»: текст не обрывается на полуслове — карточка выше, внизу затухание, если есть ещё */
 @media (max-width: 699px) { .spot-card { max-height: 68%; } }
 .spot-card { scrollbar-width: thin; }
+.spot-card.more::after { content: "⌄"; position: sticky; bottom: -10px; display: block; height: 34px; margin: -34px -40px 0 -14px; padding-top: 6px; box-sizing: border-box; text-align: center; font-size: 20px; line-height: 1; color: var(--accent-text, var(--accent)); background: linear-gradient(transparent, var(--surface) 62%); pointer-events: none; } /* текст ниже края — видно, что карточка листается (круг 71) */
+.flat-dup { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin: 8px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--soft); font-size: 14px; }
+.flat-dup > span { flex: 1 1 200px; min-width: 0; }
 /* своя цена: пунктир под числом, рядом карандаш */
 .own-btn { border-bottom: 0; text-decoration: underline dashed; text-decoration-thickness: 1px; text-underline-offset: 3px; line-height: inherit; display: inline; }
 .own-btn::after { content: " ✎"; font-size: .85em; color: var(--muted); text-decoration: none; display: inline-block; margin-left: 2px; }
@@ -1662,7 +1665,7 @@ a.primary.btn.photo-cta { background: var(--accent); color: var(--accent-ink); b
 @media (prefers-reduced-motion: reduce) { .city-pick.flash { animation: none; border-color: var(--accent); } }
 .top .lang { flex: none; }
 /* телефон: название в две строки, чтобы город влез целиком */
-@media (max-width: 440px) {
+@media (max-width: 560px) {
   .top { gap: 8px; }
   .top .brand { gap: 7px; flex: 0 1 auto; }
   .top .brand > span:not(.ai-tag) { white-space: normal; font-size: 13px; line-height: 1.12; overflow-wrap: normal; }
@@ -1691,7 +1694,7 @@ a.primary.btn.photo-cta { background: var(--accent); color: var(--accent-ink); b
 .chips#styles button { position: relative; display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; align-content: center; column-gap: 8px; min-height: 58px; padding: 5px 8px 5px 5px; border: 2px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink); font-size: 13px; font-weight: 600; line-height: 1.15; text-align: left; white-space: normal; hyphens: manual; flex: initial; }
 .chips#styles button:hover { border-color: var(--muted); }
 .chips#styles button img { grid-row: 1 / span 2; display: block; width: 44px; height: 44px; object-fit: cover; object-position: 50% 62%; border-radius: 9px; background: var(--line); }
-.chips#styles .st-n, .chips#styles .st-d { grid-column: 2; min-width: 0; overflow-wrap: anywhere; }
+.chips#styles .st-n, .chips#styles .st-d { grid-column: 2; min-width: 0; overflow-wrap: anywhere; hyphens: auto; }
 .chips#styles .st-d { display: none; margin-top: 2px; font-size: 12px; font-weight: 500; color: var(--muted); }
 .chips#styles button.drawn .st-d { display: block; }
 #styles button.drawn::after { content: none; }
@@ -1985,3 +1988,14 @@ body.opening .upload-btn { opacity: .7; } /* фото открывается —
 .pl-buy a { overflow-wrap: break-word; }
 .pl-buy .s { margin-inline-start: auto; }
 @media (max-width: 340px) { .pl-buy .s { flex: 0 0 calc(100% - 32px); } } /* как было: цена под названием */
+
+/* круг 71: крупный шрифт — «Стен / ы», «Пото / лок» в оценке: слово целиком, цена уходит на строку ниже */
+@media (min-width: 361px) {
+  .grade-list li { display: flex; flex-wrap: wrap; row-gap: 2px; }
+  .grade-list .gl-name { flex: 1 1 0; min-width: min-content; overflow-wrap: normal; }
+  .grade-list .gl-sum { margin-left: auto; min-width: 92px; text-align: right; } /* точки — в одну колонку */
+  .grade-list .gl-sub { flex: 1 0 100%; }
+}
+
+.top.tight .brand > span:not(.ai-tag) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.top.tight .city-pick { max-width: 52vw; }

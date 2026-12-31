@@ -22,7 +22,7 @@ const DEF = {
 const POINTS = { kitchen: 8, living: 6, bedroom: 5, kids: 5, office: 6, hallway: 3, bathroom: 3, other: 4 };
 
 // выработка бригады в день (на одного мастера) и сушка
-export const RATE = { molding_mount: 40, waterproof: 15, putty_ceiling: 17, paint_ceiling: 30, demolition: 30, screed: 20, plaster_walls: 18, putty_walls: 25, paint_walls: 45, wallpaper_hang: 25, laminate_lay: 25, skirting_mount: 40, tile_lay: 5, door_install: 2, electric_point: 8, cable_lay: 6, light_install: 10 };
+export const RATE = { molding_mount: 40, waterproof: 15, putty_ceiling: 17, paint_ceiling: 30, demolition: 30, door_demo: 8, screed: 20, plaster_walls: 18, putty_walls: 25, paint_walls: 45, wallpaper_hang: 25, laminate_lay: 25, skirting_mount: 40, tile_lay: 5, door_install: 2, electric_point: 8, cable_lay: 6, light_install: 10 };
 const CREW = { econ: 1, mid: 2, premium: 2 };
 const CARE = { econ: 1, mid: 1, premium: 0.85 }; // премиум делают медленнее и аккуратнее
 
@@ -132,14 +132,19 @@ export function estimate(inp, tier, P) {
 
   // --- демонтаж: старая отделка снимается там, где кладём новую; вывоз мусора — только если что-то сняли ---
   const apronArea = kitchen && s.apron ? Math.min(r1(Math.min(3.6, Math.max(+inp.length, +inp.width)) * 0.65), r1(g.walls)) : 0;
-  let demo = 0;
+  let demo = 0; const oldDoors = s.doors && c !== "bare" ? +inp.doors || 0 : 0; // новые двери ставят на место старых — их сначала снимают (круг 71)
   const oldFloor = s.floor || s.screed ? g.floor : 0; // стяжка без «Пола» — старое покрытие под неё всё равно снимают (круг 58)
   if (c === "needs_full") demo = oldFloor + (s.walls ? g.walls : apronArea); // фартук входит в площадь стен
   else if (c === "needs_cosmetic" || c === "good") demo = oldFloor + (s.walls && bath ? g.walls : 0) + apronArea // старую плитку перед новой снимают
     + (s.walls && !bath && hasWallpaper(inp) ? Math.max(0, g.walls - apronArea) : 0); // и старые обои перед покраской или новыми обоями (walls_now из анализа фото)
   if (demo > 0) {
     const D = P.labor?.demolition, L = bath && D?.tile ? { ...D, ...D.tile, name: D.name } : D, rate = L ? laborRate(L, city, tier) : 0; // санузел — сбивают плитку, её цена своя
-    work("demolition", demo, rate > 0 ? { rate, sum: Math.round(r1(demo) * rate) } : {}); work("debris", 1);
+    work("demolition", demo, rate > 0 ? { rate, sum: Math.round(r1(demo) * rate) } : {});
+  }
+  if (oldDoors > 0) work("door_demo", oldDoors);
+  if (demo > 0) { // цена — за вынос с обычной комнаты (до ~60 м² снятой отделки); с большой мусора в разы больше (круг 71)
+    const D = P.labor?.debris, n = Math.max(1, Math.round(demo / 60)), rate = D ? laborRate(D, city, tier) * n : 0;
+    work("debris", 1, rate > 0 ? { rate, sum: rate, ...(n > 1 ? { times: n } : {}) } : {});
   }
 
   // --- пол ---
@@ -234,7 +239,7 @@ export function estimate(inp, tier, P) {
   }
   // санузел: под плитку пола — гидроизоляция с заходом на стены 20 см
   if (bath && floorTile && g.floor > 0) {
-    const wp = g.floor + 2 * ((+inp.width || 0) + (+inp.length || 0)) * 0.2;
+    const wp = g.floor + (s.walls ? 2 * ((+inp.width || 0) + (+inp.length || 0)) * 0.2 : 0); // старую плитку на стенах не снимаем — заводить некуда (круг 71)
     work("waterproof", wp);
     mat("waterproof", wp * cons("waterproof", "waterproof_kg_m2"), { per: "kg" });
   }
@@ -339,7 +344,7 @@ export const reserveRate = (inp) => (typeof inp.reserve === "number" && RESERVES
 // стены сейчас в обоях: walls_now из анализа фото («обои», «старые обои на стенах»); «без обоев», «обои сняты» — нет
 export const hasWallpaper = (inp) => {
   const w = String(inp.wallsNow ?? inp.walls_now ?? "").toLowerCase();
-  return /обо[иейяю]|обой|тұсқағаз|wallpaper/.test(w) && !/без\s+обо|нет\s+обо|обо\S*\s+(?:нет|снят|содран|убран)/.test(w);
+  return /обо(?:и|ев|ям|ями|ях)(?![а-яё])|обой|тұсқағаз|wallpaper/.test(w) && !/без\s+обо|нет\s+обо|обо\S*\s+(?:нет|снят|содран|убран)/.test(w);
 };
 const fmtPack = (n, per) => `${String(Math.round(n * 100) / 100).replace(".", ",")} ${{ m2: "м²", kg: "кг", l: "л", m: "м" }[per] || ""}`;
 const r1 = (x) => Math.round(x * 10) / 10;
@@ -354,7 +359,7 @@ export const SCREED_WAIT = { laminate: (t) => (t === "premium" ? 4 : 35), tile: 
 // под мастику влажность не больше 1 % (Ceresit CL 51). Стяжку заливают раньше — через dry (круг 58)
 export const PLASTER_WAIT = 7;
 const STAGES = [
-  { key: "demo", work: ["demolition", "debris"], buy: [] },
+  { key: "demo", work: ["demolition", "door_demo", "debris"], buy: [] },
   { key: "electric", work: ["electric_point", "cable_lay"], buy: ["cable"] },
   { key: "plaster", work: ["plaster_walls"], buy: ["plaster", "primer"], dry: (t) => 2 },
   { key: "screed", work: ["screed"], buy: ["screed_mix"], dry: (t) => (t === "premium" ? 2 : 7) },

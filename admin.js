@@ -28,7 +28,7 @@ const keySave = (k) => { try { sessionStorage.setItem(KEY, k); if ($("#remember"
 try { const lk = localStorage.getItem(KEY); $("#remember").checked = !!lk; $("#key").value = sessionStorage.getItem(KEY) || lk || ""; } catch {}
 $("#remember").onchange = () => { const k = $("#key").value.trim(); if (k && $("#out").innerHTML) keySave(k); else if (!$("#remember").checked) { try { localStorage.removeItem(KEY); } catch {} } };
 $("#f").onsubmit = (e) => { e.preventDefault(); load(); };
-$("#logout").onclick = () => { keyDel(); $("#key").value = ""; $("#remember").checked = false; $("#out").innerHTML = ""; $("#msg").textContent = "Вышли — ключ с этого компьютера удалён"; };
+$("#logout").onclick = () => { $("#logout").hidden = true; keyDel(); $("#key").value = ""; $("#remember").checked = false; $("#out").innerHTML = ""; $("#msg").textContent = "Вышли — ключ с этого компьютера удалён"; };
 if ($("#key").value) load();
 
 async function load() {
@@ -38,10 +38,10 @@ async function load() {
   $("#msg").className = "muted"; $("#msg").textContent = "Загружаю…";
   try {
     const r = await fetch(API + "/api/admin", { headers: { "x-admin-key": key } });
-    if (r.status === 403) { keyDel(); if ($("#out")) $("#out").innerHTML = ""; throw new Error("Неверный ключ (или с этого адреса сегодня было 20 неверных — тогда завтра или с другой сети)"); } // старый ключ не держим: сайт иначе показывал бы «без лимитов»
+    if (r.status === 403) { keyDel(); $("#logout").hidden = true; if ($("#out")) $("#out").innerHTML = ""; throw new Error("Неверный ключ (или с этого адреса сегодня было 20 неверных — тогда завтра или с другой сети)"); } // старый ключ не держим: сайт иначе показывал бы «без лимитов»
     if (!r.ok) throw new Error("Ошибка сервера " + r.status);
     const d = await r.json();
-    keySave(key);
+    keySave(key); $("#logout").hidden = false; // «Выйти» — только когда вошли (круг 71)
     render(d);
     $("#msg").textContent = `Обновлено ${new Date().toLocaleString("ru-RU")}`;
     fetch(API + "/api/health").then((x) => x.json()).then((h) => { $("#ai").textContent = h.ai === "out" ? "Картинки AI сегодня: квота исчерпана (сброс в 05:00 по Астане)" : "Картинки AI сегодня: доступны"; }).catch(() => {});
