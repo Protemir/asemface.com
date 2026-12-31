@@ -137,7 +137,10 @@ export function estimate(inp, tier, P) {
   if (c === "needs_full") demo = oldFloor + (s.walls ? g.walls : apronArea); // фартук входит в площадь стен
   else if (c === "needs_cosmetic" || c === "good") demo = oldFloor + (s.walls && bath ? g.walls : 0) + apronArea // старую плитку перед новой снимают
     + (s.walls && !bath && hasWallpaper(inp) ? Math.max(0, g.walls - apronArea) : 0); // и старые обои перед покраской или новыми обоями (walls_now из анализа фото)
-  if (demo > 0) { work("demolition", demo); work("debris", 1); }
+  if (demo > 0) {
+    const D = P.labor?.demolition, L = bath && D?.tile ? { ...D, ...D.tile, name: D.name } : D, rate = L ? laborRate(L, city, tier) : 0; // санузел — сбивают плитку, её цена своя
+    work("demolition", demo, rate > 0 ? { rate, sum: Math.round(r1(demo) * rate) } : {}); work("debris", 1);
+  }
 
   // --- пол ---
   if (s.screed) { work("screed", g.floor); mat("screed_mix", g.floor * cons("screed_mix", "screed_kg_m2"), { per: "kg" }); } // стяжка — своя галочка; смесь — если она есть в базе цен (круг 46)

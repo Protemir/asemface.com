@@ -200,7 +200,7 @@ function openCheck() { const d = $("#checkBox"); if (d && !d.open) d.open = true
 const setHint = () => {
   const L = t();
   const ex = S.shared && S.example, own = S.shared && S.ownLink;
-  $("#checkHint").textContent = ex || own ? L.checkHintManual : S.shared ? L.checkHintShared : S.manualMode || S.manual ? L.checkHintManual : L.checkHint;
+  $("#checkHint").textContent = ex || own ? L.checkHintManual : S.shared ? L.checkHintShared : S.manualMode || S.manual ? L.checkHintManual : S.dimsGuess ? L.dimsGuess + "." : L.checkHint;
   const sb = S.shared && !ex && !own && S.sharedBrand;
   $("#boxTitle").textContent = ex ? L.exampleTitle : own ? (S.ptLink ? L.ptLinkTitle : L.ownTitle) : sb ? L.brandShared(sb.name) : S.shared ? L.sharedTitle : L.manualTitle;
   $("#boxText").textContent = ex ? L.exampleText : own ? (S.ptLink ? L.ptLinkText : L.ownText) : sb ? L.brandSharedText(sb.phone ? prettyPhone(sb.phone) : "") : S.shared ? L.sharedText : L.manualText;
@@ -1197,7 +1197,7 @@ function orphanGo(late = null) { // late — ответ оборвался, ко
       const here = !!o.key && !!S.photo && o.gen === S.gen;
       if (here) { // то же фото, другой выбор: «ещё рисуется» больше не говорим, картинка — на своём месте (круг 57)
         if (S.resumeKey === o.key) S.resumeKey = null;
-        if (j.image && !S.renders[o.key]) { S.renders[o.key] = j.image; drawnAdd(o.key); if (Array.isArray(j.spots)) S.spots[spotSig(j.image)] = cleanSpots(j.spots); if (j.paid) { S.badKey = o.key; S.badAt = +j.at > 0 ? Math.min(+j.at, Date.now()) : Date.now(); } }
+        if (j.image && !S.renders[o.key]) { S.renders[o.key] = j.image; drawnAdd(o.key); if (Array.isArray(j.spots)) S.spots[spotSig(j.image)] = cleanSpots(j.spots); if (j.paid) { S.badKey = o.key; S.badAt = +j.ago >= 0 ? Date.now() - j.ago : +j.at > 0 ? Math.min(+j.at, Date.now()) : Date.now(); } }
         save();
       }
       if (j.image) { if (here && renderKey() === o.key) { if (!S.rendering) { showAfter(S.renders[o.key]); renderAsk(); } } else showPrevPic(j.image, o.note || "", o.metaAt); refreshCredits(); await prevKeep.p; } // запись убираем, когда плашка уже в памяти: F5 в эту секунду её терял
@@ -1404,7 +1404,7 @@ async function render(style, again = false, from, ok = false, peek = false) {
     if (orphan?.key === key && orphan.gen === gen) orphan = null;
     S.renders[key] = j.image; drawnAdd(key); S.gone?.delete(goneKey(key)); if (S.peekWhy === key) S.peekWhy = null;
     // купленная: «Плохо получилось» — и когда картинку забрали после обрыва/F5 (paid и время рисования хранит rr:, r41 №5)
-    if (j.paid) { S.badKey = key; S.badAt = +j.at > 0 ? Math.min(+j.at, Date.now()) : Date.now(); } else if (!peek && !j.at) S.badKey = null;
+    if (j.paid) { S.badKey = key; S.badAt = +j.ago >= 0 ? Date.now() - j.ago : +j.at > 0 ? Math.min(+j.at, Date.now()) : Date.now(); } else if (!peek && !j.at) S.badKey = null;
     if (!j.paid && !peek && !ADM && S.credit?.freeLeft > 0) S.credit.freeLeft--; // пока ответ /api/credits не пришёл (нет сети), «бесплатная есть» было бы враньём
     if (Array.isArray(j.spots)) S.spots[spotSig(j.image)] = cleanSpots(j.spots);
     if (!peek) noteRenderTime(((r.headAt || Date.now()) - S.renderT0) / 1000); // r45 №3: время ИИ — до ответа сервера, без докачки по медленной сети
@@ -1871,8 +1871,9 @@ function spotInfo(k) {
   const r = improveView() && havePick() === "full" && S.prices ? estimate(haveVariants().improve, S.tier, S.prices) : S.results?.[S.tier];
   const ceilOn = improveView() ? haveWorks().w.includes("ceiling") : !!{ ...defaultScope(S.inp), ...(S.inp.scope || {}) }.ceiling;
   const wp = !!r?.materials.some((m) => m.id === "wallpaper"), tileF = bath || !!r?.materials.some((m) => m.id === "floor_tile"), stretch = !!(r?.materials.some((m) => m.id === "stretch_ceiling") || r?.labor.some((m) => m.id === "stretch_ceiling"));
-  const name = k === "walls" ? (bath ? sp.wallsTile : wp ? sp.wallsWp : sp.wallsPaint) : k === "floor" ? (tileF ? sp.floorTile : sp.floorLam) : sp.names[k];
-  const why = k === "walls" ? (bath ? sp.why.wallsTile : wp ? sp.why.wallsWp : sp.why.wallsPaint) : k === "floor" ? (tileF ? sp.why.floorTile : sp.why.floorLam) : k === "lights" ? (!ceilOn ? "" : stretch ? sp.why.stretch : sp.why.ceilPaint) : (improveView() && ["toilet", "bath", "sink"].includes(k) ? "" : sp.why[k]) || sp.styleWhy(L.styles[S.style], sp.styleNote[S.style] || "");
+  const sc0 = { ...defaultScope(S.inp), ...(S.inp.scope || {}) }, apronOnly = k === "walls" && !improveView() && !bath && !sc0.walls && !!sc0.apron; // отмечен только фартук
+  const name = apronOnly ? L.scopes.apron : k === "walls" ? (bath ? sp.wallsTile : wp ? sp.wallsWp : sp.wallsPaint) : k === "floor" ? (tileF ? sp.floorTile : sp.floorLam) : sp.names[k];
+  const why = apronOnly ? "" : k === "walls" ? (bath ? sp.why.wallsTile : wp ? sp.why.wallsWp : sp.why.wallsPaint) : k === "floor" ? (tileF ? sp.why.floorTile : sp.why.floorLam) : k === "lights" ? (!ceilOn ? "" : stretch ? sp.why.stretch : sp.why.ceilPaint) : (improveView() && ["toilet", "bath", "sink"].includes(k) ? "" : sp.why[k]) || sp.styleWhy(L.styles[S.style], sp.styleNote[S.style] || "");
   let price = "", shop = "";
   if (SPOT_IDS[k]) {
     const on = spotInScope(k);
@@ -2699,7 +2700,7 @@ function saveTitle(x) {
 }
 function renderSaves() {
   const L = t(), a = loadSaves();
-  const li = (x) => `<li${x.id === S.saveId ? ' class="cur"' : ""}><button type="button" class="sv-open" data-sv="${x.id}"><span>${esc(saveTitle(x)).replace(/\p{L}+(?:-\p{L}+)+/gu, (w) => `<span class="nw">${w}</span>`)}</span><span class="q">${esc(L.tiers[x.tier] || "")} · ${esc(fmtDate(new Date(x.at), S.lang, { year: false }))}</span></button><b>${fmt(x.total || 0)}</b>`
+  const li = (x) => `<li${x.id === S.saveId ? ' class="cur"' : ""}><button type="button" class="sv-open" data-sv="${x.id}"><span>${esc(saveTitle(x)).replace(/\p{L}+(?:-\p{L}+)+/gu, (w) => `<span class="nw">${w}</span>`)}</span><span class="q">${esc(L.tiers[x.tier] || "")} · ${esc(fmtDate(new Date(x.at), S.lang, { year: Date.now() - x.at > 300 * 864e5 }))}</span></button><b>${fmt(x.total || 0)}</b>`
     + `<button type="button" class="sv-ren" data-sv="${x.id}" aria-label="${esc(L.savesRename + ": " + saveTitle(x))}" title="${esc(L.savesRename)}">✎</button><button type="button" class="rm" data-sv="${x.id}" aria-label="${esc(L.remove + ": " + saveTitle(x))}" title="${esc(L.remove)}">×</button></li>`;
   if (a.length > 1) renderSaves.seen = true; // было две, одну удалили — прятался весь список, будто стёрлись все (24.12)
   $("#savesBox").hidden = !a.length || (a.length === 1 && a[0].id === S.saveId && !renderSaves.seen);
@@ -3385,7 +3386,7 @@ async function refreshCredits() {
   // друг пришёл по ссылке — говорим пригласившему
   if (S.credit && Number.isFinite(S.credit.refs)) {
     const mk = "remont:refs:" + new Date().toISOString().slice(0, 7);
-    let seen = S.refsSeen || 0; try { seen = Math.max(seen, +localStorage.getItem(mk) || 0); } catch {}
+    if (S.refsMk !== mk) { S.refsMk = mk; S.refsSeen = 0; } /* новый месяц при открытой вкладке (круг 70) */ let seen = S.refsSeen || 0; try { seen = Math.max(seen, +localStorage.getItem(mk) || 0); } catch {}
     if (S.credit.refs > seen) { S.refsSeen = S.credit.refs; try { localStorage.setItem(mk, String(S.credit.refs)); } catch {} if ((seen || S.credit.refs) && toastEl().hidden) toast(t().refBonusInviter(S.credit.refs - seen)); }
   }
   renderBuy(); renderAsk();
@@ -3590,8 +3591,8 @@ function waitPaid() {
 addEventListener("storage", (e) => {
   if (e.key !== "remont:payFail" || !e.newValue || !S.payWaitAt || Date.now() - S.payWaitAt > 15 * 60e3) return;
   S.payWaitAt = 0;
-  const m = $("#payMsg");
-  if (m && $("#pay").open) { m.textContent = t().payReturnFail; m.classList.add("pay-fail"); } // r43: одна надпись, красным
+  const st = $("#payStep"); S.payIntent = null; // отказанный счёт второй раз не открываем: «Оплатить» создаст новый (круг 70)
+  if (st && $("#pay").open) { st.hidden = false; st.classList.add("err"); st.innerHTML = `<p class="pay-ok pay-fail">${esc(t().payReturnFail)}</p>`; renderPay(); payStubRender(); } // r43: одна надпись, красным
   else toast(t().payReturnFail, { ms: 10000 });
 });
 
@@ -3756,7 +3757,7 @@ const siteOrigin = () => (isLocal() ? "https://" + SITE : location.origin);
 // ---------- дата окончания: рабочие дни Пн–Сб (бригады работают 6 дней), начиная с завтра ----------
 // start — первый рабочий день (если задан в плане); без него — завтра
 // праздники РК — выходные и для бригад (круг 48: «до 5 янв.» считало 1–2 января рабочими); Курбан айт — по годам
-const HOLI = new Set(["1-1", "1-2", "1-7", "3-8", "3-15", "3-21", "3-22", "3-23", "5-1", "5-7", "5-9", "7-6", "10-25", "12-16"]), HOLI_Y = new Set(["2026-5-27", "2027-3-24", "2027-5-10", "2027-5-16", "2028-5-5", "2029-4-24"]); // 15 марта — День Конституции (30 августа с 01.07.2026 рабочий); 2027: 24 марта и 10 мая — переносы с воскресенья (круг 56); r44: 2028–2029 — по лунному календарю, точный день объявляют ближе к дате; дальше — только постоянные праздники
+const HOLI = new Set(["1-1", "1-2", "1-7", "3-8", "3-15", "3-21", "3-22", "3-23", "5-1", "5-7", "5-9", "7-6", "10-25", "12-16"]), HOLI_Y = new Set(["2026-5-27", "2026-10-26", "2028-1-3", "2028-5-8", "2029-12-17", "2027-3-24", "2027-5-10", "2027-5-16", "2028-5-5", "2029-4-24"]); // 15 марта — День Конституции (30 августа с 01.07.2026 рабочий); 2027: 24 марта и 10 мая — переносы с воскресенья (круг 56); r44: 2028–2029 — по лунному календарю, точный день объявляют ближе к дате; дальше — только постоянные праздники
 const offDay = (d) => d.getDay() === 0 || HOLI.has(`${d.getMonth() + 1}-${d.getDate()}`) || HOLI_Y.has(`${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`);
 function addWorkdays(n, start = null) {
   const d = start ? new Date(start) : new Date();
@@ -3764,7 +3765,7 @@ function addWorkdays(n, start = null) {
   for (let left = Math.min(n, 1000); left > 0; ) { d.setDate(d.getDate() + 1); if (!offDay(d)) left--; }
   return d;
 }
-const untilText = (days) => t().until(fmtDate(addWorkdays(days, planStartDate()), S.lang, { year: false, short: true, dative: true }));
+const untilText = (days) => { const d = addWorkdays(days, planStartDate()); return t().until(fmtDate(d, S.lang, { year: d - Date.now() > 300 * 864e5, short: true, dative: true })); }; // до даты больше 10 месяцев — с годом (круг 70)
 
 // ---------- знаю только площадь: делаем комнату в пропорции нынешних размеров ----------
 const areaMin = () => (S.inp.room === "bathroom" ? 1 : 2); // отдельный туалет — 1–1,5 м² (круг 57: становился 2 м²)
@@ -3920,7 +3921,8 @@ function renderPlan() {
   const L = t(), r = S.results?.[S.tier];
   if (!r) return;
   const p = plan(r), start = planStart();
-  if (document.activeElement !== $("#planStart")) { $("#planStart").value = isoDay(start); $("#planStart").dataset.shown = isoDay(start); }
+  if (document.activeElement !== $("#planStart") || $("#planStart").value === $("#planStart").dataset.shown) { // Safari оставляет курсор в поле: перешли к другой смете — дата в нём была от прежней (круг 70)
+    $("#planStart").value = isoDay(start); $("#planStart").dataset.shown = isoDay(start); }
   { const m = new Date(); m.setDate(m.getDate() - 120); $("#planStart").min = isoDay(m); }
   const day = (n, dative) => fmtDate(addWorkdays(n, start), S.lang, { year: false, short: true, dative });
   $("#planBtns").hidden = !p.stages.length; // на пустой смете отправлять и копировать нечего
@@ -4269,7 +4271,27 @@ const ADV_TAIL = new RegExp("[\\s,;(]+(?:" + ADV + "\\s*[:=–—-]?\\s*(?:до\
 const advNum = (x) => { const u = /млн/i.test(x) ? 1e6 : /\d\s*(?:тыс|[кт](?![а-яёг]))/i.test(x) ? 1e3 : 1; return u > 1 ? parseFloat(x.replace(/[\s\u00a0]/g, "").replace(",", ".")) * u : +x.replace(/,\d+/, "").replace(/\D/g, ""); };
 const noCard = (x) => x.replace(/([а-яёәіңғүұқөһ]{3})(тг|тенге|теңге)(?![а-яёәіңғүұқөһ])/gi, "$1 $2").replace(/(\d)\s?-?\s?к[аиу](?=\s*(?:тыс|мың))/gi, "$1 ") /* «пятьсоттг», «500-ка тысяч» */.replace(/(^|\D)\d{4}([ \u00a0-]?)\d{4}\2\d{4}\2\d{4}(?!\d)/g, "$1 ").replace(/(\d)_(?=\d{3})/g, "$1 ").replace(/(\d)((?:[ \u00a0.]?[ОOоo]{3}){2})(?![а-яёa-z])/gi, (m, a, z) => a + z.replace(/[ОOоo]/g, "0")).replace(/(\d[\d \u00a0.]*)[ОOоo]{3}(?=\s*(?:$|[.,;)]|тг|₸|тенге|за\s|без\s|под\s|(?:вместе\s+)?со?\s+материал|работ|материал))/g, (m, a) => (/000[ \u00a0]?$/.test(a) ? m : a + "000")); // номер карты — не цена; «500_000», «500 ООО» буквами (круг 68)
 const noAdvance = (x) => noCard(x).replace(ADV_PCT, (all, n, i) => (!n || /\d{4}|\d[\s\u00a0.]\d{3}|\d\s*(?:тыс|млн|[кт](?![а-яё]))/i.test(x.slice(0, i)) ? " " : " " + n)).replace(ADV_SUM, (all, p, q) => (advNum(q) < advNum(p) ? p + " " : all)).replace(ADV_TAIL, (all, a, b, i) => { const p = x.slice(0, i).match(ADV_P), q = advNum(a || b || ""); return p && q >= 1000 && q < advNum(p[0]) ? (/\(/.test(all) && !/\)$/.test(all) ? " (" : " ") : all; });
-function parseSum(v) {
+// Дата рядом с суммой — не деньги: «900 000 к 1 февраля 2027», «01.02.2027: 900 000», «2027 ж. 900 мың», «к лету 2027 900 тыс» (круг 70)
+const MON = "(?:январ|феврал|март|апрел|ма[йяе]|июн|июл|август|сентябр|октябр|ноябр|декабр|қаңтар|ақпан|наурыз|сәуір|мамыр|маусым|шілде|тамыз|қыркүйек|қазан|қараша|желтоқсан)[а-яәіңғүұқөһ]*|(?:янв|фев|апр|авг|сент?|окт|нояб?|дек)\\.?", YR = "20[2-4]\\d", YW = "(?:\\s*(?:года?|году|г|ж|жыл[а-яәіңғүұқөһ]*)(?![а-яәіңғүұқөһ])\\.?)", DD = "(?:0?[1-9]|[12]\\d|3[01])", MM2 = "(?:0?[1-9]|1[0-2])", PRE = "(?:(?:к|ко|до|с|со|на|от|в|во)\\s+)*", NOU = "(?!\\s*(?:тыс|млн|млрд|мың|мил|тг|тенге|теңге|₸|[кkт](?![а-яёa-z])|за\\s*(?:1\\s*)?(?:м|кв)|/))(?![\\d.,]*\\d)";
+const DATES = [
+  "(^|[^\\d.,а-яёәіңғүұқөһ])" + PRE + YR + "([-./])" + MM2 + "\\2" + DD + "(?!\\d)" + YW + "?", // 2027-02-01
+  "(^|[^\\d.,а-яёәіңғүұқөһ])" + PRE + DD + "([-./])" + MM2 + "\\2(?:20)?[2-4]\\d(?!\\d)" + YW + "?", // 01.02.2027, 1/2/27
+  "(^|[^\\d.,а-яёәіңғүұқөһ])" + PRE + DD + "(?:-?(?:го|е|ого))?\\s+(?:" + MON + ")(?![а-яёәіңғүұқөһ])(?:\\s+" + YR + "(?!\\d)" + YW + "?)?", // 1 февраля 2027 г.
+  "(^|[\\s(,;:.])" + PRE + "(?:" + MON + ")\\s+" + YR + NOU + YW + "?", // март 2027
+  "(^|[^\\d.,а-яёәіңғүұқөһ])" + PRE + "[1-4]\\s*(?:-?й\\s+)?кв(?:\\.|артал[а-я]*)?\\s+" + YR + "(?!\\d)" + YW + "?", // 1 кв. 2027
+  "(^|\\D\\s|\\d{3}\\s|[(])" + PRE + YR + YW, // 2027 года
+  "(^|[\\s(,;:.])" + PRE + "(?:(?:в|во|к|до|с|на|весн[а-я]*|лет[а-я]*|осен[а-я]*|зим[а-я]*|нов[а-я]+ год[а-я]*|начал[а-я]*|конц[а-я]*|середин[а-я]*)\\s+)" + YR + NOU, // к лету 2027
+  "(^\\s*)" + YR + "\\s*[:—–-]\\s+(?=\\D{0,20}\\d)", // «2027: 900 000»
+  "(^|\\D\\s)" + YR + "\\s+(?=\\d{1,3}(?:[.,]\\d+)?\\s*(?:млн|тыс|мың|миллион))", // «бюджет 2027 2 млн»
+  "((?:млн|тыс|мың|миллион[а-я]*|тг|тенге|теңге|₸)\\.?\\s+)" + YR + "(?![\\d.,]*\\d)(?!\\s*\\d)" + NOU, // «2 млн 2027»
+].map((x) => new RegExp(x, "gi")), KD = new RegExp("((?:^|[^\\d\\s.,])\\s*\\d{3})\\s+к\\s+(?=" + DD + "\\s+(?:" + MON + "))", "gi"); // «900 к 1 февраля» — 900 тыс
+function noDates(v) {
+  const s = String(v || ""); if (!/20[2-4]\d|[-./]\d|\d\S*\s+[а-яёәіңғүұқөһ]{3}/i.test(s)) return s;
+  const o = [s.replace(KD, "$1 тыс ")].concat(DATES).reduce((a, re) => a.replace(re, (m, p) => p + " , ")); // запятая: числа по обе стороны даты не слипаются
+  return /\d/.test(o) ? o.replace(/^[\s,:;—–-]+/, "").replace(/[\s,]+$/, "").replace(/\s*,(?:\s*,)+\s*/g, ", ") : s;
+}
+function parseSum(v, clean) {
+  if (!clean) v = noDates(v);
   v = noAdvance(String(v || "").replace(/[ \t\u00a0]{3,}/g, "  ")).replace(/(\d{4}|\d[\s\u00a0.]\d{3}|\d\s*(?:тыс\.?|млн|[кт])(?![а-яё]))(\s*(?:тг\.?|тенге|₸)?[\s,;(]+(?:до|к|с|от|срок(?:\s+до)?|дейст[а-яё]+\s+до)\s+)(?:0?[1-9]|[12]\d|3[01])\.(?:0?[1-9]|1[0-2])(?![\d.,]|\s*(?:млн|mln|тыс|мың|мил|лям|лимон|м(?![а-яё])|[кk]{1,2}(?![а-яёa-z])|т(?![а-яё])))/gi, "$1 "); /* «850 000 до 25.12» — дата, а не вилка */ // сотни пробелов из таблицы вешали страницу на секунды
   // «450 мын», «жумыс» — казахские слова русскими буквами; «1,2кк», «450 штук»; дата рядом с суммой; ~зачёркнуто~ (круг 66)
   v = String(v || "").replace(/мын(?=(?:нан|га|ға|дай|ы)?(?![а-яёәіңғүұқөһ]))/gi, "мың").replace(/мыңга/gi, "мыңға").replace(/жумыс/gi, "жұмыс").replace(/(\d)\s*[кk]{2}(?![а-яёa-z])/gi, "$1 млн").replace(/^(\D*(?:\d{2,3}\s*[-–—]\s*)?\d{2,3}\s*)(?:штук[аи]?|тыш)(?=\s*(?:$|[.,;!?)]|за\s|тг|тенге|с\s|без\s))(?!.*(?:\d{4}|\d[\s\u00a0.]\d{3}|\d\s*(?:тыс|к(?![а-яё])|млн)))/i, "$1тыс")
@@ -4330,7 +4352,7 @@ function parseSum1(s) {
 const KK_L = "а-яёәіңғүұқөһ";
 const M2_RE = new RegExp(`(\\d{1,3}(?:[\\s\\u00a0]\\d{3})+(?:[.,]\\d+)?|\\d+(?:[.,]\\d+)?)?\\s*((?:за\\s*|per\\s*|\\/\\s*)?(?:(?:один|1)\\s*)?(?:м\\.?\\s*[²2]|кв\\.?\\s*м(?:етр[${KK_L}]*)?\\.?|м\\.?\\s*кв\\.?|квадрат[${KK_L}]*|шаршы\\s*метр[${KK_L}]*|шаршы[${KK_L}]*|метр[${KK_L}]*|sq\\.?\\s*m|кв\\.?(?![${KK_L}]))(?:-?[${KK_L}]+)?)(?![a-z${KK_L}\\d])`, "gi"); // «кв» без «м»: «35000 тг/кв», «за кв» (r42); «за квартиру» не задевает
 function perM2Of(raw) {
-  let per = false; raw = noCard(String(raw || "").slice(0, 2000));
+  let per = false; raw = noDates(noCard(String(raw || "").slice(0, 2000)));
   // «25 000 тг квадрат, квартира 48 квадрат, 1 200 000»: цена × площадь = третье число — это и есть цена всего (круг 68)
   if (/кв|м\s*[2²]|метр|шаршы/i.test(raw) && !/итог|всего|барлы|жалпы|жиыны|(?:^|[^а-яё])оплат/i.test(raw)) { const v = (raw.match(/\d{1,3}(?:[ \u00a0]\d{3})+(?!\d)|\d+(?:[.,]\d+)?/g) || []).slice(0, 40).map((x) => parseFloat(x.replace(/[ \u00a0]/g, "").replace(",", "."))); for (const a of v) if (a >= 1000) for (const b of v) if (b >= 5 && b <= 500) { const c = v.find((x) => x >= 50000 && x === Math.max(...v) && Math.abs(a * b / x - 1) < 0.005); if (c) { const cut = (n) => raw = raw.replace(new RegExp("(^|[^\\d])" + String(n).replace(/\B(?=(\d{3})+$)/g, "[ \u00a0]?").replace(".", "[.,]") + "(?![ \u00a0]\\d{3}(?!\\d))\\s*(?:тг\\.?|тенге|₸)?\\s*(?:(?:\\/|за\\s*)?\\s*(?:м\\s*[2²]|кв[а-яё]*\\.?(?:\\s*м[а-яё]*)?|метр[а-яё]*|шаршы[а-яё]*))?(?!\\d)", "i"), "$1 "); cut(a); cut(b); return { per: false, s: raw.replace(/(^|\s)(?:на|х|x|\*|=)\s+(?=\d)/gi, "$1") }; } } }
   // r45 №6: на строке из одних цифр M2_RE идёт за n² (100 000 цифр — минута); цена бригады — это короткая строка
@@ -4360,17 +4382,17 @@ function budgetPlan(B) {
   const sc = { ...defaultScope(S.inp), ...(S.inp.scope || {}) };
   const keys = SCOPES.filter((k) => sc[k] && (k !== "apron" || S.inp.room === "kitchen"));
   const none = Object.fromEntries(SCOPES.map((k) => [k, false]));
-  let best = null, min = Infinity;
+  let best = null, min = Infinity, first = "";
   // отложенное не должно ломать сделанное: электрика → стены и стяжка → потолок, двери, пол, фартук (круг 55)
   const wait = (on, k) => keys.includes(k) && !on.includes(k), wet = ["bare", "needs_full"].includes(S.inp.condition); // «освежить»: без штукатурки пол и двери можно и до покраски
   for (let m = 1; m < 1 << keys.length; m++) {
     const on = keys.filter((_, i) => m & (1 << i));
     if ((on.some((k) => k !== "electric" && k !== "screed") && wait(on, "electric")) || (on.some((k) => ["floor", "ceiling", "doors", "apron"].includes(k)) && ((wet && wait(on, "walls")) || wait(on, "screed")))) continue;
     const sum = estimate({ ...S.inp, scope: { ...sc, ...none, ...Object.fromEntries(on.map((k) => [k, true])) } }, "econ", S.prices).total;
-    if (on.length === 1) min = Math.min(min, sum);
+    if (on.length === 1 && sum < min) { min = sum; first = on[0]; }
     if (sum <= B && (!best || sum > best.sum || (sum === best.sum && on.length > best.on.length))) best = { on, sum };
   }
-  return { ...out, best, later: best ? keys.filter((k) => !best.on.includes(k)) : keys, min };
+  return { ...out, best, later: best ? keys.filter((k) => !best.on.includes(k)) : keys, min, first };
 }
 function budFlatLine(B) {
   const f = budgetFlat(B), L = t(); if (!f) return "";
@@ -4402,7 +4424,7 @@ function renderBud(byUser = false) {
   out.className = "quote-out";
   let h = esc(L.budShort(L.tiers.econ, fmt(p.total), fmt(p.gap)));
   if (p.best) h += " " + esc(L.budPart(L.tiers.econ, names(p.best.on), fmt(p.best.sum))) + (p.later.length ? " " + esc(L.budLater(names(p.later))) : "") + ` <button type="button" class="chip-btn" data-bud-apply="${p.best.on.join(",")}">${esc(L.budApply)}</button>`;
-  else if (Number.isFinite(p.min)) h += " " + esc(L.budNone(fmt(p.min)));
+  else if (Number.isFinite(p.min)) h += " " + esc(L.budNone(fmt(p.min), L.scopes[p.first].toLowerCase()));
   out.innerHTML = h;
 }
 function checkQuote(byUser = false) {
@@ -4412,7 +4434,7 @@ function checkQuote(byUser = false) {
   // часть квартиры — бригада называет цену всей квартиры: сравниваем с квартирой (как бюджет и сверка по строчкам рядом); и квартира из фото (круг 48)
   const flat = flatOn();
   // «35 000 за м²», «35000 тг/м2», «от 30 до 40 тыс за квадрат» — цена за метр: умножаем на площадь (круг 48: сравнивали как цену всей комнаты)
-  const pm = perM2Of(raw), q1 = parseSum(pm.s), area = flat ? flatArea() : S.results[S.tier].geo.floor;
+  const pm = perM2Of(raw), q1 = parseSum(pm.s, pm.per), area = flat ? flatArea() : S.results[S.tier].geo.floor;
   const per = pm.per && q1 > 0 && area > 0, q = per ? Math.round(q1 * area) : q1;
   // «300 тыс без материалов», «материалсыз», «тек жұмысқа» — бригада назвала цену только работ: сравниваем с работами
   const loW = /без\s*(?:учёта\s*|учета\s*|стоимости\s*)?материал|только\s*(за\s*)?работ|материал[а-яё]*\s*(?:-|—|–)?\s*(?:отдельно|ваш|заказчик|ваши|за\s*ваш|за\s*счёт|за\s*счет|не\s*входят|не\s*включ|оплачива)|материалсыз|материалдар[а-яәіңғүұқөһ]*\s*бөлек|тек\s*ж[ұу]мыс/i.test(raw) || (/за\s*(?:всю\s*|саму\s*)?работ|ж[ұу]мыс(?:ы|ына|тары)(?![а-яәіңғүұқөһ])/i.test(raw) && !/материал/i.test(raw)); // + «материалы отдельно», «без учёта материалов» (r42)
@@ -4446,9 +4468,10 @@ function checkQuote(byUser = false) {
 function ourLabor() {
   // часть квартиры — сравниваем со всей квартирой (бригада обычно присылает смету целиком)
   const flat = flatOn(); // ручная квартира и квартира из фото (круг 48)
-  if (!flat) return { flat, labor: S.results[S.tier].labor };
+  const lab = (r) => [...r.labor, ...r.materials.filter((m) => m.id === "stretch_ceiling" && !r.laborOnly)]; // натяжной потолок — с монтажом, лежит в материалах: бригада о нём забыла — скажем (круг 70)
+  if (!flat) return { flat, labor: lab(S.results[S.tier]) };
   const m = new Map(), full = (x) => x.full ?? x.qty;
-  for (const f of S.flat) for (const l of estimate(f.inp, S.tier, S.prices).labor) { const o = m.get(l.id); if (o) { if (o.share || l.share) { o.full = Math.round((full(o) + full(l)) * 10) / 10; o.share = o.share || l.share; } o.qty = Math.round((o.qty + l.qty) * 10) / 10; o.sum += l.sum; } else m.set(l.id, { ...l }); }
+  for (const f of S.flat) for (const l of lab(estimate(f.inp, S.tier, S.prices))) { const o = m.get(l.id); if (o) { if (o.share || l.share) { o.full = Math.round((full(o) + full(l)) * 10) / 10; o.share = o.share || l.share; } o.qty = Math.round((o.qty + l.qty) * 10) / 10; o.sum += l.sum; } else m.set(l.id, { ...l }); }
   return { flat, labor: [...m.values()] };
 }
 const plainLine = (s) => String(s).replace(/\*\*|__|`/g, "").replace(/^\s*\|/, "").replace(/\|\s*$/, "").replace(/\s*\|\s*/g, " · ").trim().replace(/^\s*(?:[-*•–—]|\d{1,3}[.)])\s+/, "").replace(/^(?:\d{1,3} · )/, "").replace(/(?: · )+/g, " · ").trim().replace(/^·\s*|\s*·$/g, "");
@@ -4457,7 +4480,7 @@ function checkQuoteLines(byUser = false) {
   if (!S.results || !S.prices) return;
   if (!txt.trim()) { out.hidden = true; return; }
   const ours = ourLabor();
-  const res = checkLines(txt, { P: S.prices, city: S.inp.city, ours: { labor: ours.labor, floor: ours.flat ? flatArea() : S.results[S.tier].geo?.floor } });
+  const res = checkLines(txt, { P: S.prices, city: S.inp.city, ours: { labor: ours.labor, floor: ours.flat ? flatArea() : S.results[S.tier].geo?.floor, walls: ours.flat ? S.flat.reduce((a, f) => a + geometry(f.inp).walls, 0) : S.results[S.tier].geo?.walls } });
   const items = res.rows.filter((r) => r.kind === "labor" || r.kind === "mat" || r.kind === "unknown");
   if (!res.found) { out.hidden = false; out.className = "quote-out ql-out bad"; out.textContent = L.qlEmpty; if (byUser) track("quote_lines"); return; }
   const U = L.qlUnits, unitTxt = (u) => U[u] ?? "";
@@ -4649,7 +4672,7 @@ function bind() {
         Object.assign(r, { inp: JSON.parse(JSON.stringify(e.inp)), flat: one ? null : fl, one: one ? e.id : undefined, flatEdit: one ? null : e.id, total: one ? estimate(e.inp, r.tier, S.prices).total : flatJoin(fl.map((f) => estimate(f.inp, r.tier, S.prices))).total });
         if (one) marksTo(`s${r.id}.${e.id}|`, `s${r.id}|`); storeSaves(a); renderSaves(); }
     }
-    if (S.flat.length === 1 && S.saveId) marksTo(`s${S.saveId}.${S.flat[0].id}|`, `s${S.saveId}|`);
+    if (!away && S.flat.length === 1 && S.saveId) marksTo(`s${S.saveId}.${S.flat[0].id}|`, `s${S.saveId}|`); // на экране отдельная смета — её отметки не трогаем (круг 70)
     const hd0 = S.handDims, wasEdit = gone.id === S.flatEdit || (!!S.photo && gone.id === S.roomId); // до того, как ниже сбросят «правите сейчас»
     const synced = S.flatSync === gone.id; // фото в квартиру ещё не взяли — «Вернуть» ставило вместо прежней комнаты комнату с фото (круг 64)
     let left = null; // комната на экране ушла из квартиры — у неё своя запись, а квартира остаётся в своей (круг 51)
@@ -4676,7 +4699,7 @@ function bind() {
       if (S.flat.some((f) => f.id === gone.id) || (rest.length && !S.flat.some((f) => rest.includes(f.id)))) return; // в другой вкладке открыли другую квартиру — в неё не вставляем (круг 53)
       if (far) { const a = loadSaves(), k = a.findIndex((x) => x.id === far.id); if (k >= 0) { a[k] = far; if (rest.length < 2) marksTo(`s${far.id}|`, `s${far.id}.${rest[0]}|`); storeSaves(a); renderSaves(); } }
       if (left && S.saveId === left.now) { clearTimeout(savesTimer); savesTimer = 0; S.saveId = left.was; storeSaves(loadSaves().filter((x) => x.id !== left.now)); marksTo(`s${left.now}|`, `s${left.was}.${gone.id}|`); renderSaves(); }
-      if (S.flat.length === 1 && S.saveId) marksTo(`s${S.saveId}|`, `s${S.saveId}.${S.flat[0].id}|`);
+      if (!away && S.flat.length === 1 && S.saveId) marksTo(`s${S.saveId}|`, `s${S.saveId}.${S.flat[0].id}|`);
       S.flat.splice(Math.min(i, S.flat.length), 0, gone); gone.inp.city = S.flat.find((f) => f !== gone)?.inp.city || (wasEdit ? S.inp.city : gone.inp.city); /* на экране бывает комната другого города, не из этой квартиры (круг 66) */ // город могли сменить, пока комнаты не было (круг 49)
       if (wasEdit) { S.roomId = gone.id; if (S.photo) S.flatSync = synced ? gone.id : null; else S.flatEdit = gone.id; if (!S.photo) { S.inp = JSON.parse(JSON.stringify(gone.inp)); S.handDims = hd0; buildScope(); syncForm(); } recalc(); } // круг 47б: правки формы снова идут в эту комнату
       saveFlat(); save(); renderBudget();
@@ -4770,7 +4793,7 @@ function bind() {
   $("#ceilSeg").onclick = (e) => { const b = e.target.closest("button"); if (b) { S.inp.scope = { ...defaultScope(S.inp), ...(S.inp.scope || {}), ceilingType: b.dataset.v }; syncForm(); recalc(); } };
   $("#check").oninput = (e) => {
     if (e.target.matches("#areaIn")) return fromArea();
-    if (e.target.matches("#width,#length,#height")) { if (!e.target.matches("#height")) $("#areaIn").value = ""; if (!S.photo) S.handDims = true; readForm(); recalc(); save(); }
+    if (e.target.matches("#width,#length,#height")) { if (!e.target.matches("#height")) $("#areaIn").value = ""; if (!S.photo) S.handDims = true; if (S.dimsGuess && !S.shared) $("#checkHint").textContent = t().checkHint; readForm(); recalc(); save(); }
   };
   $("#presets").onclick = (e) => {
     const b = e.target.closest("button"); if (!b) return;

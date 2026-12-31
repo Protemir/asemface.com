@@ -533,7 +533,7 @@ export function checkLines(text, ctx) {
     if (kind === "labor" && mat && !verb) {
       // «Ламинат 20 м2 36 000»: что ближе к рынку — работа или материал (и цена ли это за м² или сумма)
       const R = cityRates(P.labor?.[lab[0]], city), T = P.materials?.[mat[0]]?.tiers, n = pn();
-      const ps = ["econ", "mid", "premium"].map((t) => T?.[t]?.price).filter((x) => x > 0);
+      const ps = ["econ", "mid", "premium"].map((t) => +(T?.[t]?.[city] ?? T?.[t]?.astana ?? T?.[t]?.price)).filter((x) => x > 0); // цена города, как в смете
       const fit = (lo, hi) => (n.rate != null ? Math.min(off(n.rate, lo, hi), n.range ? off(n.range.rate, lo, hi) : Infinity) :n.x != null ? Math.min(off(n.x, lo, hi), n.qty ? off(n.x / n.qty, lo, hi) : Infinity) : Infinity);
       const dl = R ? fit(R.econ, R.premium) : Infinity, dm = ps.length ? fit(Math.min(...ps), Math.max(...ps)) : Infinity;
       if (!(R && dl <= dm && dl <= Math.log(1.3))) kind = "mat";
@@ -589,14 +589,15 @@ export function checkLines(text, ctx) {
       const o = ourLab[key];
       // наш объём — допущение «подшпаклевать 30% стен» (share): бригаде можно до всей площади стен, сверяем с ней
       const ck = both ? ourLab[lab[0] === "putty_walls" ? "putty_ceiling" : "paint_ceiling"] : null;
-      const oq = (o && o.share > 0 && o.share < 1 ? o.full || Math.round((o.qty / o.share) * 10) / 10 : o?.qty) + (ck?.qty || (both && ctx.ours?.floor) || 0);
+      const oq0 = (o && o.share > 0 && o.share < 1 ? o.full || Math.round((o.qty / o.share) * 10) / 10 : o?.qty) + (ck?.qty || (both && ctx.ours?.floor) || 0);
+      const oq = wpDemo && ctx.ours?.walls ? Math.max(oq0, Math.round(ctx.ours.walls * 10) / 10) : oq0; // обои снимают со стен, а не с пола (круг 70)
       if (o && row.qty && OUR_UNIT[o.unit] === u && u !== "lot" && row.qty > oq * 1.2 && row.qty - oq >= 2) row.qtyMore = { ours: oq, pct: Math.round((row.qty / oq - 1) * 100) };
       seen.add(key);
       if (key === "paint_walls" || key === "wallpaper_hang") { seen.add("paint_walls"); seen.add("wallpaper_hang"); }
     } else if (kind === "mat") {
       const [key, , mu] = mat, T = P.materials?.[key]?.tiers;
       const n = pn();
-      const ps = ["econ", "mid", "premium"].map((t) => T?.[t]?.price).filter((x) => x > 0);
+      const ps = ["econ", "mid", "premium"].map((t) => +(T?.[t]?.[city] ?? T?.[t]?.astana ?? T?.[t]?.price)).filter((x) => x > 0); // цена города, как в смете
       if (ps.length) rangeFix(n, Math.min(...ps), Math.max(...ps));
       if (n.x != null) {
         if (ps.length && n.qty) alt = pick(n, Math.min(...ps), Math.max(...ps));
@@ -613,7 +614,7 @@ export function checkLines(text, ctx) {
       row = { line, kind, key, unit: unit || mu, qty: n.qty ?? null, rate: n.rate ?? null, sum: n.sum ?? null };
       { const lo = n.rateLo ?? loOf(row.rate); if (lo) Object.defineProperty(row, "rateLo", { value: lo, writable: true }); }
       if (n.bad && !pairsOk(ns) && !layersOk(line, n) && !roughOk(line, n, ns)) row.mathErr = { expect: Math.round(n.qty * n.rate) };
-      if (T && row.rate && (!unit || unit === mu) && !(mu !== "bag" && PACK.test(line)) && !COMBO.test(line) && ps.length) { // r44: «плитка с укладкой 12 000/м²» — не цена Kaspi за материал
+      if (T && row.rate && (!unit || unit === mu) && !(mu !== "bag" && PACK.test(line)) && (key === "stretch_ceiling" ? !/светильн|спот|люстр|шам/i.test(line) : !COMBO.test(line)) && ps.length) { // r44: «плитка с укладкой 12 000/м²» — не цена Kaspi за материал
         row.market = { lo: Math.min(...ps), hi: Math.max(...ps), url: kaspiUrl(T.mid?.url || T.econ?.url || "", city) }; // Kaspi своего города (r42)
         setVerdict(row);
       }
@@ -736,6 +737,6 @@ export function checkLines(text, ctx) {
   for (const r of itemRows) if (r.alt && r.alt.rate === 0 && r.sum == null && r.verdict?.lvl === "high") {
     if (priceHead || UNIT_W.test(r.line)) continue; // единица написана — это цена за единицу, она и правда выше рынка
     delete r.verdict; delete r.market; if (ALL_W.test(r.line)) { r.sum = r.alt.sum; r.rate = null; linesSum += r.sum; } else r.vague = true; }
-  const missing = (ctx.ours?.labor || []).filter((l) => l.sum > 0 && !seen.has(l.id)).map((l) => l.id);
+  const missing = (ctx.ours?.labor || []).filter((l) => l.sum > 0 && !seen.has(l.id) && !(l.id === "stretch_ceiling" && rows.some(({ line: x }) => /натяжн|натяжк|полотн[оа](?=.*(?:мат|глян|сатин|msd|потол))|(?:потол|төбе)[а-яё]*\s+пвх|пвх[\s-]+(?:потол|төбе)|кер[іе]?ме|тартпа|созылмалы/i.test(x) && !/демонтаж|снятие|бұзу/i.test(x)))).map((l) => l.id);
   return { rows, missing, total, totalLo, totalApprox, linesSum, prepay, found: rows.filter((r) => r.kind === "labor" || r.kind === "mat").length };
 }
